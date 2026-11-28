@@ -36,11 +36,12 @@ export function sqliteD1(file?: string): { d1: D1Database; raw: RawDb } {
 }
 
 /** Empty database with the full generated schema (foreign keys off so fixtures stay small). */
-export function schemaDb() {
+/** `rules: true` also loads the ported validation / field-setting triggers (fixtures must then obey the real business rules). */
+export function schemaDb(opts: { rules?: boolean } = {}) {
   const t = sqliteD1();
   t.raw.exec("PRAGMA foreign_keys = OFF");
   t.raw.exec(readFileSync(new URL("../../d1/schema.sql", import.meta.url), "utf8"));
   // As in production: triggers come after the data. Tests insert fixtures directly, so they are loaded here, before the API writes.
-  t.raw.exec(readFileSync(new URL("../../d1/triggers.sql", import.meta.url), "utf8"));
+  for (const f of opts.rules ? ["triggers.sql", "triggers-validate.sql", "triggers-set.sql"] : ["triggers.sql"]) t.raw.exec(readFileSync(new URL(`../../d1/${f}`, import.meta.url), "utf8"));
   return t;
 }

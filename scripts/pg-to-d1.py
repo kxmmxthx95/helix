@@ -168,6 +168,10 @@ for t in tables:
             d = re.sub(r" (NOT VALID|DEFERRABLE.*|MATCH \w+)", "", d.replace("public.", "").replace("auth.users", "users"))
             lines.append(f"  {d}")
         elif k["ctype"] == "c":
+            if t == "exam_sessions" and "closes_at" in d:
+                # Postgres sets closes_at in a BEFORE trigger before CHECKs run; SQLite checks first, so the rule lives in
+                # worker/d1/triggers-set.sql (st_exam_sessions_window_*), evaluated on the value the trigger will set.
+                continue
             lines.append(f"  CHECK {scale_money(t, expr(d[len('CHECK '):]))}")
         elif k["ctype"] != "p":
             report.append(f"constraint skipped ({k['ctype']}): {t}.{k['name']} {d[:80]}")

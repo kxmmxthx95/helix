@@ -847,13 +847,11 @@ CREATE TABLE exam_sessions (
   is_enabled INTEGER NOT NULL DEFAULT 1 CHECK (is_enabled IN (0,1)),
   room_id TEXT,
   PRIMARY KEY (id),
-  CHECK ((closes_at > opens_at)),
   CHECK (((duration_minutes IS NULL) OR (duration_minutes > 0))),
   FOREIGN KEY (gradebook_item_id) REFERENCES score_items(id) ON DELETE SET NULL,
   CHECK ((max_attempts > 0)),
   FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE SET NULL,
   CHECK (((round IS NULL) OR (round > 0))),
-  CHECK (((opens_at IS NULL) = (closes_at IS NULL))),
   FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE,
   FOREIGN KEY (teacher_id) REFERENCES profiles(id) ON DELETE RESTRICT,
   FOREIGN KEY (topic_set_id) REFERENCES exam_topic_sets(id) ON DELETE RESTRICT
