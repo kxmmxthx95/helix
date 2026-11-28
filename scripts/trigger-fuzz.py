@@ -43,15 +43,20 @@ def rows(sql, tries=3):
 
 
 def classify_pg(state: str, msg: str) -> str:
+    c = _classify_pg(state, msg)
+    return c if c.startswith("raise") else f"{c}|{msg[:90]}"
+
+
+def _classify_pg(state: str, msg: str) -> str:
     return {"23505": "unique", "23503": "fk", "23502": "notnull", "23514": "check", "22P02": "type", "22007": "type", "22008": "type", "22001": "type", "22003": "type"}.get(state) or (f"raise:{msg}" if state == "P0001" else f"other:{state}")
 
 
 def classify_lite(e: Exception) -> str:
     m = str(e)
-    if "UNIQUE constraint" in m: return "unique"
+    if "UNIQUE constraint" in m: return "unique|" + m
     if "FOREIGN KEY" in m: return "fk"
-    if "NOT NULL constraint" in m: return "notnull"
-    if "CHECK constraint" in m: return "check"
+    if "NOT NULL constraint" in m: return "notnull|" + m
+    if "CHECK constraint" in m: return "check|" + m
     if isinstance(e, sqlite3.IntegrityError) or "RAISE" in m or isinstance(e, sqlite3.DatabaseError):
         return f"raise:{m}"
     return f"other:{m}"
@@ -73,6 +78,7 @@ for (n,) in db.execute("select name from sqlite_master where type='trigger'").fe
 db.execute("DROP TABLE IF EXISTS _ctx")
 db.executescript((D1 / "triggers.sql").read_text())
 db.executescript((D1 / "triggers-validate.sql").read_text())
+db.executescript((D1 / "triggers-set.sql").read_text())
 
 actors = {"nobody": None}
 actors["super_admin"] = rows("select profile_id id from profile_roles where role='super_admin' limit 1")[0]["id"]
@@ -196,7 +202,7 @@ def run_table(table):
     mine = [b for b in bad if b[0] == table]
     print(f"{table}: {per_table[table]} attempts, {len(mine)} differences", flush=True)
     for t_, a_, k_, c_, w_, g_ in {(b[0], b[2], b[3], norm(b[4]), norm(b[5])): b for b in mine}.values():
-        print(f"    {t_}.{c_} [{k_}] postgres={norm(w_)!r:.60} sqlite={norm(g_)!r:.60} (actor {a_})", flush=True)
+        print(f"    {t_}.{c_} [{k_}] postgres={w_!r:.90} sqlite={g_!r:.90} (actor {a_})", flush=True)
 
 skipped = []
 for table in tables:

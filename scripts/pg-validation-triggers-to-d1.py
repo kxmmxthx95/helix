@@ -151,6 +151,15 @@ def parse_cond(text: str) -> exp.Expression:
     text = pre(text)
     text = re.sub(r"daterange\(\s*([\w.]+)\s*,\s*([\w.]+)\s*,\s*'\[\]'\s*\)\s*&&\s*daterange\(\s*([\w.]+)\s*,\s*([\w.]+)\s*,\s*'\[\]'\s*\)", r"(\1 <= \4 AND \3 <= \2)", text, flags=re.I)
     text = re.sub(r"current_setting\(\s*'([\w.]+)'\s*(?:,\s*true\s*)?\)", lambda m: "__SETTING_" + m.group(1).replace(".", "QQDOTQQ") + "__", text, flags=re.I)
+    # (a, b) IS DISTINCT FROM (c, d)  ->  a IS NOT c OR b IS NOT d   (and the NOT form)
+    def rowcmp(m):
+        a, b = [x.strip() for x in m.group(1).split(",")], [x.strip() for x in m.group(3).split(",")]
+        if len(a) != len(b):
+            return m.group(0)
+        op = " OR " if "not" not in m.group(2).lower() else " AND "
+        cmp_ = " IS NOT " if "not" not in m.group(2).lower() else " IS "
+        return "(" + op.join(f"{x}{cmp_}{y}" for x, y in zip(a, b)) + ")"
+    text = re.sub(r"\(([\w.]+(?:\s*,\s*[\w.]+)+)\)\s+(is\s+(?:not\s+)?distinct\s+from)\s+\(([\w.]+(?:\s*,\s*[\w.]+)+)\)", rowcmp, text, flags=re.I)
     text = re.sub(r"starts_with\(\s*([^,()]+?)\s*,\s*([^()]+?)\s*\)", r"(substr(\1, 1, length(\2)) = \2)", text, flags=re.I)
     text = re.sub(r"\btime\s+'([\d:]+)'", r"'\1'", text, flags=re.I)
     return sqlglot.parse_one(f"SELECT 1 WHERE {text}", read="postgres").args["where"].this
@@ -301,7 +310,20 @@ def fold(e: exp.Expression, op: str) -> exp.Expression:
         if isinstance(n, exp.Column) and not n.table and n.name.lower() == "tg_op":
             return exp.Literal.string(op)
         return n
-    return simplify(e.transform(f))
+
+    def coalesce_const(n):  # COALESCE(<TRUE|FALSE>, x) -> the constant (simplify() leaves it alone)
+        if isinstance(n, exp.Coalesce):
+            a = n.this
+            while isinstance(a, exp.Paren):
+                a = a.this
+            if isinstance(a, exp.Boolean):
+                return a
+        return n
+
+    e = simplify(e.transform(f))
+    for _ in range(4):
+        e = simplify(e.transform(coalesce_const))
+    return e
 
 
 def translate_trigger(trg: dict) -> tuple[list[str], str | None]:
@@ -330,10 +352,11 @@ def translate_trigger(trg: dict) -> tuple[list[str], str | None]:
         if not stmts:
             continue
         cols = f" OF {', '.join(trg['of'])}" if trg.get("of") and op == "UPDATE" else ""
-        when = ""
+        # not while a field-setting trigger is fixing the row it just wrote (Postgres fixes inside the same single write)
+        when = " WHEN COALESCE((SELECT fixing FROM _ctx), 0) = 0"
         if trg.get("when"):
             w = finish(subst(parse_cond(trg["when"]), {}), trg["table"])
-            when = f" WHEN {w}"
+            when += f" AND ({w})"
         out.append(f"CREATE TRIGGER vt_{trg['name']}_{op[:3].lower()} BEFORE {op}{cols} ON {trg['table']} FOR EACH ROW{when} BEGIN {' '.join(stmts)} END;")
     return out, why
 
@@ -351,8 +374,9 @@ def main():
         if not r["before_"] or r["t"] not in manifest:
             continue
         src = FUNCS[r["fn"]]["src"]
-        if re.search(r"\binsert into\b|\bupdate\b\s+\w+\s+set|new\.\w+\s*:=|\bdelete from\b", src, re.I) or not re.search(r"raise exception", src, re.I):
-            continue  # not a pure validation: handled elsewhere
+        if re.search(r"\binsert into\b|\bupdate\b\s+\w+\s+set|\bdelete from\b", src, re.I) or not re.search(r"raise exception", src, re.I):
+            continue  # writes other tables, or does not validate: handled elsewhere
+        # `new.x := …` assignments are ignored here (the raises come first); their half is hand-written in triggers-set.sql
         m = re.search(r"BEFORE (.*?) ON ", r["def"])
         evs = re.findall(r"INSERT|UPDATE|DELETE", m.group(1))
         of = re.search(r"UPDATE OF ([\w, ]+)", m.group(1))

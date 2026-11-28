@@ -1,12 +1,14 @@
 {
  "translated": [
   "assignment_submissions_resubmit_check",
+  "attendance_covers_insert_check",
   "attendance_covers_transition_check",
   "card_transactions_immutable",
   "curriculum_cohorts_department_check",
   "curriculum_subjects_cohort_department_check",
   "curriculum_subjects_subject_department_check",
   "curriculum_subjects_term_check",
+  "doc_files_review_guard",
   "duty_transfer_requests_transition_check",
   "exam_attempts_manual_guard",
   "exam_session_practice_questions_overlap",
@@ -16,7 +18,9 @@
   "exam_session_seats_in_grid",
   "exam_session_sets_check",
   "exam_session_targets_set_check",
+  "exam_sessions_topic_set_guard",
   "exam_topic_set_topics_check",
+  "exam_topic_sets_guard",
   "exam_topic_sets_no_exam_guard",
   "leave_requests_attachment_check",
   "leave_requests_no_self_decision",
@@ -48,14 +52,10 @@
   "teaching_plan_slots_check",
   "teaching_plan_units_mark_taught_check",
   "time_clock_records_self_edit_check",
-  "tuition_invoices_amount_floor"
+  "tuition_invoices_amount_floor",
+  "tuition_payments_check"
  ],
  "manual": [
-  {
-   "trigger": "exam_sessions_topic_set_guard",
-   "function": "exam_sessions_topic_set_guard",
-   "why": "INSERT trigger reads OLD"
-  },
   {
    "trigger": "period_attendance_records_not_replaced",
    "function": "reject_replaced_period_attendance",
@@ -65,11 +65,6 @@
    "trigger": "schedule_entries_check",
    "function": "check_schedule_entry",
    "why": "DELETE trigger reads NEW"
-  },
-  {
-   "trigger": "tuition_payments_check",
-   "function": "check_tuition_payment",
-   "why": "INSERT trigger reads OLD"
   }
  ]
 }

@@ -6,41 +6,58 @@
 
 -- an approved student leave covering the date forces status 'leave'
 CREATE TRIGGER st_attendance_records_leave_ins AFTER INSERT ON attendance_records FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE attendance_records SET status = 'leave' WHERE rowid = NEW.rowid AND status IS NOT 'leave'
     AND EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date);
+  UPDATE _ctx SET fixing = 0;
 END;
 CREATE TRIGGER st_attendance_records_leave_upd AFTER UPDATE ON attendance_records FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE attendance_records SET status = 'leave' WHERE rowid = NEW.rowid AND status IS NOT 'leave'
     AND EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date);
+  UPDATE _ctx SET fixing = 0;
 END;
 CREATE TRIGGER st_period_attendance_records_leave_ins AFTER INSERT ON period_attendance_records FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE period_attendance_records SET status = 'leave' WHERE rowid = NEW.rowid AND status IS NOT 'leave'
     AND EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date);
+  UPDATE _ctx SET fixing = 0;
 END;
 CREATE TRIGGER st_period_attendance_records_leave_upd AFTER UPDATE ON period_attendance_records FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE period_attendance_records SET status = 'leave' WHERE rowid = NEW.rowid AND status IS NOT 'leave'
     AND EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date);
+  UPDATE _ctx SET fixing = 0;
 END;
 
 -- closes_at = opens_at + duration
 CREATE TRIGGER st_exam_sessions_close_ins AFTER INSERT ON exam_sessions FOR EACH ROW WHEN NEW.opens_at IS NOT NULL AND NEW.duration_minutes IS NOT NULL BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE exam_sessions SET closes_at = strftime('%Y-%m-%dT%H:%M:%fZ', NEW.opens_at, '+' || NEW.duration_minutes || ' minutes') WHERE rowid = NEW.rowid;
+  UPDATE _ctx SET fixing = 0;
 END;
-CREATE TRIGGER st_exam_sessions_close_upd AFTER UPDATE ON exam_sessions FOR EACH ROW WHEN NEW.opens_at IS NOT NULL AND NEW.duration_minutes IS NOT NULL BEGIN
+CREATE TRIGGER st_exam_sessions_close_upd AFTER UPDATE OF opens_at, duration_minutes ON exam_sessions FOR EACH ROW WHEN NEW.opens_at IS NOT NULL AND NEW.duration_minutes IS NOT NULL BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE exam_sessions SET closes_at = strftime('%Y-%m-%dT%H:%M:%fZ', NEW.opens_at, '+' || NEW.duration_minutes || ' minutes') WHERE rowid = NEW.rowid
     AND closes_at IS NOT strftime('%Y-%m-%dT%H:%M:%fZ', NEW.opens_at, '+' || NEW.duration_minutes || ' minutes');
+  UPDATE _ctx SET fixing = 0;
 END;
 
 -- cover_path follows cover_id
 CREATE TRIGGER st_subjects_cover_ins AFTER INSERT ON subjects FOR EACH ROW WHEN NEW.cover_id IS NOT NULL BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE subjects SET cover_path = 'lib/' || NEW.cover_id WHERE rowid = NEW.rowid;
+  UPDATE _ctx SET fixing = 0;
 END;
 CREATE TRIGGER st_subjects_cover_upd AFTER UPDATE ON subjects FOR EACH ROW WHEN NEW.cover_id IS NOT NULL BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE subjects SET cover_path = 'lib/' || NEW.cover_id WHERE rowid = NEW.rowid AND cover_path IS NOT 'lib/' || NEW.cover_id;
+  UPDATE _ctx SET fixing = 0;
 END;
 
 -- who froze a card: cleared when unfrozen; 'school' or 'parent' when it becomes frozen (_can_issue_qr inlined, actor from _ctx)
 CREATE TRIGGER st_student_cards_frozen_by AFTER UPDATE ON student_cards FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE student_cards SET frozen_by = NULL WHERE rowid = NEW.rowid AND NEW.status <> 'frozen' AND frozen_by IS NOT NULL;
   UPDATE student_cards SET frozen_by = CASE WHEN
       EXISTS (SELECT 1 FROM profile_roles WHERE profile_id = (SELECT uid FROM _ctx) AND role IN ('super_admin', 'director', 'staff'))
@@ -48,11 +65,14 @@ CREATE TRIGGER st_student_cards_frozen_by AFTER UPDATE ON student_cards FOR EACH
                  JOIN profile_roles r ON r.profile_id = p.id AND r.role = 'dept_director' WHERE s.id = NEW.student_id)
     THEN 'school' ELSE 'parent' END
   WHERE rowid = NEW.rowid AND NEW.status = 'frozen' AND OLD.status IS NOT 'frozen';
+  UPDATE _ctx SET fixing = 0;
 END;
 
 -- a new exam attempt belongs to the session that creates it
 CREATE TRIGGER st_exam_attempts_holder AFTER INSERT ON exam_attempts FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
   UPDATE exam_attempts SET holder_session = NULLIF((SELECT sid FROM _ctx), ''), holder_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE rowid = NEW.rowid;
+  UPDATE _ctx SET fixing = 0;
 END;
 
 -- the CHECK ((opens_at IS NULL) = (closes_at IS NULL)) of exam_sessions, evaluated on what the trigger above will store
@@ -60,7 +80,41 @@ CREATE TRIGGER st_exam_sessions_window_ins BEFORE INSERT ON exam_sessions FOR EA
   SELECT RAISE(ABORT, 'opens_at and closes_at must both be set or both be null')
   WHERE (NEW.opens_at IS NULL) <> (CASE WHEN NEW.opens_at IS NOT NULL AND NEW.duration_minutes IS NOT NULL THEN 0 ELSE NEW.closes_at IS NULL END);
 END;
+CREATE TRIGGER st_exam_sessions_order_ins BEFORE INSERT ON exam_sessions FOR EACH ROW BEGIN
+  SELECT RAISE(ABORT, 'closes_at must be after opens_at')
+  WHERE NEW.opens_at IS NOT NULL AND COALESCE(CASE WHEN NEW.duration_minutes IS NOT NULL THEN strftime('%Y-%m-%dT%H:%M:%fZ', NEW.opens_at, '+' || NEW.duration_minutes || ' minutes') ELSE NEW.closes_at END, NEW.opens_at) <= NEW.opens_at;
+END;
+CREATE TRIGGER st_exam_sessions_order_upd BEFORE UPDATE OF closes_at ON exam_sessions FOR EACH ROW BEGIN
+  SELECT RAISE(ABORT, 'closes_at must be after opens_at')
+  WHERE NEW.opens_at IS NOT NULL AND COALESCE(NEW.closes_at, NEW.opens_at) <= NEW.opens_at;
+END;
+CREATE TRIGGER st_exam_sessions_order_upd2 BEFORE UPDATE OF opens_at, duration_minutes ON exam_sessions FOR EACH ROW BEGIN
+  SELECT RAISE(ABORT, 'closes_at must be after opens_at')
+  WHERE NEW.opens_at IS NOT NULL AND COALESCE(CASE WHEN NEW.duration_minutes IS NOT NULL THEN strftime('%Y-%m-%dT%H:%M:%fZ', NEW.opens_at, '+' || NEW.duration_minutes || ' minutes') ELSE NEW.closes_at END, NEW.opens_at) <= NEW.opens_at;
+END;
 CREATE TRIGGER st_exam_sessions_window_upd BEFORE UPDATE ON exam_sessions FOR EACH ROW BEGIN
   SELECT RAISE(ABORT, 'opens_at and closes_at must both be set or both be null')
   WHERE (NEW.opens_at IS NULL) <> (CASE WHEN NEW.opens_at IS NOT NULL AND NEW.duration_minutes IS NOT NULL THEN 0 ELSE NEW.closes_at IS NULL END);
+END;
+
+-- attendance_covers (check_attendance_cover_insert, set half): a proposal always starts pending, proposed by the caller.
+-- The validation half is generated (triggers-validate.sql).
+CREATE TRIGGER st_attendance_covers_propose AFTER INSERT ON attendance_covers FOR EACH ROW BEGIN
+  UPDATE _ctx SET fixing = 1;
+  UPDATE attendance_covers SET status = 'pending', proposed_by = (SELECT uid FROM _ctx) WHERE rowid = NEW.rowid;
+  UPDATE _ctx SET fixing = 0;
+END;
+
+-- exam_topic_sets (exam_topic_sets_guard, set half, INSERT only): unless the approval RPC set helix.exam_approval=1, a new set is
+-- 'approved' by the caller when they are a dept_head/dept_director (is_exam_self_approver()), else 'draft'.
+CREATE TRIGGER st_exam_topic_sets_approval AFTER INSERT ON exam_topic_sets FOR EACH ROW
+WHEN COALESCE(json_extract((SELECT settings FROM _ctx), '$."helix.exam_approval"'), '') <> '1' BEGIN
+  UPDATE _ctx SET fixing = 1;
+  UPDATE exam_topic_sets SET
+    approval_status = CASE WHEN EXISTS (SELECT 1 FROM profile_roles WHERE profile_id = (SELECT uid FROM _ctx) AND role IN ('dept_head', 'dept_director')) THEN 'approved' ELSE 'draft' END,
+    approved_by = CASE WHEN EXISTS (SELECT 1 FROM profile_roles WHERE profile_id = (SELECT uid FROM _ctx) AND role IN ('dept_head', 'dept_director')) THEN (SELECT uid FROM _ctx) END,
+    approved_at = CASE WHEN EXISTS (SELECT 1 FROM profile_roles WHERE profile_id = (SELECT uid FROM _ctx) AND role IN ('dept_head', 'dept_director')) THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') END,
+    approval_note = NULL
+  WHERE rowid = NEW.rowid;
+  UPDATE _ctx SET fixing = 0;
 END;

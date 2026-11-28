@@ -129,6 +129,22 @@ def inline(node: exp.Expression, default_scope: str, depth=0) -> exp.Expression:
         return node
 
     def rewrite(n):
+        # `FROM set_returning_helper(args) alias` -> a derived table built from the helper's body (columns named as in RETURNS TABLE)
+        if isinstance(n, exp.Table) and isinstance(n.this, exp.Anonymous) and n.this.name.lower() in fn and fn[n.this.name.lower()]["res"].lower().startswith("table"):
+            name = n.this.name.lower()
+            f = fn[name]
+            cols = [c.strip().split()[0] for c in re.search(r"\((.*)\)", f["res"], re.S).group(1).split(",")]
+            body = sqlglot.parse_one(pre(f["src"]).strip().rstrip(";"), read="postgres")
+            rename(body, {}, fresh=True)
+            sc = scope_for(n, default_scope)
+            args = [qualify(inline(a, default_scope, depth + 1), sc, name) for a in n.this.expressions]
+            mapping = {nm: a for nm, a in zip(params_of(f), args)}
+            body = body.transform(lambda c: mapping[c.name].copy() if isinstance(c, exp.Column) and not c.table and c.name in mapping else c)
+            first = body
+            while isinstance(first, exp.Union):
+                first = first.this
+            first.set("expressions", [exp.alias_(e.copy(), cols[i]) for i, e in enumerate(first.expressions)])
+            return exp.Subquery(this=inline(body, default_scope, depth + 1), alias=n.args.get("alias"))
         if isinstance(n, (exp.Anonymous, exp.Func)):
             name = (n.name or "").lower() if isinstance(n, exp.Anonymous) else n.sql_name().lower()
             args = list(n.expressions) if isinstance(n, exp.Anonymous) else [a for a in n.args.values() if isinstance(a, exp.Expression)]
@@ -159,6 +175,17 @@ def inline(node: exp.Expression, default_scope: str, depth=0) -> exp.Expression:
     return node.transform(rewrite)
 
 
+_COLS = json.loads((Path(__file__).resolve().parent.parent / "worker" / "d1" / "columns.json").read_text())
+DATE_COLS = {c["col"] for cols in _COLS.values() for c in cols if c["kind"] == "date"}
+
+
+def _is_date(n) -> bool:
+    n = _strip_parens(n)
+    if isinstance(n, exp.Column):
+        return n.name in DATE_COLS
+    return isinstance(n, exp.Anonymous) and n.name.lower() == "date" or isinstance(n, exp.CurrentDate)
+
+
 def _strip_parens(n):
     while isinstance(n, exp.Paren):
         n = n.this
@@ -187,6 +214,12 @@ def to_sqlite(node: exp.Expression) -> exp.Expression:
             return sqlglot.parse_one("strftime('%Y-%m-%dT%H:%M:%fZ','now')", read="sqlite")
         if isinstance(n, exp.CurrentDate):
             return sqlglot.parse_one("date('now')", read="sqlite")
+        # date - date is a number of days in Postgres; dates are text here
+        if isinstance(n, exp.Sub) and _is_date(n.this) and _is_date(n.expression):
+            return sqlglot.parse_one(f"CAST(julianday({n.this.sql(dialect='sqlite')}) - julianday({n.expression.sql(dialect='sqlite')}) AS INTEGER)", read="sqlite")
+        if isinstance(n, (exp.Add, exp.Sub)) and _is_date(n.this) and isinstance(_strip_parens(n.expression), exp.Literal) and not _strip_parens(n.expression).is_string:
+            sign = "+" if isinstance(n, exp.Add) else "-"
+            return sqlglot.parse_one(f"date({n.this.sql(dialect='sqlite')}, '{sign}{_strip_parens(n.expression).name} days')", read="sqlite")
         if isinstance(n, exp.Extract):
             unit, src = str(n.this.name).upper(), n.expression
             if unit == "ISODOW":

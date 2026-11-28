@@ -32,8 +32,10 @@ describe("field-setting triggers (ported from plpgsql)", () => {
   });
 
   it("exam session closes_at = opens_at + duration, and follows later changes", () => {
-    ins('exam_sessions', { id: 'e', opens_at: '2026-11-28T01:00:00.000Z', duration_minutes: 90 });
-    expect(() => ins('exam_sessions', { id: 'bad', opens_at: '2026-11-28T01:00:00.000Z' })).toThrow(/both be set or both be null/);
+    run("UPDATE _ctx SET settings = '{\"helix.exam_approval\":\"1\"}'"); // as the approval RPC does, so the fixture may be created already approved
+    ins('exam_topic_sets', { id: 'ts', approval_status: 'approved' });
+    ins('exam_sessions', { id: 'e', topic_set_id: 'ts', opens_at: '2026-11-28T01:00:00.000Z', duration_minutes: 90 });
+    expect(() => ins('exam_sessions', { id: 'bad', topic_set_id: 'ts', opens_at: '2026-11-28T01:00:00.000Z' })).toThrow(/both be set or both be null|must be after opens_at/);
     expect(get("SELECT closes_at FROM exam_sessions WHERE id='e'").closes_at).toBe("2026-11-28T02:30:00.000Z");
     run("UPDATE exam_sessions SET duration_minutes = 30 WHERE id='e'");
     expect(get("SELECT closes_at FROM exam_sessions WHERE id='e'").closes_at).toBe("2026-11-28T01:30:00.000Z");
