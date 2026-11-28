@@ -79,6 +79,7 @@ db.execute("DROP TABLE IF EXISTS _ctx")
 db.executescript((D1 / "triggers.sql").read_text())
 db.executescript((D1 / "triggers-validate.sql").read_text())
 db.executescript((D1 / "triggers-set.sql").read_text())
+db.executescript((D1 / "triggers-after.sql").read_text())
 
 actors = {"nobody": None}
 actors["super_admin"] = rows("select profile_id id from profile_roles where role='super_admin' limit 1")[0]["id"]

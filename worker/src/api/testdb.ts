@@ -42,6 +42,6 @@ export function schemaDb(opts: { rules?: boolean } = {}) {
   t.raw.exec("PRAGMA foreign_keys = OFF");
   t.raw.exec(readFileSync(new URL("../../d1/schema.sql", import.meta.url), "utf8"));
   // As in production: triggers come after the data. Tests insert fixtures directly, so they are loaded here, before the API writes.
-  for (const f of opts.rules ? ["triggers.sql", "triggers-validate.sql", "triggers-set.sql"] : ["triggers.sql"]) t.raw.exec(readFileSync(new URL(`../../d1/${f}`, import.meta.url), "utf8"));
+  for (const f of opts.rules ? ["triggers.sql", "triggers-validate.sql", "triggers-set.sql", "triggers-after.sql"] : ["triggers.sql"]) t.raw.exec(readFileSync(new URL(`../../d1/${f}`, import.meta.url), "utf8"));
   return t;
 }
