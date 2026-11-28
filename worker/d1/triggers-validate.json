@@ -1,0 +1,75 @@
+{
+ "translated": [
+  "assignment_submissions_resubmit_check",
+  "attendance_covers_transition_check",
+  "card_transactions_immutable",
+  "curriculum_cohorts_department_check",
+  "curriculum_subjects_cohort_department_check",
+  "curriculum_subjects_subject_department_check",
+  "curriculum_subjects_term_check",
+  "duty_transfer_requests_transition_check",
+  "exam_attempts_manual_guard",
+  "exam_session_practice_questions_overlap",
+  "exam_session_practice_questions_topic_check",
+  "exam_session_questions_practice_overlap",
+  "exam_session_questions_topic_check",
+  "exam_session_seats_in_grid",
+  "exam_session_sets_check",
+  "exam_session_targets_set_check",
+  "exam_topic_set_topics_check",
+  "exam_topic_sets_no_exam_guard",
+  "leave_requests_attachment_check",
+  "leave_requests_no_self_decision",
+  "leave_requests_overlap_check",
+  "leave_requests_self_edit_check",
+  "period_attendance_records_no_future",
+  "period_definitions_grade_department_check",
+  "practice_sets_check_topic",
+  "premises_exit_requests_self_edit_check",
+  "profile_roles_dept_check",
+  "profiles_block_student_avatar",
+  "score_items_term_lock_check",
+  "student_classroom_enrollments_department_check",
+  "student_classroom_enrollments_term_lock_check",
+  "student_cohort_enrollments_department_check",
+  "student_grade_status_term_lock_check",
+  "student_item_scores_write_check",
+  "student_leave_requests_attachment_check",
+  "student_leave_requests_cutoff_check",
+  "student_leave_requests_self_edit_check",
+  "student_pass_fail_scores_term_lock_check",
+  "student_premises_exit_requests_edit_check",
+  "students_protect_admin_fields",
+  "study_map_assignment_scope",
+  "teaching_assignments_department_check",
+  "teaching_assignments_teacher_pct_only",
+  "teaching_assignments_term_check",
+  "teaching_assignments_term_lock_check",
+  "teaching_plan_slots_check",
+  "teaching_plan_units_mark_taught_check",
+  "time_clock_records_self_edit_check",
+  "tuition_invoices_amount_floor"
+ ],
+ "manual": [
+  {
+   "trigger": "exam_sessions_topic_set_guard",
+   "function": "exam_sessions_topic_set_guard",
+   "why": "INSERT trigger reads OLD"
+  },
+  {
+   "trigger": "period_attendance_records_not_replaced",
+   "function": "reject_replaced_period_attendance",
+   "why": "function event() does not exist in SQLite"
+  },
+  {
+   "trigger": "schedule_entries_check",
+   "function": "check_schedule_entry",
+   "why": "DELETE trigger reads NEW"
+  },
+  {
+   "trigger": "tuition_payments_check",
+   "function": "check_tuition_payment",
+   "why": "INSERT trigger reads OLD"
+  }
+ ]
+}
