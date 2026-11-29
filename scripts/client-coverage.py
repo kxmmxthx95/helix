@@ -9,7 +9,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
 api = json.loads((root / "src/lib/workerApi.json").read_text())
-read, write, rpc = set(api["read"]), set(api["write"]), set(api["rpc"])
+read, write, rpc, fns = set(api["read"]), set(api["write"]), set(api["rpc"]), set(api["fn"])
 missing = defaultdict(set)  # (kind, name) -> files
 total = defaultdict(int)
 for f in sorted((root / "src").rglob("*.ts*")):
@@ -25,6 +25,10 @@ for f in sorted((root / "src").rglob("*.ts*")):
         total["rpc"] += 1
         if m[1] not in rpc:
             missing[("rpc", m[1])].add(f.relative_to(root).as_posix())
+    for m in re.finditer(r"functions\.invoke\(\s*[\"']([\w-]+)[\"']", s):
+        total["fn"] += 1
+        if m[1] not in fns:
+            missing[("fn", m[1])].add(f.relative_to(root).as_posix())
 print("call sites:", dict(total))
 for (kind, name), files in sorted(missing.items()):
     print(f"  {kind:7} {name:40} {', '.join(sorted(files))[:110]}")

@@ -14,7 +14,7 @@ function maskIp(h: Headers): string | null {
   const m = /\./.test(ip) ? ip.replace(/\.\d+$/, ".x") : ip.replace(/:[^:]*$/, ":x");
   return m || null;
 }
-function logEvent(c: Ctx, session: unknown, attempt: unknown, student: unknown, type: string | Sql): Sql {
+export function logEvent(c: Pick<Ctx, "headers">, session: unknown, attempt: unknown, student: unknown, type: string | Sql): Sql {
   const t = typeof type === "string" ? { sql: "?", params: [type] } : type;
   return {
     sql: `INSERT INTO exam_security_events (session_id, attempt_id, student_id, event_type, device, ip) VALUES (?, ?, ?, ${t.sql}, ?, ?)`,

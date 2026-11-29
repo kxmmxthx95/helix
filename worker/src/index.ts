@@ -3,6 +3,7 @@ import { errorBody, handleSelect } from "./api/query";
 import { handleWrite } from "./api/write";
 import { login, logout, refresh } from "./auth/routes";
 import { runScheduled } from "./cron";
+import { handleFn } from "./fn";
 import { handleRpc } from "./rpc";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
@@ -20,6 +21,8 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  /** Service-role key of the Supabase project: only for uploading to Storage on behalf of the user-admin functions. */
+  SUPABASE_SERVICE_ROLE_KEY?: string;
   /** Comma-separated browser origins allowed to call the API. */
   ALLOWED_ORIGINS: string;
 }
@@ -166,6 +169,7 @@ export default {
       else if (req.method === "POST" && url.pathname === "/auth/refresh") res = await refresh(req, env);
       else if (req.method === "POST" && url.pathname === "/auth/logout") res = await logout(req, env);
       else if (req.method === "POST" && url.pathname === "/w") res = Response.json(await handleWrite(req, env));
+      else if (req.method === "POST" && url.pathname.startsWith("/fn/")) res = await handleFn(req, env, url.pathname.slice(4));
       else if (req.method === "POST" && url.pathname.startsWith("/rpc/")) res = Response.json(await handleRpc(req, env, url.pathname.slice(5)));
       else if (req.method === "POST" && url.pathname === "/q") {
         const timing: Record<string, number> = {};

@@ -313,5 +313,11 @@
   "submit_practice_attempt",
   "unlock_exam_code",
   "verify_exam_code"
+ ],
+ "fn": [
+  "delete-user",
+  "invite-user",
+  "reset-password",
+  "update-user-phone"
  ]
 }

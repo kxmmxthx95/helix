@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import policies from "../../d1/policies.json";
 import writes from "../../d1/writes.json";
+import { FUNCTION_NAMES } from "../fn";
 import { REGISTRY } from "../rpc";
 
 const FILE = new URL("../../../src/lib/workerApi.json", import.meta.url);
@@ -12,6 +13,7 @@ const current = {
   read: sorted(Object.entries(policies as Record<string, { select?: unknown[] }>).filter(([, p]) => p.select?.length).map(([t]) => t)),
   write: sorted((writes as { tables: string[] }).tables),
   rpc: sorted(Object.keys(REGISTRY)),
+  fn: FUNCTION_NAMES,
 };
 
 it("src/lib/workerApi.json lists exactly what the worker serves", () => {

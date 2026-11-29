@@ -27,7 +27,8 @@ const real = createClient<Database>(url, anonKey, {
  */
 function viaWorker(client: SupabaseClient<Database>): SupabaseClient<Database> {
   const db = createDb({ baseUrl: import.meta.env.VITE_API_URL as string | undefined, getToken: async () => (await client.auth.getSession()).data.session?.access_token });
-  const read = new Set(api.read), write = new Set(api.write), rpc = new Set(api.rpc);
+  const read = new Set(api.read), write = new Set(api.write), rpc = new Set(api.rpc), fn = new Set(api.fn);
+  const base = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
   return new Proxy(client, {
     get(target, key) {
       if (key === "from") {
@@ -43,6 +44,20 @@ function viaWorker(client: SupabaseClient<Database>): SupabaseClient<Database> {
         };
       }
       if (key === "rpc") return (name: string, ...a: unknown[]) => (rpc.has(name) ? db.rpc(name, a[0] as Record<string, unknown>) : (target.rpc as (...x: unknown[]) => unknown)(name, ...a));
+      if (key === "functions") {
+        const real = target.functions;
+        return {
+          ...real,
+          invoke: async (name: string, opts?: { body?: unknown }) => {
+            if (!fn.has(name) || !base) return real.invoke(name, opts as never);
+            const token = (await client.auth.getSession()).data.session?.access_token;
+            const res = await fetch(`${base}/fn/${name}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(opts?.body ?? {}) });
+            // same shape as supabase-js: a non-2xx answer is an error whose `context` is the Response (callers read `context.json().error`)
+            if (!res.ok) return { data: null, error: Object.assign(new Error("Edge Function returned a non-2xx status code"), { context: res }) };
+            return { data: await res.json(), error: null };
+          },
+        };
+      }
       const v = Reflect.get(target, key, target);
       return typeof v === "function" ? v.bind(target) : v;
     },
