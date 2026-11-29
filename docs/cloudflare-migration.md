@@ -155,3 +155,8 @@ Row-level-security review done while porting policies (details of what each chan
 `0239` students/contacts, `0240` students' own attendance/leave/behavior/cohort/score rows, `0241` + `0242` profile directory view and own-row `profiles` for students.
 Method: measure what a real account of each role can read (rolled-back `DO` block with `set role authenticated` + JWT claims), change the policy, re-measure, apply, re-measure on the live database.
 Open findings are tracked privately by the maintainer: this repository is public, so unfixed issues are not written down here.
+
+### D1 shadow reloaded with the 4.4 schema (2026-11-29)
+`helix-shadow` dropped and rebuilt: `worker/d1/schema.sql`, 97,302 data rows, then `triggers.sql`, `triggers-validate.sql`, `triggers-set.sql`, `triggers-after.sql` in that order
+(310 triggers; all four files load on real D1, `triggers-after.sql` needs `_seq` which it creates). Smoke: a no-op UPDATE on 5 rows of each of 75 writable tables, as a super_admin, runs
+without error on D1 (file ended with a forced error to roll everything back). Not deployed to the Worker; the app does not call `/w` yet.
