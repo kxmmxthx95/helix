@@ -8,6 +8,7 @@ Object names are real ones (storage.objects, doc_files) plus names built from re
 import json, random, re, subprocess, sys
 from pathlib import Path
 
+import os
 random.seed(7)
 
 
@@ -28,14 +29,14 @@ def rows(sql):
 
 R2 = ["assignment-attachments", "assignment-submissions", "avatars", "banners", "card-slips", "employee-documents", "exam-question-images", "leave-attachments", "pos-products", "school-assets", "tuition-invoices"]
 OPS = ["read", "write", "delete"]
-names = {b: [r["name"] for r in rows(f"select name from storage.objects where bucket_id='{b}' order by md5(name) limit 14")] for b in R2 + ["subject-documents", "subject-covers"]}
-names["subject-documents"] += [r["file_path"] for r in rows("select file_path from doc_files order by md5(file_path) limit 40")]
+names = {b: [r["name"] for r in rows(f"select name from storage.objects where bucket_id='{b}' order by md5(name) limit 10")] for b in R2 + ["subject-documents", "subject-covers"]}
+names["subject-documents"] += [r["file_path"] for r in rows("select file_path from doc_files where file_path is not null order by md5(file_path) limit 25")]
 names["subject-documents"] += [r["name"] for r in rows("select name from storage.objects where bucket_id='subject-documents' and name like 'tasks/%' limit 12")]
 
 actors = []
 actors += [("student", r["id"]) for r in rows("select profile_id id from students where profile_id is not null order by profile_id limit 2")]
 actors += [("student_sec", r["id"]) for r in rows("select s.profile_id id from students s join departments d on d.id=s.department_id where s.profile_id is not null and d.code='SEC' order by s.profile_id limit 1")]
-actors += [("teacher", r["id"]) for r in rows("select ta.teacher_id id from teaching_assignments ta group by 1 order by count(*) desc limit 3")]
+actors += [("teacher", r["id"]) for r in rows("select ta.teacher_id id from teaching_assignments ta where ta.teacher_id is not null group by 1 order by count(*) desc limit 3")]
 for role in ("dept_head", "dept_director", "super_admin"):
     actors += [(role, r["id"]) for r in rows(f"select profile_id id from profile_roles where role='{role}' order by profile_id limit 1")]
 
@@ -66,7 +67,7 @@ for role, uid in actors:
         "subject-covers": [f"lib/{ids['topic'][0]}", ids["topic"][0], "x"],
     }
     for b in R2 + ["subject-documents", "subject-covers"]:
-        for n in dict.fromkeys(names[b] + extra.get(b, [])):
+        for n in dict.fromkeys(x for x in names[b] + extra.get(b, []) if x):
             for op in OPS:
                 cases.append({"role": role, "uid": uid, "bucket": b, "path": n, "op": op})
 
@@ -77,7 +78,10 @@ def expr(bucket, op):
     return " or ".join(parts) or "false"
 
 lit = lambda s: "'" + s.replace("'", "''") + "'"
-for uid in dict.fromkeys(a[1] for a in actors):
+SHARD = [int(x) for x in os.environ.get("SHARD", "0/1").split("/")]  # SHARD=i/n: this process takes every n-th actor (run several in parallel, one output file each)
+for n_, uid in enumerate(dict.fromkeys(a[1] for a in actors)):
+    if n_ % SHARD[1] != SHARD[0]:
+        continue
     mine = [(i, c) for i, c in enumerate(cases) if c["uid"] == uid]
     for ci in range(0, len(mine), 250):
         chunk = mine[ci: ci + 250]

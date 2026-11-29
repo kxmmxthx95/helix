@@ -1,5 +1,6 @@
 import type { Sql } from "../api/compile";
-import type { Caller } from "../api/policy";
+import { predSql } from "../api/compile";
+import { selectPredicate, type Caller } from "../api/policy";
 import { Raw } from "../rpc/common";
 import { helper } from "../rpc";
 
@@ -31,19 +32,25 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
   const ask = async (e: Sql): Promise<boolean> => !!(await db.prepare(`SELECT (${e.sql}) AS ok`).bind(...e.params).first<{ ok: number | null }>())?.ok;
   const any = async (...parts: (Sql | boolean)[]) => { for (const p of parts) if (typeof p === "boolean" ? p : await ask(p)) return true; return false; };
   const col = (c: string) => new Raw(c);
+  // r2_authz and the storage policies run as the caller, so every table they read is read through that table's own select policy (no policy: no rows)
+  const vis = (table: string, alias: string): Sql => {
+    const p = selectPredicate(table, who);
+    const w = p === undefined ? { sql: "0", params: [] } : predSql(p);
+    return { sql: `(SELECT * FROM ${table} AS "__row" WHERE ${w.sql}) ${alias}`, params: w.params };
+  };
 
   switch (bucket) {
     case "assignment-attachments":
     case "assignment-submissions": {
       const item = uuid(f[0]);
       if (!item) return false;
-      const readable = T`EXISTS (SELECT 1 FROM score_items si WHERE si.id = ${item} AND ${H("can_read_teaching_assignment", col("si.teaching_assignment_id"))})`;
-      const writable = T`EXISTS (SELECT 1 FROM score_items si WHERE si.id = ${item} AND ${H("can_write_teaching_assignment", col("si.teaching_assignment_id"))})`;
+      const readable = T`EXISTS (SELECT 1 FROM ${vis("score_items", "si")} WHERE si.id = ${item} AND ${H("can_read_teaching_assignment", col("si.teaching_assignment_id"))})`;
+      const writable = T`EXISTS (SELECT 1 FROM ${vis("score_items", "si")} WHERE si.id = ${item} AND ${H("can_write_teaching_assignment", col("si.teaching_assignment_id"))})`;
       if (op === "read") return ask(readable);
       if (bucket === "assignment-attachments") return ask(writable);
       const student = uuid(f[1]);
       if (!student) return false;
-      return any(T`${student} IN (SELECT id FROM students WHERE profile_id = ${uid})`, writable);
+      return any(T`${student} IN (SELECT id FROM ${vis("students", "s")} WHERE profile_id = ${uid})`, writable);
     }
     case "avatars": {
       if (op === "read") return true;
@@ -58,8 +65,8 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
       if (op === "read" && (await ask(H("is_org_wide")))) return true;
       const student = uuid(f[0]);
       if (!student) return false;
-      return any(T`${student} IN (SELECT student_id FROM guardianships WHERE parent_id = ${uid})`,
-        T`${student} IN (SELECT s.id FROM students s JOIN departments d ON d.id = s.department_id WHERE s.profile_id = ${uid} AND d.code = 'SEC')`);
+      return any(T`${student} IN (SELECT student_id FROM ${vis("guardianships", "g")} WHERE parent_id = ${uid})`,
+        T`${student} IN (SELECT s.id FROM ${vis("students", "s")} JOIN ${vis("departments", "d")} ON d.id = s.department_id WHERE s.profile_id = ${uid} AND d.code = 'SEC')`);
     }
     case "employee-documents": {
       if (op === "read" && f[0] === uid) return true;
@@ -69,14 +76,14 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
     case "exam-question-images": {
       if (op === "read") return true;
       const q = uuid(f[0]);
-      return !!q && ask(T`EXISTS (SELECT 1 FROM exam_questions q WHERE q.id = ${q} AND ${H("can_write_bank_row", col("q.subject_id"), col("q.plan_topic_id"))})`);
+      return !!q && ask(T`EXISTS (SELECT 1 FROM ${vis("exam_questions", "q")} WHERE q.id = ${q} AND ${H("can_write_bank_row", col("q.subject_id"), col("q.plan_topic_id"))})`);
     }
     case "leave-attachments": {
       if (op !== "read") return f[0] === uid;
       if (f[0] === uid) return true;
       const person = uuid(f[0]);
-      return any(person ? T`${H("can_manage")} AND (${H("is_org_wide")} OR ${person} IN (SELECT id FROM profiles WHERE department_id = ${H("auth_department")}))` : false,
-        T`EXISTS (SELECT 1 FROM student_leave_requests r WHERE r.attachment_path = ${path})`);
+      return any(person ? T`${H("can_manage")} AND (${H("is_org_wide")} OR ${person} IN (SELECT id FROM ${vis("profiles", "p")} WHERE department_id = ${H("auth_department")}))` : false,
+        T`EXISTS (SELECT 1 FROM ${vis("student_leave_requests", "r")} WHERE r.attachment_path = ${path})`);
     }
     case "pos-products":
     case "school-assets":
@@ -85,7 +92,7 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
       if (op === "delete") return false;
       if (op === "write") return ask(H("is_org_wide"));
       const student = uuid(f[0]);
-      return any(H("is_org_wide"), student ? T`${student} IN (SELECT id FROM students WHERE profile_id = ${uid})` : false, student ? T`${student} IN (SELECT student_id FROM guardianships WHERE parent_id = ${uid})` : false);
+      return any(H("is_org_wide"), student ? T`${student} IN (SELECT id FROM ${vis("students", "s")} WHERE profile_id = ${uid})` : false, student ? T`${student} IN (SELECT student_id FROM ${vis("guardianships", "g")} WHERE parent_id = ${uid})` : false);
     }
     case "subject-covers":
       return op === "read" || ask(H("_can_write_subject_cover", path));
@@ -97,9 +104,9 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
       if (op === "write") return any(writeTopic, taskTeacher === uid && task ? H("doc_task_targets", task, uid) : false);
       if (op === "delete") return any(writeTopic, taskTeacher === uid);
       return any(
-        T`(${H("can_read_doc_lesson_id", topic)} OR ${H("can_read_doc_topic", topic)}) AND (${writeTopic} OR EXISTS (SELECT 1 FROM doc_files f WHERE f.file_path = ${path} AND f.review_status = 'approved'))`,
+        T`(${H("can_read_doc_lesson_id", topic)} OR ${H("can_read_doc_topic", topic)}) AND (${writeTopic} OR EXISTS (SELECT 1 FROM ${vis("doc_files", "f")} WHERE f.file_path = ${path} AND f.review_status = 'approved'))`,
         taskTeacher ? T`${taskTeacher} = ${uid} OR ${H("can_review_teacher", taskTeacher)}` : false,
-        T`EXISTS (SELECT 1 FROM doc_files f WHERE f.file_path = ${path} AND ${H("can_review_teacher", col("f.uploaded_by"))})`,
+        T`EXISTS (SELECT 1 FROM ${vis("doc_files", "f")} WHERE f.file_path = ${path} AND ${H("can_review_teacher", col("f.uploaded_by"))})`,
       );
     }
     default:
