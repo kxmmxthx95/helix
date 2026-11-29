@@ -1,5 +1,6 @@
 import { ApiFailure } from "../api/manifest";
 import type { ApiEnv } from "../api/query";
+import { generateExamQuestion } from "./exam-question";
 import { syncHolidaysFn } from "./holidays";
 import { posPin } from "./pos";
 import { deleteUser, inviteUser, resetPassword, updateUserPhone } from "./users";
@@ -12,6 +13,7 @@ const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<unknown>> = 
   "reset-password": resetPassword,
   "pos-pin": posPin,
   "sync-holidays": syncHolidaysFn,
+  "generate-exam-question": generateExamQuestion,
 };
 
 export const FUNCTION_NAMES = Object.keys(FUNCTIONS).sort();

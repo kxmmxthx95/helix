@@ -238,3 +238,11 @@ Cron Triggers replace pg_cron: `* * * * *` exam auto-submit, `*/5 * * * *` auto 
 ### User-administration functions (worker/src/fn)
 
 `POST /fn/<name>` serves `invite-user`, `delete-user`, `update-user-phone` and `reset-password` (`FUNCTION_NAMES`; the client proxy sends `supabase.functions.invoke` for these names to the worker and gives errors the supabase-js shape: `error.context` is the Response, body `{ error }`). The account is a row of `users` (login) beside `profiles`; each invited person is ONE batch, so a failure no longer leaves an account without a profile. Deleting removes the `users` row and the profile cascades; a blocked delete explains what still points at the person. Self-service reset keeps the 5-tries-per-15-minutes rule, the strict-exam block (logged as `reset_blocked`) and the generic "ข้อมูลไม่ถูกต้อง" answer. Photos still go to the Supabase `avatars` bucket (service-role key as secret `SUPABASE_SERVICE_ROLE_KEY`, best effort as before). Unit-tested only: nothing to replay against Postgres here (these functions create and delete accounts). Remaining functions: `pos-pin`, `send-print-email`, `sync-holidays`, `generate-exam-question`, `line-webhook`.
+
+### More functions: pos-pin, sync-holidays, generate-exam-question, line-webhook
+
+* `pos-pin` (terminal PIN login; same actions and replies; wrong-try lock of 5 / 15 minutes; the session is a normal worker session). **The terminal accounts' passwords are HMAC(`POS_PIN_SECRET`, terminal:pin)**: after the account import the worker verifies the imported hash only if `POS_PIN_SECRET` is the same value as in Supabase (secrets cannot be read back from Supabase: if it is lost, every terminal needs "ตั้ง PIN" again).
+* `sync-holidays` (button + yearly cron `0 3 2 1 *`; secret `GOOGLE_CALENDAR_API_KEY`, which today sits in Supabase Vault and has to be copied by hand).
+* `generate-exam-question` (Groq; secret `GROQ_API_KEY`, same prompt and checks as before).
+* `POST /line-webhook` (signature `LINE_CHANNEL_SECRET`; **the webhook URL must be changed in the LINE Developers console at cutover**); linking a code is one guarded update, so two messages cannot both claim it.
+* Not ported yet: `send-print-email` (Gmail SMTP: Workers need `cloudflare:sockets` or an HTTP mail API: decision needed).

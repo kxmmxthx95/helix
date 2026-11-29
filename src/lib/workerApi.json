@@ -316,6 +316,7 @@
  ],
  "fn": [
   "delete-user",
+  "generate-exam-question",
   "invite-user",
   "pos-pin",
   "reset-password",
