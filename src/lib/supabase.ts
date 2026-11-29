@@ -1,5 +1,7 @@
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
+import { createDb } from "@/lib/db";
+import api from "@/lib/workerApi.json";
 
 const url = import.meta.env.VITE_SUPABASE_URL;
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -10,10 +12,41 @@ if (!url || !anonKey) {
   );
 }
 
-export const supabase = createClient<Database>(url, anonKey, {
+const real = createClient<Database>(url, anonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
   },
 });
+
+/**
+ * Cloudflare migration (docs/cloudflare-migration.md): with VITE_DB_BACKEND=worker, `from()` and `rpc()` go to the API worker for every table /
+ * function it serves (src/lib/workerApi.json, kept in sync by a worker test); anything else, and auth / storage / functions / realtime, stay on Supabase.
+ * Call sites do not change. The worker's database is a snapshot until cutover, so this is for testing, not for production traffic.
+ */
+function viaWorker(client: SupabaseClient<Database>): SupabaseClient<Database> {
+  const db = createDb({ baseUrl: import.meta.env.VITE_API_URL as string | undefined, getToken: async () => (await client.auth.getSession()).data.session?.access_token });
+  const read = new Set(api.read), write = new Set(api.write), rpc = new Set(api.rpc);
+  return new Proxy(client, {
+    get(target, key) {
+      if (key === "from") {
+        return (table: string) => {
+          const w = db.from(table as never), s = target.from(table as never);
+          return {
+            select: (...a: unknown[]) => (read.has(table) ? (w.select as (...x: unknown[]) => unknown)(...a) : (s.select as (...x: unknown[]) => unknown)(...a)),
+            insert: (...a: unknown[]) => ((write.has(table) ? w : s).insert as (...x: unknown[]) => unknown)(...a),
+            update: (...a: unknown[]) => ((write.has(table) ? w : s).update as (...x: unknown[]) => unknown)(...a),
+            upsert: (...a: unknown[]) => ((write.has(table) ? w : s).upsert as (...x: unknown[]) => unknown)(...a),
+            delete: (...a: unknown[]) => ((write.has(table) ? w : s).delete as (...x: unknown[]) => unknown)(...a),
+          };
+        };
+      }
+      if (key === "rpc") return (name: string, ...a: unknown[]) => (rpc.has(name) ? db.rpc(name, a[0] as Record<string, unknown>) : (target.rpc as (...x: unknown[]) => unknown)(name, ...a));
+      const v = Reflect.get(target, key, target);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+}
+
+export const supabase = import.meta.env.VITE_DB_BACKEND === "worker" ? viaWorker(real) : real;

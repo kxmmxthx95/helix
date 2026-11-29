@@ -1,9 +1,9 @@
 import type { Database } from "@/lib/database.types";
-import type { ApiResponse, Embed, Filter, Op, Scalar, SelectRequest } from "../../worker/src/api/protocol";
+import type { ApiResponse, Embed, Filter, Op, Scalar, SelectRequest, WriteRequest } from "../../worker/src/api/protocol";
 
 /**
  * supabase-js-shaped client for the Cloudflare API worker (docs/cloudflare-migration.md, phase 4.3).
- * Read-only for now, on the tables the worker has policies for; anything else is rejected by the worker (403).
+ * Reads, writes (insert/update/upsert/delete) and rpc on the tables / functions the worker has ports for; anything else is rejected by the worker (403/404).
  * Embedded selects (`alias:rel!fk!inner(cols, nested(...))`, `rel(count)`) and filters on embedded columns (`.eq("rel.col", v)`) are supported.
  * Unsupported syntax throws at call time instead of silently returning different data: column aliases, nested or(and(...)), order on embeds.
  */
@@ -90,14 +90,23 @@ export function parseSelect(select: string, table = "?"): { columns: "*" | strin
   return { columns: star ? "*" : cols, embeds };
 }
 
-class Select<T extends TableName, D> implements PromiseLike<DbResult<D>> {
-  private readonly req: SelectRequest;
-  constructor(private readonly opts: DbOptions, table: T, columns: string, o?: { count?: "exact"; head?: boolean }) {
-    const { columns: cols, embeds } = parseSelect(columns, table);
-    this.req = { table, columns: cols, ...(embeds.length ? { embeds } : {}), filters: [], ors: [], order: [], ...(o?.count ? { count: true } : {}), ...(o?.head ? { head: true } : {}) };
+async function call<D>({ baseUrl, getToken }: DbOptions, path: string, body: unknown): Promise<DbResult<D>> {
+  if (!baseUrl) return { data: null, count: null, error: { message: "VITE_API_URL is not set", code: "", status: 0 } };
+  try {
+    const token = await getToken();
+    const res = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    return (await res.json()) as ApiResponse as DbResult<D>;
+  } catch (e) {
+    return { data: null, count: null, error: { message: e instanceof Error ? e.message : String(e), code: "", status: 0 } };
   }
+}
 
-  private f(col: string, op: Op, val: Filter["val"], neg?: boolean): this {
+/** Filters shared by select, update and delete (supabase-js lets them chain on all three). */
+abstract class Query<T extends TableName, D> implements PromiseLike<DbResult<D>> {
+  protected abstract readonly req: { table: string; filters: Filter[]; ors: Filter[][]; embeds?: Embed[] };
+  protected constructor(protected readonly opts: DbOptions) {}
+
+  protected f(col: string, op: Op, val: Filter["val"], neg?: boolean): this {
     const path = col.split(".");
     const name = path.pop()!;
     let target: { filters?: Filter[]; embeds?: Embed[] } = this.req;
@@ -121,6 +130,20 @@ class Select<T extends TableName, D> implements PromiseLike<DbResult<D>> {
   in(col: Col<T>, v: readonly Scalar[]) { return this.f(col, "in", [...v]); }
   not(col: Col<T>, op: Op, v: Filter["val"]) { return this.f(col, op, v, true); }
   or(expr: string) { this.req.ors.push(parseOr(expr)); return this; }
+
+  protected abstract run(): Promise<DbResult<D>>;
+  then<R1 = DbResult<D>, R2 = never>(ok?: ((v: DbResult<D>) => R1 | PromiseLike<R1>) | null, fail?: ((e: unknown) => R2 | PromiseLike<R2>) | null): Promise<R1 | R2> {
+    return this.run().then(ok, fail);
+  }
+}
+
+class Select<T extends TableName, D> extends Query<T, D> {
+  protected readonly req: SelectRequest;
+  constructor(opts: DbOptions, table: T, columns: string, o?: { count?: "exact"; head?: boolean }) {
+    super(opts);
+    const { columns: cols, embeds } = parseSelect(columns, table);
+    this.req = { table, columns: cols, ...(embeds.length ? { embeds } : {}), filters: [], ors: [], order: [], ...(o?.count ? { count: true } : {}), ...(o?.head ? { head: true } : {}) };
+  }
   order(col: Col<T>, o?: { ascending?: boolean; nullsFirst?: boolean }) {
     this.req.order.push({ col, asc: o?.ascending ?? true, ...(o?.nullsFirst === undefined ? {} : { nullsFirst: o.nullsFirst }) });
     return this;
@@ -129,30 +152,56 @@ class Select<T extends TableName, D> implements PromiseLike<DbResult<D>> {
   range(from: number, to: number) { this.req.offset = from; this.req.limit = to - from + 1; return this; }
   single(): Select<T, D extends (infer R)[] ? R : D> { this.req.single = "one"; return this as never; }
   maybeSingle(): Select<T, (D extends (infer R)[] ? R : D) | null> { this.req.single = "maybe"; return this as never; }
+  protected run() { return call<D>(this.opts, "/q", this.req); }
+}
 
-  then<R1 = DbResult<D>, R2 = never>(ok?: ((v: DbResult<D>) => R1 | PromiseLike<R1>) | null, fail?: ((e: unknown) => R2 | PromiseLike<R2>) | null): Promise<R1 | R2> {
-    return this.run().then(ok, fail);
+/**
+ * insert / update / upsert / delete. Like supabase-js the result has no rows unless `.select()` follows; `.single()` / `.maybeSingle()` then pick one.
+ * Row-level security and the Postgres triggers run inside the worker, one transaction per call.
+ */
+class Write<T extends TableName, D = null> extends Query<T, D> {
+  protected readonly req: WriteRequest;
+  constructor(opts: DbOptions, table: T, op: WriteRequest["op"], values?: WriteRequest["values"], o?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+    super(opts);
+    this.req = {
+      table, op, filters: [], ors: [],
+      ...(values === undefined ? {} : { values }),
+      ...(o?.onConflict ? { onConflict: o.onConflict.split(",").map((c) => c.trim()) } : {}),
+      ...(o?.ignoreDuplicates ? { ignoreDuplicates: true } : {}),
+    };
   }
+  select<C extends string = "*">(columns: C = "*" as C): Write<T, Picked<T, C>[]> {
+    const { columns: cols, embeds } = parseSelect(columns, this.req.table);
+    if (embeds.length) throw new Error(`db: embedded selects after a write are not supported (table ${this.req.table})`);
+    this.req.returning = cols;
+    return this as never;
+  }
+  single(): Write<T, D extends (infer R)[] ? R : D> { this.req.single = "one"; return this as never; }
+  maybeSingle(): Write<T, (D extends (infer R)[] ? R : D) | null> { this.req.single = "maybe"; return this as never; }
+  protected run() { return call<D>(this.opts, "/w", this.req); }
+}
 
-  private async run(): Promise<DbResult<D>> {
-    const { baseUrl, getToken } = this.opts;
-    if (!baseUrl) return { data: null, count: null, error: { message: "VITE_API_URL is not set", code: "", status: 0 } };
-    try {
-      const token = await getToken();
-      const res = await fetch(`${baseUrl.replace(/\/$/, "")}/q`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(this.req) });
-      return (await res.json()) as ApiResponse as DbResult<D>;
-    } catch (e) {
-      return { data: null, count: null, error: { message: e instanceof Error ? e.message : String(e), code: "", status: 0 } };
-    }
+/** supabase.rpc(name, args): the worker's port of the Postgres function. */
+class Rpc<D> implements PromiseLike<DbResult<D>> {
+  constructor(private readonly opts: DbOptions, private readonly name: string, private readonly args: Record<string, unknown>) {}
+  then<R1 = DbResult<D>, R2 = never>(ok?: ((v: DbResult<D>) => R1 | PromiseLike<R1>) | null, fail?: ((e: unknown) => R2 | PromiseLike<R2>) | null): Promise<R1 | R2> {
+    return call<D>(this.opts, `/rpc/${encodeURIComponent(this.name)}`, this.args).then(ok, fail);
   }
 }
 
 export function createDb(opts: DbOptions) {
+  type Rows<T extends TableName> = Partial<Row<T>> | Partial<Row<T>>[];
   return {
     from: <T extends TableName>(table: T) => ({
       select: <C extends string = "*">(columns: C = "*" as C, o?: { count?: "exact"; head?: boolean }) =>
         new Select<T, Picked<T, C>[]>(opts, table, columns, o),
+      insert: (values: Rows<T>) => new Write<T>(opts, table, "insert", values as WriteRequest["values"]),
+      update: (patch: Partial<Row<T>>) => new Write<T>(opts, table, "update", patch as WriteRequest["values"]),
+      upsert: (values: Rows<T>, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => new Write<T>(opts, table, "upsert", values as WriteRequest["values"], o),
+      delete: () => new Write<T>(opts, table, "delete"),
     }),
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rpc: (name: string, args: Record<string, unknown> = {}) => new Rpc<any>(opts, name, args),
   };
 }
 
