@@ -152,3 +152,29 @@ describe("refresh and logout", () => {
     expect((await out(b, "bogus")).status).toBe(400);
   });
 });
+
+describe("POST /auth/login with an exact email, and POST /auth/password", () => {
+  const authed = async (id: string, password: string) => {
+    const r = await post("/auth/login", { email: id, password });
+    return { status: r.status, body: await json(r) };
+  };
+  beforeEach(async () => {
+    run("INSERT INTO users (id, email, password_hash) VALUES ('u9', 'x@staff.helix.internal', ?)", await hashPassword("oldpass1"));
+  });
+  it("logs in with exactly that email (no candidates are guessed)", async () => {
+    expect((await authed("x@staff.helix.internal", "oldpass1")).body.user).toEqual({ id: "u9", email: "x@staff.helix.internal" });
+    expect((await authed("x", "oldpass1")).status).toBe(400);
+    expect((await authed("x@staff.helix.internal", "wrong")).body.error).toMatchObject({ code: "invalid_credentials" });
+  });
+  it("changes the password for the signed-in user; the old one stops working; the same or a short one is refused with GoTrue's codes", async () => {
+    const { body } = await authed("x@staff.helix.internal", "oldpass1");
+    const h = { authorization: `Bearer ${body.access_token}` };
+    const change = async (password: string) => { const r = await post("/auth/password", { password }, h); return { status: r.status, body: await json(r) }; };
+    expect((await change("oldpass1")).body.error).toMatchObject({ code: "same_password", status: 422 });
+    expect((await change("123")).body.error).toMatchObject({ code: "weak_password", status: 422 });
+    expect((await change("newpass2")).status).toBe(200);
+    expect((await authed("x@staff.helix.internal", "oldpass1")).status).toBe(400);
+    expect((await authed("x@staff.helix.internal", "newpass2")).status).toBe(200);
+    expect((await post("/auth/password", { password: "newpass3" })).status).toBe(401);
+  });
+});

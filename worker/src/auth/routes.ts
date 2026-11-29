@@ -51,11 +51,13 @@ type UserRow = { id: string; email: string; password_hash: string | null; banned
 
 export async function login(req: Request, env: AuthEnv): Promise<Response> {
   const { db, secret } = setup(env);
-  const b = await body<{ loginId: string; password: string; studentOnly: boolean }>(req);
-  if (typeof b.loginId !== "string" || typeof b.password !== "string" || !b.loginId.trim() || b.loginId.length > 200 || b.password.length > 500) {
+  // `loginId` = what a person types (tried as student code, staff code, literal email); `email` = exactly this login (what supabase.auth.signInWithPassword sent)
+  const b = await body<{ loginId: string; email: string; password: string; studentOnly: boolean }>(req);
+  const id = typeof b.email === "string" ? b.email : b.loginId;
+  if (typeof id !== "string" || typeof b.password !== "string" || !id.trim() || id.length > 200 || b.password.length > 500) {
     throw new ApiFailure(400, "invalid_credentials", "Invalid login credentials");
   }
-  const emails = candidates(b.loginId.trim(), b.studentOnly === true);
+  const emails = typeof b.email === "string" ? [b.email.trim()] : candidates((b.loginId ?? "").trim(), b.studentOnly === true);
   const { results } = await db.prepare(`SELECT id, email, password_hash, banned_until FROM users WHERE email IN (${emails.map(() => "?").join(",")})`).bind(...emails).all<UserRow>();
   const user = emails.map((e) => results.find((r) => r.email === e)).find(Boolean);
 
@@ -137,4 +139,19 @@ export async function logout(req: Request, env: AuthEnv): Promise<Response> {
     : (() => { throw new ApiFailure(400, "bad_scope", "scope must be local, others or global"); })();
   await db.prepare(sql).bind(...params).run();
   return Response.json({ ok: true });
+}
+
+/** supabase.auth.updateUser({ password }): the signed-in user sets a new password. Same errors as GoTrue (`same_password`, `weak_password`); other sessions stay signed in. */
+export async function changePassword(req: Request, env: AuthEnv): Promise<Response> {
+  const { db, secret } = setup(env);
+  const m = /^Bearer (.+)$/.exec(req.headers.get("authorization") ?? "");
+  const claims = m ? await verifyAccessToken(secret, m[1]!) : null;
+  if (!claims) throw new ApiFailure(401, "bad_jwt", "invalid or expired session");
+  const { password } = await body<{ password: string }>(req);
+  if (typeof password !== "string" || password.length < 6 || password.length > 72) throw new ApiFailure(422, "weak_password", "Password should be at least 6 characters.");
+  const user = await db.prepare("SELECT password_hash FROM users WHERE id = ?").bind(claims.sub).first<{ password_hash: string | null }>();
+  if (!user) throw new ApiFailure(401, "bad_jwt", "invalid or expired session");
+  if ((await verifyPassword(password, user.password_hash)).ok) throw new ApiFailure(422, "same_password", "New password should be different from the old password.");
+  await db.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(await hashPassword(password), claims.sub).run();
+  return Response.json({ user: { id: claims.sub, email: claims.email } }, { headers: { "cache-control": "no-store" } });
 }

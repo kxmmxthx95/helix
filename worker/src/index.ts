@@ -1,7 +1,7 @@
 import { ApiFailure } from "./api/manifest";
 import { errorBody, handleSelect } from "./api/query";
 import { handleWrite } from "./api/write";
-import { login, logout, refresh } from "./auth/routes";
+import { changePassword, login, logout, refresh } from "./auth/routes";
 import { runScheduled } from "./cron";
 import { handleFn } from "./fn";
 import { lineWebhook } from "./fn/line-webhook";
@@ -180,6 +180,7 @@ export default {
       else if (req.method === "POST" && url.pathname === "/auth/login") res = await login(req, env);
       else if (req.method === "POST" && url.pathname === "/auth/refresh") res = await refresh(req, env);
       else if (req.method === "POST" && url.pathname === "/auth/logout") res = await logout(req, env);
+      else if (req.method === "POST" && url.pathname === "/auth/password") res = await changePassword(req, env);
       else if (req.method === "POST" && url.pathname === "/w") res = Response.json(await handleWrite(req, env));
       else if (req.method === "POST" && url.pathname === "/line-webhook") res = await lineWebhook(req, env);
       else if (req.method === "POST" && url.pathname.startsWith("/fn/")) res = await handleFn(req, env, url.pathname.slice(4));
