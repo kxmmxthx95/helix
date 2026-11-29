@@ -237,3 +237,72 @@ describe("teacher tools: manual score, scan, retake, review key", () => {
     expect(await rpc("exam_review_key", teacher, { p_attempt: "a1" })).toMatchObject({ ok: false });
   });
 });
+
+describe("rooms and seating", () => {
+  const T0 = "2026-12-01T01:00:00.000Z", T1 = "2026-12-01T03:00:00.000Z";
+  beforeEach(() => {
+    raw.exec("CREATE TABLE IF NOT EXISTS _seq (n INTEGER PRIMARY KEY); INSERT OR IGNORE INTO _seq SELECT value FROM json_each('[0,1,2,3,4,5,6,7,8,9,10,11]')");
+    run("INSERT INTO rooms(id,name,department_id) VALUES ('R','Room 1','d')");
+    run("UPDATE exam_sessions SET opens_at = ?, closes_at = ?", T0, T1);
+    ins("exam_sessions", { id: "e2", topic_set_id: "ts", teacher_id: "u-teacher", opens_at: "2026-12-01T02:00:00.000Z", closes_at: "2026-12-01T04:00:00.000Z", title: "Other" });
+    ins("exam_session_rooms", { id: "r1", session_id: "e1", position: 1, room_id: "R", seat_rows: 3, seat_cols: 3 });
+    ins("exam_session_rooms", { id: "r2", session_id: "e2", position: 1, room_id: "R", seat_rows: 3, seat_cols: 3 });
+    run("INSERT INTO students(id,student_code,first_name,last_name,department_id,prefix) VALUES ('s2','2','Ann','Lee','d','Miss')");
+  });
+  const t = teacher;
+
+  it("add room: next number, only writers", async () => {
+    const a = await rpc("add_exam_session_room", t, { p_session: "e1" });
+    expect(a.ok && typeof a.data).toBe("string");
+    expect(rows("SELECT position FROM exam_session_rooms WHERE session_id='e1' ORDER BY position").map((r) => r.position)).toEqual([1, 2]);
+    expect(await rpc("add_exam_session_room", stu, { p_session: "e1" })).toMatchObject({ ok: false, message: "ไม่มีสิทธิ์จัดผังที่นั่ง" });
+  });
+
+  it("special seats: lowest free number, skips one an overlapping exam holds in the same room, max 10", async () => {
+    ins("exam_session_special_seats", { session_id: "e2", session_room_id: "r2", special_no: 1 });
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) ids.push(((await rpc("add_exam_special_seat", t, { p_room_row: "r1" })) as any).data);
+    expect(rows("SELECT special_no n FROM exam_session_special_seats WHERE session_id='e1' ORDER BY special_no").map((r) => r.n)).toEqual([2, 3, 4]);
+    for (let i = 0; i < 7; i++) await rpc("add_exam_special_seat", t, { p_room_row: "r1" });
+    expect(await rpc("add_exam_special_seat", t, { p_room_row: "r1" })).toMatchObject({ ok: false, message: "ไม่มีหมายเลขที่นั่งพิเศษว่างในห้องนี้ (สูงสุด 10 ที่)" });
+    // assigning moves the student off the desk and off any other special seat
+    ins("exam_session_seats", { session_id: "e1", session_room_id: "r1", student_id: "s1", seat_row: 1, seat_col: 1 });
+    await rpc("set_exam_special_seat", t, { p_seat: ids[0], p_student: "s1" });
+    expect(rows("SELECT count(*) n FROM exam_session_seats WHERE student_id='s1'")[0]!.n).toBe(0);
+    await rpc("set_exam_special_seat", t, { p_seat: ids[1], p_student: "s1" });
+    expect(rows("SELECT id FROM exam_session_special_seats WHERE student_id='s1'").map((r) => r.id)).toEqual([ids[1]]);
+    expect(await rpc("set_exam_special_seat", stu, { p_seat: ids[1], p_student: null })).toMatchObject({ ok: false });
+  });
+
+  it("conflict seats: other overlapping exams' desks in that room, with the student's name", async () => {
+    ins("exam_session_seats", { session_id: "e2", session_room_id: "r2", student_id: "s2", seat_row: 2, seat_col: 3 });
+    const r = await rpc("exam_room_conflict_seats", t, { p_session: "e1", p_room: "R" });
+    expect(r.ok && r.data).toEqual([{ session_id: "e2", title: "Other", opens_at: "2026-12-01T02:00:00.000Z", student_name: "MissAnn Lee", student_code: "2", seat_row: 2, seat_col: 3, seat_rows: 3, seat_cols: 3 }]);
+    run("UPDATE exam_sessions SET opens_at = '2026-12-02T01:00:00.000Z', closes_at = '2026-12-02T02:00:00.000Z' WHERE id = 'e2'");
+    expect((await rpc("exam_room_conflict_seats", t, { p_session: "e1", p_room: "R" })).data).toEqual([]);
+    expect(await rpc("exam_room_conflict_seats", stu, { p_session: "e1", p_room: "R" })).toMatchObject({ ok: false });
+  });
+
+  it("set seats: refuses a desk held by an overlapping exam, replaces the plan, frees special seats of seated students", async () => {
+    ins("exam_session_seats", { session_id: "e2", session_room_id: "r2", student_id: "s2", seat_row: 1, seat_col: 1 });
+    ins("exam_session_special_seats", { id: "sp", session_id: "e1", session_room_id: "r1", special_no: 1, student_id: "s1" });
+    const call = (seats: object[]) => rpc("set_exam_session_seats", t, { p_session: "e1", p_seats: seats });
+    expect(await call([{ student_id: "s1", room: "r1", seat_row: 1, seat_col: 1 }])).toMatchObject({ ok: false, message: "ที่นั่งนี้ถูกใช้ในรอบสอบอื่นที่เวลาทับกัน" });
+    expect(await call([{ student_id: "s1", seat_row: 2, seat_col: 2 }])).toEqual({ ok: true, data: null }); // room defaults to the first one
+    expect(rows("SELECT student_id s, session_room_id r, seat_row, seat_col FROM exam_session_seats WHERE session_id='e1'")).toEqual([{ s: "s1", r: "r1", seat_row: 2, seat_col: 2 }]);
+    expect(rows("SELECT student_id s FROM exam_session_special_seats WHERE id='sp'")[0]!.s).toBeNull();
+    expect(await call([])).toEqual({ ok: true, data: null });
+    expect(rows("SELECT count(*) n FROM exam_session_seats WHERE session_id='e1'")[0]!.n).toBe(0);
+  });
+
+  it("seating status: rooms, capacity, roster (studying students of the target classes), seated, clash", async () => {
+    run("INSERT INTO students(id,student_code,first_name,last_name,department_id,status) VALUES ('s3','3','C','D','d','studying')");
+    run("UPDATE students SET status = 'studying'");
+    ins("student_classroom_enrollments", { student_id: "s2", classroom_id: "c", academic_year: 2569 });
+    ins("exam_session_seats", { session_id: "e1", session_room_id: "r1", student_id: "s1", seat_row: 1, seat_col: 1 });
+    const r = await rpc("exam_seating_status", t, { p_sessions: ["e1", "e2", "nope"] });
+    expect(r.ok && r.data.map((x: any) => x.session_id).sort()).toEqual(["e1", "e2"]);
+    expect(r.ok && r.data.find((x: any) => x.session_id === "e1")).toEqual({ session_id: "e1", rooms_total: 1, rooms_no_room: 0, rooms_no_grid: 0, clash: true, capacity: 9, roster: 2, seated: 1 });
+    expect((await rpc("exam_seating_status", stu, { p_sessions: ["e1"] })).data).toEqual([]);
+  });
+});

@@ -6,6 +6,7 @@ import type { Caller } from "../api/policy";
 import type { ApiResponse } from "../api/protocol";
 import type { ApiEnv } from "../api/query";
 import { exam } from "./exam";
+import { seating } from "./seating";
 
 /**
  * Ports of the Postgres functions the client calls with supabase.rpc(). Each handler does what the plpgsql did, as the caller
@@ -32,6 +33,10 @@ export const fail = (message: string): never => {
   throw new ApiFailure(400, "P0001", message);
 };
 
+/** A helper argument that is SQL (a column of the surrounding query), not a value to bind. */
+export class Raw {
+  constructor(readonly sql: string) {}
+}
 export const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 const H = helpers as Record<string, { args: number; sql: string }>;
@@ -40,13 +45,15 @@ function helper(name: string, who: Caller, args: unknown[]): Sql {
   if (!h) throw new Error(`no SQL helper ${name}`);
   const params: unknown[] = [];
   const sql = h.sql.replace(/'__A(\d+)__'|__UID__|__SID__/g, (m, i) => {
-    params.push(i !== undefined ? args[Number(i)] : m === "__UID__" ? who.uid : who.sid);
+    const a = i !== undefined ? args[Number(i)] : undefined;
+    if (a instanceof Raw) return a.sql;
+    params.push(i !== undefined ? a : m === "__UID__" ? who.uid : who.sid);
     return "?";
   });
   return { sql, params };
 }
 
-const REGISTRY: Record<string, Rpc> = { ...exam };
+const REGISTRY: Record<string, Rpc> = { ...exam, ...seating };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");
