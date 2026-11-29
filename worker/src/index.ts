@@ -1,3 +1,4 @@
+import { authenticate } from "./api/identity";
 import { ApiFailure } from "./api/manifest";
 import { errorBody, handleSelect } from "./api/query";
 import { handleWrite } from "./api/write";
@@ -6,6 +7,8 @@ import { runScheduled } from "./cron";
 import { handleFn } from "./fn";
 import { lineWebhook } from "./fn/line-webhook";
 import { handleRpc } from "./rpc";
+import { storageAllowed } from "./storage/authz";
+import { storeFor } from "./storage/store";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
 export interface Env {
@@ -35,6 +38,10 @@ export interface Env {
   GMAIL_APP_PASSWORD?: string;
   /** LINE channel secret: signature of the webhook calls (wrangler secret put LINE_CHANNEL_SECRET). */
   LINE_CHANNEL_SECRET?: string;
+  /** `d1`: object permissions are decided by the worker from D1 (default: Supabase r2_authz). */
+  STORAGE_AUTHZ?: string;
+  /** Buckets whose bytes stay in Supabase Storage (comma list, `*` = all); the rest are in R2. */
+  SUPABASE_BUCKETS?: string;
   /** Comma-separated browser origins allowed to call the API. */
   ALLOWED_ORIGINS: string;
 }
@@ -50,8 +57,21 @@ class HttpError extends Error {
 
 const key = (bucket: string, path: string) => `${bucket}/${path}`;
 
-/** Asks Supabase (the caller's JWT, so RLS applies) whether the caller may do `op`. Phase 4/5 replaces this with local checks. */
-async function can(env: Env, jwt: string, bucket: string, path: string, op: "read" | "write" | "delete"): Promise<boolean> {
+/**
+ * May the caller do `op` on this object? STORAGE_AUTHZ=d1: decided here from D1 (src/storage/authz.ts; the caller is whoever `authenticate` says).
+ * Otherwise Supabase decides (its r2_authz with the caller's own JWT): the mode while data and login are still on Supabase.
+ */
+async function can(env: Env, req: Request, bucket: string, path: string, op: "read" | "write" | "delete"): Promise<boolean> {
+  if (env.STORAGE_AUTHZ === "d1") {
+    if (!env.DB) throw new HttpError(503, "database not configured");
+    try {
+      return await storageAllowed(env.DB, await authenticate(req, env), bucket, path, op);
+    } catch (e) {
+      if (e instanceof ApiFailure) throw new HttpError(e.status === 401 ? 401 : e.status, e.message);
+      throw e;
+    }
+  }
+  const jwt = bearer(req);
   const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/r2_authz`, {
     method: "POST",
     headers: { apikey: env.SUPABASE_ANON_KEY, authorization: `Bearer ${jwt}`, "content-type": "application/json" },
@@ -98,56 +118,55 @@ async function readObject(req: Request, env: Env, url: URL): Promise<Response> {
     const ok = await verify(env.SIGNING_SECRET, bucket, path, Number(url.searchParams.get("exp")), download, url.searchParams.get("sig") ?? "");
     if (!ok) throw new HttpError(403, "invalid or expired link");
   }
-  const obj = req.method === "HEAD" ? await env.FILES.head(key(bucket, path)) : await env.FILES.get(key(bucket, path));
-  if (!obj) throw new HttpError(404, "object not found");
+  const store = storeFor(env, bucket);
+  const key = { bucket, path };
+  const found = req.method === "HEAD" ? await store.head(key).then((m) => (m ? { body: null, meta: m } : null)) : await store.get(key);
+  if (!found) throw new HttpError(404, "object not found");
 
   const h = new Headers();
-  obj.writeHttpMetadata(h);
-  h.set("etag", obj.httpEtag);
+  const type = found.meta.type;
+  if (type) h.set("content-type", type);
+  if (found.meta.size !== null) h.set("content-length", String(found.meta.size));
+  if (found.meta.etag) h.set("etag", found.meta.etag);
   h.set("cache-control", rule.public ? "public, max-age=3600" : "private, no-store");
   h.set("x-content-type-options", "nosniff");
-  const type = h.get("content-type") ?? "";
   // Anything a browser could run as a page is served as a download, never inline.
   if (download || /^(text\/html|image\/svg)/.test(type)) {
     h.set("content-disposition", `attachment; filename*=UTF-8''${encodeURIComponent(download || path.split("/").pop()!)}`);
   }
-  if (req.headers.get("if-none-match") === obj.httpEtag) return new Response(null, { status: 304, headers: h });
-  return new Response("body" in obj ? (obj as R2ObjectBody).body : null, { headers: h });
+  if (found.meta.etag && req.headers.get("if-none-match") === found.meta.etag) return new Response(null, { status: 304, headers: h });
+  return new Response(found.body, { headers: h });
 }
 
 async function upload(req: Request, env: Env, url: URL): Promise<Response> {
-  const jwt = bearer(req);
   const { bucket, path, rule } = parseObject(url);
   const size = Number(req.headers.get("content-length"));
   if (!Number.isFinite(size) || size <= 0) throw new HttpError(411, "content-length required");
   if (size > (rule.maxBytes ?? DEFAULT_MAX_BYTES)) throw new HttpError(413, "file too large");
   const type = req.headers.get("content-type") ?? "application/octet-stream";
   if (rule.mimes && !rule.mimes.includes(type.split(";")[0]!.trim())) throw new HttpError(415, "file type not allowed");
-  if (!(await can(env, jwt, bucket, path, "write"))) throw new HttpError(403, "not allowed");
+  if (!(await can(env, req, bucket, path, "write"))) throw new HttpError(403, "not allowed");
   const upsert = rule.upsert === true && req.headers.get("x-upsert") === "true";
-  if (!upsert && (await env.FILES.head(key(bucket, path)))) throw new HttpError(409, "The resource already exists");
-  await env.FILES.put(key(bucket, path), req.body, { httpMetadata: { contentType: type } });
+  if ((await storeFor(env, bucket).put({ bucket, path }, req.body, { type, upsert, size })) === "exists") throw new HttpError(409, "The resource already exists");
   return Response.json({ path });
 }
 
 async function remove(req: Request, env: Env): Promise<Response> {
-  const jwt = bearer(req);
   const { bucket, paths } = (await req.json()) as { bucket: string; paths: string[] };
   if (!BUCKETS[bucket] || !Array.isArray(paths) || paths.length > 100) throw new HttpError(400, "bad request");
   const deleted: string[] = [];
   for (const p of paths) {
-    if (typeof p === "string" && validPath(p) && (await can(env, jwt, bucket, p, "delete"))) deleted.push(p);
+    if (typeof p === "string" && validPath(p) && (await can(env, req, bucket, p, "delete"))) deleted.push(p);
   }
-  if (deleted.length) await env.FILES.delete(deleted.map((p) => key(bucket, p)));
+  if (deleted.length) await storeFor(env, bucket).delete(bucket, deleted);
   return Response.json({ deleted });
 }
 
 async function signUrl(req: Request, env: Env, url: URL): Promise<Response> {
-  const jwt = bearer(req);
   const b = (await req.json()) as { bucket: string; path: string; expiresIn: number; download?: string };
   if (!BUCKETS[b.bucket] || !validPath(b.path)) throw new HttpError(400, "bad request");
-  if (!(await can(env, jwt, b.bucket, b.path, "read"))) throw new HttpError(403, "not allowed");
-  if (!(await env.FILES.head(key(b.bucket, b.path)))) throw new HttpError(404, "Object not found");
+  if (!(await can(env, req, b.bucket, b.path, "read"))) throw new HttpError(403, "not allowed");
+  if (!(await storeFor(env, b.bucket).head({ bucket: b.bucket, path: b.path }))) throw new HttpError(404, "Object not found");
   const exp = Math.floor(Date.now() / 1000) + Math.min(Math.max(Math.floor(b.expiresIn) || 60, 1), 7 * 86400);
   const download = b.download ?? "";
   const sig = await sign(env.SIGNING_SECRET, b.bucket, b.path, exp, download);

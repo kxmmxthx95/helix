@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DocFile, DocLesson, DocTopic, GradeLevel, SubjectType } from "@/lib/database.types";
 import { gradeShortLabel } from "@/lib/gradeLevels";
+import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
 // เอกสาร — วิชา -> ระดับชั้น -> เนื้อหาหลัก -> เนื้อหาย่อย (ไม่บังคับ) -> ไฟล์.
@@ -122,25 +123,7 @@ export function useDocFiles(lessonId: string | null) {
   });
 }
 
-/** supabase-js has no upload progress, so POST to the Storage REST endpoint with XHR (same call supabase-js makes). */
-async function uploadWithProgress(path: string, file: File, onProgress?: (pct: number) => void) {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error("หมดเวลาเข้าสู่ระบบ");
-  const form = new FormData();
-  form.append("cacheControl", "3600");
-  form.append("", file);
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`);
-    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    xhr.setRequestHeader("apikey", import.meta.env.VITE_SUPABASE_ANON_KEY);
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress?.(Math.round((e.loaded / e.total) * 100));
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("อัพโหลดไม่สำเร็จ")));
-    xhr.onerror = () => reject(new Error("อัพโหลดไม่สำเร็จ"));
-    xhr.send(form);
-  });
-}
+const uploadWithProgress = (path: string, file: File, onProgress?: (pct: number) => void) => storage.uploadWithProgress(BUCKET, path, file, onProgress);
 
 /** The เอกสาร lesson (วิชา + ระดับชั้น + ชื่อบท) a file hangs under — created on first use. Returns its id. */
 export async function findOrCreateDocLesson(subjectId: string, gradeLevelId: string, name: string): Promise<string> {
@@ -201,7 +184,7 @@ export function useUploadDocFile() {
         uploaded_by: uploadedBy,
       }).select("id").single();
       if (error) {
-        await supabase.storage.from(BUCKET).remove([path]);
+        await storage.from(BUCKET).remove([path]);
         throw error;
       }
       return row.id;
@@ -214,7 +197,7 @@ export function useDeleteDocFile() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (file: Pick<DocFile, "id" | "file_path">) => {
-      const { error: rmErr } = await supabase.storage.from(BUCKET).remove([file.file_path]);
+      const { error: rmErr } = await storage.from(BUCKET).remove([file.file_path]);
       if (rmErr) throw rmErr;
       const { error } = await supabase.from("doc_files").delete().eq("id", file.id);
       if (error) throw error;
@@ -225,13 +208,13 @@ export function useDeleteDocFile() {
 
 /** Bucket is private — every open needs a short-lived signed URL. */
 export async function docFileSignedUrl(path: string): Promise<string | null> {
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60);
+  const { data, error } = await storage.from(BUCKET).createSignedUrl(path, 60);
   return error ? null : data.signedUrl;
 }
 
 /** Saves a file under its original name (signed URL with Content-Disposition: attachment). */
 export async function downloadDocFile(path: string, fileName: string): Promise<boolean> {
-  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path, 60, { download: fileName });
+  const { data, error } = await storage.from(BUCKET).createSignedUrl(path, 60, { download: fileName });
   if (error) return false;
   window.location.href = data.signedUrl;
   return true;
@@ -250,7 +233,7 @@ export async function docFilePaths(lessonId: string): Promise<string[]> {
 // there aborts before any row is deleted (no orphaned rows pointing at nothing).
 async function removeObjects(paths: string[]) {
   if (paths.length === 0) return;
-  const { error } = await supabase.storage.from(BUCKET).remove(paths);
+  const { error } = await storage.from(BUCKET).remove(paths);
   if (error) throw error;
 }
 

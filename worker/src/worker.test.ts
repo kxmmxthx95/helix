@@ -144,7 +144,7 @@ describe("files worker", () => {
 
   it("rejects unknown buckets and traversal", async () => {
     const { env } = mkEnv();
-    expect((await call(env, "/o/subject-documents/x")).status).toBe(404);
+    expect((await call(env, "/o/no-such-bucket/x")).status).toBe(404);
     // the URL parser already resolves %2e%2e, so the worker never sees a ".." that reaches R2
     expect([400, 404]).toContain((await call(env, "/o/avatars/a/%2e%2e/b")).status);
     expect((await call(env, "/o/avatars/a%2F..%2Fb")).status).toBe(400);

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { DOC_MAX_BYTES, DOC_MIME_TYPES } from "@/hooks/useDocuments";
 import type { DocTask, DocTaskFile } from "@/lib/database.types";
+import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase";
 
 // งานเอกสาร — see migration 0072. Tasks/files come back already scoped by RLS
@@ -53,7 +54,7 @@ export function useDeleteDocTask() {
     mutationFn: async (taskId: string) => {
       const { data } = await supabase.from("doc_task_files").select("file_path").eq("task_id", taskId);
       const paths = (data ?? []).map((f) => f.file_path);
-      if (paths.length) await supabase.storage.from(BUCKET).remove(paths);
+      if (paths.length) await storage.from(BUCKET).remove(paths);
       const { error } = await supabase.from("doc_tasks").delete().eq("id", taskId);
       if (error) throw error;
     },
@@ -82,7 +83,7 @@ export function useUploadDocTaskFile() {
       if (file.size > DOC_MAX_BYTES) throw new Error("ไฟล์ใหญ่เกิน 30 MB");
       const ext = file.name.includes(".") ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase() : "";
       const path = `tasks/${taskId}/${teacherId}/${crypto.randomUUID()}${ext}`;
-      const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type });
+      const { error: upErr } = await storage.from(BUCKET).upload(path, file, { contentType: file.type });
       if (upErr) throw upErr;
       const { error } = await supabase.from("doc_task_files").insert({
         task_id: taskId,
@@ -94,7 +95,7 @@ export function useUploadDocTaskFile() {
         size_bytes: file.size,
       });
       if (error) {
-        await supabase.storage.from(BUCKET).remove([path]);
+        await storage.from(BUCKET).remove([path]);
         throw error;
       }
     },
@@ -108,7 +109,7 @@ export function useDeleteDocTaskFile() {
     mutationFn: async (file: DocTaskFile) => {
       const { error } = await supabase.from("doc_task_files").delete().eq("id", file.id);
       if (error) throw error;
-      await supabase.storage.from(BUCKET).remove([file.file_path]);
+      await storage.from(BUCKET).remove([file.file_path]);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["doc_task_files"] }),
   });

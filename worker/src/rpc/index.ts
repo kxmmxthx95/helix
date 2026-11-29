@@ -37,7 +37,7 @@ export type Rpc = (c: Ctx) => Promise<unknown>;
 
 
 const H = helpers as Record<string, { args: number; sql: string }>;
-function helper(name: string, who: Caller, args: unknown[]): Sql {
+export function helper(name: string, who: Caller, args: unknown[]): Sql {
   const h = H[name];
   if (!h) throw new Error(`no SQL helper ${name}`);
   const params: unknown[] = [];
