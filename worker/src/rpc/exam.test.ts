@@ -175,3 +175,65 @@ describe("save_exam_answers / submit_exam_attempt", () => {
     expect(rows("SELECT count(*) n FROM score_items")[0]!.n).toBe(0);
   });
 });
+
+describe("teacher tools: manual score, scan, retake, review key", () => {
+  beforeEach(() => {
+    run("UPDATE exam_sessions SET opens_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour')");
+    ins("exam_questions", { id: "q1", question_type: "multiple_choice", subject_id: "sb", prompt: "P1", points: 2 });
+    ins("exam_questions", { id: "q2", question_type: "multiple_choice", subject_id: "sb", prompt: "P2", points: 3 });
+    ins("exam_questions", { id: "q3", question_type: "short_answer", subject_id: "sb", prompt: "P3", points: 4, correct_answer: "x" });
+    for (const [id, q, ok] of [["c1r", "q1", 1], ["c1w", "q1", 0], ["c2r", "q2", 1], ["c2w", "q2", 0]] as const) ins("exam_question_choices", { id, question_id: q, label: id, position: 1, is_correct: ok });
+    for (const [q, pos, pts] of [["q1", 1, 2], ["q2", 2, 3], ["q3", 3, 4]] as const) ins("exam_session_questions", { session_id: "e1", question_id: q, position: pos, points: pts });
+  });
+  const attempt = () => rows("SELECT score, is_manual m, is_scan sc, scan_extra x, manual_note n, manual_by b, status, attempt_no no FROM exam_attempts WHERE is_manual");
+
+  it("manual score: validates, closes the running round, writes one manual attempt and replaces it next time", async () => {
+    ins("exam_attempts", { id: "a1", session_id: "e1", student_id: "s1", status: "in_progress", question_order: "[]" });
+    const call = (extra: object) => rpc("set_exam_attempt_manual_score", teacher, { p_session_id: "e1", p_student_id: "s1", p_score: 7, p_note: " absent, paper test ", ...extra });
+    expect(await call({ p_score: 9.5 })).toMatchObject({ ok: false, message: "คะแนนต้องอยู่ระหว่าง 0 ถึง 9.00 (ทศนิยมไม่เกิน 2 ตำแหน่ง)" });
+    expect(await call({ p_score: 1.234 })).toMatchObject({ ok: false });
+    expect(await call({ p_note: "  " })).toMatchObject({ ok: false, message: "กรุณาระบุเหตุผล" });
+    expect(await rpc("set_exam_attempt_manual_score", stu, { p_session_id: "e1", p_student_id: "s1", p_score: 1, p_note: "x" })).toMatchObject({ ok: false, message: "ไม่มีสิทธิ์กรอกคะแนนห้องสอบนี้" });
+    expect(await call({})).toEqual({ ok: true, data: "off" });
+    expect(attempt()).toEqual([{ score: 7, m: 1, sc: 0, x: null, n: "absent, paper test", b: "u-teacher", status: "submitted", no: 0 }]);
+    expect(rows("SELECT status FROM exam_attempts WHERE id='a1'")[0]!.status).toBe("submitted"); // the running round was closed
+    await call({ p_score: 3 });
+    expect(attempt().map((a) => a.score)).toEqual([3]);
+    run("UPDATE exam_sessions SET opens_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour')");
+    expect(await call({})).toMatchObject({ ok: false, message: "ห้องสอบยังไม่ถึงเวลาเปิดสอบ" });
+  });
+
+  it("scan: picks, extra points for the written question, replaces an earlier scan, rejects foreign choices and duplicates", async () => {
+    const scan = (answers: unknown, extra = 0) => rpc("save_exam_scan", teacher, { p_session_id: "e1", p_student_id: "s1", p_answers: answers, p_extra: extra });
+    expect(await scan([{ question_id: "q1", choice_id: "c2r" }])).toMatchObject({ ok: false, message: "คำตอบไม่ตรงกับข้อสอบของห้องนี้" });
+    expect(await scan([{ question_id: "q1", choice_id: "c1r" }, { question_id: "q1", choice_id: "c1w" }])).toMatchObject({ ok: false });
+    expect(await scan([{ question_id: "q3", choice_id: null }])).toMatchObject({ ok: false }); // written questions are not bubbled
+    expect(await scan([], 5)).toMatchObject({ ok: false, message: "คะแนนข้อเติมคำตอบต้องอยู่ระหว่าง 0 ถึง 4.00" });
+    expect(await scan([{ question_id: "q1", choice_id: "c1r" }, { question_id: "q2", choice_id: "c2w" }], 1.5)).toEqual({ ok: true, data: "off" });
+    expect(attempt()).toMatchObject([{ score: 3.5, m: 1, sc: 1, x: 1.5, n: "สแกนกระดาษคำตอบ" }]);
+    expect(rows("SELECT question_id q, is_correct c, points_awarded p FROM exam_attempt_answers ORDER BY question_id")).toEqual([{ q: "q1", c: 1, p: 2 }, { q: "q2", c: 0, p: 0 }]);
+    await scan([{ question_id: "q2", choice_id: "c2r" }]);
+    expect(attempt()).toMatchObject([{ score: 3, sc: 1, x: 0 }]);
+    expect(rows("SELECT count(*) n FROM exam_attempt_answers")[0]!.n).toBe(1);
+  });
+
+  it("retake: only students who used all attempts, have none running and have tried; counts up", async () => {
+    run("UPDATE exam_sessions SET max_attempts = 1");
+    ins("exam_attempts", { id: "a1", session_id: "e1", student_id: "s1", status: "submitted", attempt_no: 1 });
+    run("INSERT INTO students(id,student_code,first_name,last_name,department_id) VALUES ('s2','2','F','L','d')");
+    const grant = (ids: string[]) => rpc("grant_exam_retake", teacher, { p_session_id: "e1", p_student_ids: ids });
+    expect(await grant(["s1", "s2", "s1"])).toEqual({ ok: true, data: 1 }); // s2 never tried; duplicates count once
+    expect(rows("SELECT student_id s, extra FROM exam_attempt_grants")).toEqual([{ s: "s1", extra: 1 }]);
+    expect(await grant(["s1"])).toEqual({ ok: true, data: 0 }); // now has a free slot
+    expect(await rpc("grant_exam_retake", stu, { p_session_id: "e1", p_student_ids: ["s1"] })).toMatchObject({ ok: false, message: "ไม่มีสิทธิ์" });
+  });
+
+  it("review key: only after release, only the owner; lists correct choices", async () => {
+    ins("exam_attempts", { id: "a1", session_id: "e1", student_id: "s1", status: "submitted", question_order: JSON.stringify(["q1", "q3"]) });
+    expect(await rpc("exam_review_key", stu, { p_attempt: "a1" })).toMatchObject({ ok: false, message: "ไม่มีสิทธิ์ดูเฉลย" });
+    run("UPDATE exam_sessions SET review_released = 1");
+    const r = await rpc("exam_review_key", stu, { p_attempt: "a1" });
+    expect(r.ok && [...r.data].sort((a: any, b: any) => (a.question_id < b.question_id ? -1 : 1))).toEqual([{ question_id: "q1", correct_answer: null, correct_choice_ids: ["c1r"] }, { question_id: "q3", correct_answer: "x", correct_choice_ids: [] }]);
+    expect(await rpc("exam_review_key", teacher, { p_attempt: "a1" })).toMatchObject({ ok: false });
+  });
+});

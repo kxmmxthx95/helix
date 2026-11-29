@@ -57,9 +57,11 @@ export function gradeStatements(attempt: string): Sql[] {
 }
 
 /** sync_exam_attempt_to_gradebook: the score goes into a (created on first use) gradebook item of every topic set of the session that the student's class belongs to; locked terms are skipped silently. */
-async function gradebookStatements(c: Ctx, attempt: string): Promise<Sql[]> {
+async function gradebookStatements(c: Ctx, attempt: string, who?: { session_id: string; student_id: string }): Promise<Sql[]> {
   const a = await c.one<{ session_id: string; student_id: string; sync: number; title: string; topic_set_id: string }>(
-    `SELECT es.id AS session_id, ea.student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id WHERE ea.id = ?`, attempt);
+    who ? `SELECT es.id AS session_id, ? AS student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id FROM exam_sessions es WHERE es.id = ?`
+        : `SELECT es.id AS session_id, ea.student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id WHERE ea.id = ?`,
+    ...(who ? [who.student_id, who.session_id] : [attempt]));
   if (!a?.sync) return [];
   const max = (await c.one<{ m: number }>(`SELECT COALESCE(SUM(points), 0) AS m FROM exam_session_questions WHERE session_id = ?`, a.session_id))!.m;
   const sets = await c.all<{ topic_set_id: string; gradebook_item_id: string | null; ta_id: string }>(
@@ -91,6 +93,38 @@ async function gradebookStatements(c: Ctx, attempt: string): Promise<Sql[]> {
     });
   }
   return out;
+}
+
+const MANUAL_ON: Sql = { sql: `UPDATE _ctx SET settings = json_set(COALESCE(settings, '{}'), '$."helix.manual_attempt"', '1')`, params: [] };
+const MANUAL_OFF: Sql = { sql: `UPDATE _ctx SET settings = json_set(COALESCE(settings, '{}'), '$."helix.manual_attempt"', '')`, params: [] };
+
+/** The caller may write the session, which has opened, and the student is in one of its target classes. */
+async function manualEntryChecks(c: Ctx, session: string, student: string, denied: string) {
+  const h = c.helper("can_write_exam_session", session);
+  if (!(await c.one<{ v: number }>(`SELECT ${h.sql} AS v`, ...h.params))?.v) fail(denied);
+  const s = await c.one<{ opens_at: string | null; sync: number; max: number }>(
+    `SELECT opens_at, sync_to_gradebook AS sync, (SELECT COALESCE(SUM(points), 0) FROM exam_session_questions WHERE session_id = es.id) AS max FROM exam_sessions es WHERE id = ?`, session);
+  if (!s?.opens_at || s.opens_at > new Date().toISOString()) fail("ห้องสอบยังไม่ถึงเวลาเปิดสอบ");
+  return s!;
+}
+const inRoom = (c: Ctx, session: string, student: string) =>
+  c.one(`SELECT 1 AS v FROM exam_session_targets t JOIN teaching_assignments ta ON ta.id = t.teaching_assignment_id
+         JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year WHERE t.session_id = ? AND sce.student_id = ?`, session, student);
+
+/** Close (and grade) the student's rounds still in progress, as a manual entry does. */
+async function closeOpenRounds(c: Ctx, session: string, student: string): Promise<Sql[]> {
+  const open = await c.all<{ id: string }>(`SELECT id FROM exam_attempts WHERE session_id = ? AND student_id = ? AND status = 'in_progress' AND NOT is_manual`, session, student);
+  return open.flatMap((r) => [
+    { sql: `UPDATE exam_attempts SET status = 'submitted', submitted_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, params: [r.id] } as Sql,
+    ...gradeStatements(r.id),
+  ]);
+}
+
+/** 'off' when the session does not feed the gradebook, else whether the student's gradebook score now equals the entered one. */
+async function syncResult(c: Ctx, session: string, student: string, score: number, sync: number) {
+  if (!sync) return "off";
+  const hit = await c.one(`SELECT 1 AS v FROM exam_session_sets ess JOIN student_item_scores s ON s.score_item_id = ess.gradebook_item_id AND s.student_id = ? WHERE ess.session_id = ? AND s.score = ?`, student, session, score);
+  return hit ? "synced" : "not_synced";
 }
 
 const TTL_HELD = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 minutes')";
@@ -236,5 +270,110 @@ export const exam: Record<string, Rpc> = {
       ...book,
     ]);
     return null;
+  },
+
+  /** A teacher types the score of a student who did not sit the exam on the system. Replaces an earlier manual entry. */
+  async set_exam_attempt_manual_score(c) {
+    const session = uuid(c, "p_session_id"), student = uuid(c, "p_student_id");
+    const s = await manualEntryChecks(c, session, student, "ไม่มีสิทธิ์กรอกคะแนนห้องสอบนี้");
+    const note = typeof c.args.p_note === "string" ? c.args.p_note.trim() : "";
+    if (!note) fail("กรุณาระบุเหตุผล");
+    const score = c.args.p_score as number;
+    if (typeof score !== "number" || score < 0 || score > s.max || Number(score.toFixed(2)) !== score) fail(`คะแนนต้องอยู่ระหว่าง 0 ถึง ${s.max.toFixed(2)} (ทศนิยมไม่เกิน 2 ตำแหน่ง)`);
+    if (!(await inRoom(c, session, student))) fail("นักเรียนไม่ได้อยู่ในห้องสอบนี้");
+    const existing = await c.one<{ id: string }>(`SELECT id FROM exam_attempts WHERE session_id = ? AND student_id = ? AND is_manual`, session, student);
+    const id = existing?.id ?? crypto.randomUUID();
+    const book = await gradebookStatements(c, id, { session_id: session, student_id: student });
+    await c.write([
+      ...(await closeOpenRounds(c, session, student)),
+      MANUAL_ON,
+      existing
+        ? { sql: `UPDATE exam_attempts SET score = ?, manual_note = ?, manual_by = ?, submitted_at = ${NOW}, is_scan = 0, scan_extra = NULL, updated_at = ${NOW} WHERE id = ?`, params: [score, note, c.who.uid, id] }
+        : { sql: `INSERT INTO exam_attempts (id, session_id, student_id, attempt_no, status, started_at, submitted_at, score, is_manual, manual_note, manual_by) VALUES (?, ?, ?, 0, 'submitted', ${NOW}, ${NOW}, ?, 1, ?, ?)`, params: [id, session, student, score, note, c.who.uid] },
+      ...(existing ? [{ sql: `DELETE FROM exam_attempt_answers WHERE attempt_id = ?`, params: [id] } as Sql] : []),
+      MANUAL_OFF,
+      ...book,
+    ]);
+    return syncResult(c, session, student, score, s.sync);
+  },
+
+  /** Bubble-sheet scan: the choices read from the paper (+ extra points for the written questions) become the student's result. */
+  async save_exam_scan(c) {
+    const session = uuid(c, "p_session_id"), student = uuid(c, "p_student_id");
+    const s = await manualEntryChecks(c, session, student, "ไม่มีสิทธิ์บันทึกผลห้องสอบนี้");
+    const ans = c.args.p_answers;
+    if (!Array.isArray(ans) || ans.length > 200) fail("ข้อมูลคำตอบไม่ถูกต้อง");
+    if (!(await inRoom(c, session, student))) fail("นักเรียนไม่ได้อยู่ในห้องสอบนี้");
+    const list = ans as { question_id?: string | null; choice_id?: string | null }[];
+    // every answer: a bubbled (non short-answer) question of this room, a choice of that question if any, each question once
+    const bad = list.some((x) => !x?.question_id) || new Set(list.map((x) => x.question_id)).size !== list.length;
+    if (!bad) {
+      const ok = await c.all<{ question_id: string }>(
+        `SELECT esq.question_id FROM exam_session_questions esq JOIN exam_questions q ON q.id = esq.question_id WHERE esq.session_id = ? AND q.question_type <> 'short_answer' AND esq.question_id IN (SELECT value FROM json_each(?))`,
+        session, JSON.stringify(list.map((x) => x.question_id)));
+      const okSet = new Set(ok.map((r) => r.question_id));
+      const withChoice = list.filter((x) => x.choice_id);
+      const goodChoices = withChoice.length
+        ? await c.all<{ id: string; question_id: string }>(`SELECT id, question_id FROM exam_question_choices WHERE id IN (SELECT value FROM json_each(?))`, JSON.stringify(withChoice.map((x) => x.choice_id)))
+        : [];
+      const choiceOk = new Set(goodChoices.map((r) => `${r.id}|${r.question_id}`));
+      if (list.some((x) => !okSet.has(x.question_id!)) || withChoice.some((x) => !choiceOk.has(`${x.choice_id}|${x.question_id}`))) fail("คำตอบไม่ตรงกับข้อสอบของห้องนี้");
+    } else fail("คำตอบไม่ตรงกับข้อสอบของห้องนี้");
+    const extraMax = (await c.one<{ m: number }>(`SELECT COALESCE(SUM(esq.points), 0) AS m FROM exam_session_questions esq JOIN exam_questions q ON q.id = esq.question_id WHERE esq.session_id = ? AND q.question_type = 'short_answer'`, session))!.m;
+    const extra = typeof c.args.p_extra === "number" ? c.args.p_extra : 0;
+    if (extra < 0 || extra > extraMax || Number(extra.toFixed(2)) !== extra) fail(`คะแนนข้อเติมคำตอบต้องอยู่ระหว่าง 0 ถึง ${extraMax.toFixed(2)}`);
+
+    const existing = await c.one<{ id: string }>(`SELECT id FROM exam_attempts WHERE session_id = ? AND student_id = ? AND is_manual`, session, student);
+    const id = existing?.id ?? crypto.randomUUID();
+    const book = await gradebookStatements(c, id, { session_id: session, student_id: student });
+    await c.write([
+      ...(await closeOpenRounds(c, session, student)),
+      MANUAL_ON,
+      existing
+        ? { sql: `UPDATE exam_attempts SET is_scan = 1, scan_extra = ?, manual_note = 'สแกนกระดาษคำตอบ', manual_by = ?, submitted_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, params: [extra, c.who.uid, id] }
+        : { sql: `INSERT INTO exam_attempts (id, session_id, student_id, attempt_no, status, started_at, submitted_at, score, is_manual, manual_note, manual_by, is_scan, scan_extra) VALUES (?, ?, ?, 0, 'submitted', ${NOW}, ${NOW}, 0, 1, 'สแกนกระดาษคำตอบ', ?, 1, ?)`, params: [id, session, student, c.who.uid, extra] },
+      MANUAL_OFF,
+      { sql: `DELETE FROM exam_attempt_answers WHERE attempt_id = ?`, params: [id] },
+      { sql: `INSERT INTO exam_attempt_answers (attempt_id, question_id, choice_id) SELECT ?, json_extract(j.value, '$.question_id'), json_extract(j.value, '$.choice_id') FROM json_each(?) j WHERE json_extract(j.value, '$.choice_id') IS NOT NULL`, params: [id, JSON.stringify(list)] },
+      { sql: `UPDATE exam_attempt_answers SET is_correct = EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = exam_attempt_answers.choice_id AND c.is_correct) WHERE attempt_id = ?`, params: [id] },
+      { sql: `UPDATE exam_attempt_answers SET points_awarded = CASE WHEN exam_attempt_answers.is_correct THEN esq.points ELSE 0 END FROM exam_session_questions esq WHERE esq.session_id = ? AND esq.question_id = exam_attempt_answers.question_id AND exam_attempt_answers.attempt_id = ?`, params: [session, id] },
+      { sql: `UPDATE exam_attempts SET score = round((SELECT COALESCE(SUM(points_awarded), 0) FROM exam_attempt_answers WHERE attempt_id = ?1) + ?2, 2), updated_at = ${NOW} WHERE id = ?1`, params: [id, extra] },
+      ...book,
+    ]);
+    const total = (await c.one<{ score: number }>(`SELECT score FROM exam_attempts WHERE id = ?`, id))!.score;
+    return syncResult(c, session, student, total, s.sync);
+  },
+
+  /** Extra attempt for students who used all of theirs (and have none running). Returns how many were granted. */
+  async grant_exam_retake(c) {
+    const session = uuid(c, "p_session_id");
+    const h = c.helper("can_write_exam_session", session);
+    if (!(await c.one<{ v: number }>(`SELECT ${h.sql} AS v`, ...h.params))?.v) fail("ไม่มีสิทธิ์");
+    const ids = Array.isArray(c.args.p_student_ids) ? (c.args.p_student_ids as string[]) : [];
+    let n = 0;
+    for (const sid of [...new Set(ids)]) {
+      const f = c.helper("exam_attempt_slot_free", session, sid);
+      const ok = await c.one<{ v: number }>(
+        `SELECT (NOT EXISTS (SELECT 1 FROM exam_attempts a WHERE a.session_id = ?1 AND a.student_id = ?2 AND a.status = 'in_progress')
+                 AND EXISTS (SELECT 1 FROM exam_attempts a WHERE a.session_id = ?1 AND a.student_id = ?2)
+                 AND NOT COALESCE(${f.sql}, 0)) AS v FROM exam_sessions WHERE id = ?1`, session, sid, ...f.params);
+      if (!ok?.v) continue;
+      await c.write([{ sql: `INSERT INTO exam_attempt_grants (session_id, student_id, extra) VALUES (?, ?, 1) ON CONFLICT (session_id, student_id) DO UPDATE SET extra = extra + 1, updated_at = ${NOW}`, params: [session, sid] }]);
+      n++;
+    }
+    return n;
+  },
+
+  /** The answer key of a submitted attempt, once the teacher released the review (the student, or a guardian of the student). */
+  async exam_review_key(c) {
+    const a = await c.one<{ id: string; question_order: string }>(
+      `SELECT ea.id, ea.question_order FROM exam_attempts ea WHERE ea.id = ? AND ea.status = 'submitted'
+         AND EXISTS (SELECT 1 FROM exam_sessions es WHERE es.id = ea.session_id AND es.review_released)
+         AND (ea.student_id IN (SELECT id FROM students WHERE profile_id = ?) OR ea.student_id IN (SELECT student_id FROM guardianships WHERE parent_id = ?))`,
+      uuid(c, "p_attempt"), c.who.uid, c.who.uid);
+    if (!a) fail("ไม่มีสิทธิ์ดูเฉลย");
+    const qs = await c.all<{ id: string; correct_answer: string | null }>(`SELECT q.id, q.correct_answer FROM exam_questions q WHERE q.id IN (SELECT value FROM json_each(?))`, a!.question_order);
+    const choices = await c.all<{ id: string; question_id: string }>(`SELECT c.id, c.question_id FROM exam_question_choices c WHERE c.is_correct AND c.question_id IN (SELECT value FROM json_each(?))`, a!.question_order);
+    return qs.map((q) => ({ question_id: q.id, correct_answer: q.correct_answer, correct_choice_ids: choices.filter((x) => x.question_id === q.id).map((x) => x.id) }));
   },
 };

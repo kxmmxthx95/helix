@@ -170,3 +170,4 @@ these through RPCs during exams, so they reopen with the exam RPC port). Not cov
 `POST /rpc/<name>` (worker/src/rpc): exam_attempt_paper, verify_exam_code, unlock_exam_code, claim_exam_attempt, approve_exam_takeover, save_exam_answers, submit_exam_attempt (+ grading and gradebook sync).
 Grading checked against Postgres `grade_exam_attempt` on 300 real submitted attempts (correctness, points, total all equal). Everything else is covered by unit tests only.
 Known gap before cutover: submit writes `student_item_scores`, whose LINE-notification trigger (`enqueue_grade_notification`) is not ported yet.
+Second slice: set_exam_attempt_manual_score, save_exam_scan, grant_exam_retake, exam_review_key (unit-tested only; their grading arithmetic reuses the statements verified above). Numeric error texts print the maximum with 2 decimals like Postgres `numeric(6,2)` sums.
