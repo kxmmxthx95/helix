@@ -1,5 +1,6 @@
 import { ApiFailure } from "../api/manifest";
 import type { ApiEnv } from "../api/query";
+import { sendPrintEmail } from "./print-email";
 import { generateExamQuestion } from "./exam-question";
 import { syncHolidaysFn } from "./holidays";
 import { posPin } from "./pos";
@@ -14,6 +15,7 @@ const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<unknown>> = 
   "pos-pin": posPin,
   "sync-holidays": syncHolidaysFn,
   "generate-exam-question": generateExamQuestion,
+  "send-print-email": (req, env) => sendPrintEmail(req, env),
 };
 
 export const FUNCTION_NAMES = Object.keys(FUNCTIONS).sort();

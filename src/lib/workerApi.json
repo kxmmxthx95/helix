@@ -320,6 +320,7 @@
   "invite-user",
   "pos-pin",
   "reset-password",
+  "send-print-email",
   "sync-holidays",
   "update-user-phone"
  ]
