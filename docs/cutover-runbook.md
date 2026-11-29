@@ -37,7 +37,7 @@ npx wrangler d1 execute helix --remote --file d1/schema.sql -y
 python3 ../scripts/sqlite-to-d1-sql.py /safe/place/helix.sqlite /safe/place/d1-import
 for f in /safe/place/d1-import/*.sql; do npx wrangler d1 execute helix --remote --file "$f" -y; done
 for f in triggers.sql triggers-validate.sql triggers-set.sql triggers-after.sql; do npx wrangler d1 execute helix --remote --file d1/$f -y; done   # AFTER the data, or the audit triggers would log every imported row
-python3 ../scripts/d1-verify.py /safe/place/helix.sqlite helix        # must exit 0: same row counts, 310 triggers, same number of users with a hash
+python3 ../scripts/d1-verify.py /safe/place/helix.sqlite helix        # must exit 0: same row counts, 344 triggers and 4 views, same number of users with a hash
 ```
 
 ## 4. Deploy the worker and smoke test it (still frozen, nobody is looking)
