@@ -181,3 +181,10 @@ Money rules: baht in/out of the API, INTEGER satang in D1; the balance, daily-li
 Checked against Postgres on real data: a 16-step cashier sequence (lookup, sale, top-up, replayed top-up, bad amounts, over-balance, lists, void, void again) for 29 real students (card holders), each rolled back in Postgres:
 every result, amount, balance and error message equal (`scripts/pos-parity-pg.py` + `src/rpc/pos-parity.test.ts`). Not covered by that comparison: PIN flow (no student has a PIN in the data), daily limits (none set), product baskets, other cashier accounts.
 Still to port for cards: the other 26 card_* RPCs (parent/admin side), then `enqueue_*` notification triggers.
+
+### Card RPCs (parent portal, issuing, finance, reports) (2026-11-29)
+All 24 client-called card RPCs ported (worker/src/rpc/card.ts). Read-only ones (portal summary, PIN status, my QR / RFID status, history from the audit trail, live cards, settings, reports, sales and top-up lists with search,
+my students) match Postgres on real data: 78 calls as the admin, a dept head and 4 real students, including permission errors. Writers (limit, freeze, PIN, issue / bind / revoke / lock, slip approve / reject,
+void top-up, settings) are unit-tested only; money-moving statements guard themselves like pos.ts.
+Open for the cutover: parents INSERT into `card_slip_requests` directly from the client (table closed to writes: needs its triggers and a policy check before opening); `card_refund_withdraw` is not called by the client and is not ported.
+RPC modules import `NOW/fail/Raw` from `rpc/common.ts` (importing them from index.ts made constants built at module load see `undefined`).

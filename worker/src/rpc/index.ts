@@ -6,7 +6,9 @@ import type { Caller } from "../api/policy";
 import type { ApiResponse } from "../api/protocol";
 import type { ApiEnv } from "../api/query";
 import { approval } from "./approval";
+import { Raw } from "./common";
 import { exam } from "./exam";
+import { card } from "./card";
 import { misc } from "./misc";
 import { pos } from "./pos";
 import { seating } from "./seating";
@@ -32,15 +34,6 @@ export interface Ctx {
 }
 export type Rpc = (c: Ctx) => Promise<unknown>;
 
-export const fail = (message: string): never => {
-  throw new ApiFailure(400, "P0001", message);
-};
-
-/** A helper argument that is SQL (a column of the surrounding query), not a value to bind. */
-export class Raw {
-  constructor(readonly sql: string) {}
-}
-export const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
 const H = helpers as Record<string, { args: number; sql: string }>;
 function helper(name: string, who: Caller, args: unknown[]): Sql {
@@ -56,7 +49,7 @@ function helper(name: string, who: Caller, args: unknown[]): Sql {
   return { sql, params };
 }
 
-const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...pos };
+const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...pos, ...card };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");
@@ -77,6 +70,7 @@ export async function handleRpc(req: Request, env: ApiEnv, name: string): Promis
         const res = await db.batch(all.map((s) => db.prepare(s.sql).bind(...s.params)));
         return res.slice(1, -1).map((r) => (r.results ?? []) as Record<string, unknown>[]);
       } catch (e) {
+        if (process.env.RPC_DEBUG) console.error("RPC write failed", e);
         const m = String((e as Error)?.message ?? e);
         const raised = /(?:ABORT|constraint failed)?[^:]*: ?(.*)$/.exec(m);
         if (/UNIQUE constraint/i.test(m)) throw new ApiFailure(409, "23505", "duplicate key value violates unique constraint");

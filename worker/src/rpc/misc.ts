@@ -1,6 +1,7 @@
 import type { Sql } from "../api/compile";
 import { toApiRow } from "../api/convert";
-import { NOW, fail, type Ctx, type Rpc } from "./index";
+import { NOW, fail } from "./common";
+import type { Ctx, Rpc } from "./index";
 
 /** Small RPCs: staff attendance, notifications opt-in, push subscriptions, document review, practice exams, duty/cover lists. */
 

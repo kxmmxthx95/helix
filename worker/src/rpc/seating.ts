@@ -1,4 +1,5 @@
-import { NOW, Raw, fail, type Ctx, type Rpc } from "./index";
+import { NOW, Raw, fail } from "./common";
+import type { Ctx, Rpc } from "./index";
 import type { Sql } from "../api/compile";
 
 /** Exam room and seating RPCs (rooms of a session, desk grid, special seats, clash detection between sessions sharing a room). */
