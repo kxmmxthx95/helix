@@ -173,8 +173,8 @@ describe("what the Postgres triggers did", () => {
 
 describe("card_slip_requests insert policy (parents)", () => {
   const P = "u-parent";
-  const slip = (extra: object = {}) => ({ student_id: S.a, requested_by: P, amount: 150, transferred_at: new Date().toISOString(), slip_path: `${S.a}/slip.jpg`, status: "pending", ...extra });
-  const ins = (values: object) => write(P, { table: "card_slip_requests", op: "insert", values }, ["card_slip_requests"]);
+  const slip = (extra: Record<string, unknown> = {}) => ({ student_id: S.a, requested_by: P, amount: 150, transferred_at: new Date().toISOString(), slip_path: `${S.a}/slip.jpg`, status: "pending", ...extra });
+  const ins = (values: Record<string, unknown>) => write(P, { table: "card_slip_requests", op: "insert", values }, ["card_slip_requests"]);
   beforeEach(() => {
     run("INSERT INTO profiles(id,first_name,last_name) VALUES (?, 'P', 'L')", P);
     run("INSERT INTO profile_roles(profile_id,role) VALUES (?, 'parent')", P);
