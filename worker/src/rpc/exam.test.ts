@@ -118,3 +118,60 @@ describe("exam_attempt_paper", () => {
     expect(await rpc("exam_attempt_paper", teacher, { p_attempt_id: "a1" })).toMatchObject({ ok: false, message: "ไม่พบการสอบที่กำลังทำ" });
   });
 });
+
+describe("save_exam_answers / submit_exam_attempt", () => {
+  beforeEach(() => {
+    ins("exam_questions", { id: "q1", question_type: "multiple_choice", subject_id: "sb", prompt: "P1", points: 2 });
+    ins("exam_questions", { id: "q2", question_type: "short_answer", subject_id: "sb", prompt: "P2", points: 3, correct_answer: " Bangkok " });
+    ins("exam_questions", { id: "q3", question_type: "multiple_choice", subject_id: "sb", prompt: "P3", points: 1 });
+    ins("exam_question_choices", { id: "c-right", question_id: "q1", label: "A", position: 1, is_correct: 1 });
+    ins("exam_question_choices", { id: "c-wrong", question_id: "q1", label: "B", position: 2, is_correct: 0 });
+    ins("exam_question_choices", { id: "c-q3", question_id: "q3", label: "A", position: 1, is_correct: 1 });
+    for (const [q, pos, pts] of [["q1", 1, 2], ["q2", 2, 3], ["q3", 3, 1]] as const) ins("exam_session_questions", { session_id: "e1", question_id: q, position: pos, points: pts });
+    ins("exam_attempts", { id: "a1", session_id: "e1", student_id: "s1", status: "in_progress", question_order: JSON.stringify(["q1", "q2"]), holder_session: "sess-1" });
+  });
+  const answers = () => rows("SELECT question_id q, choice_id c, short_answer s, is_correct ok, points_awarded p FROM exam_attempt_answers ORDER BY question_id");
+
+  it("saves answers, ignores questions outside the attempt, drops a choice that belongs to another question, upserts", async () => {
+    expect((await rpc("save_exam_answers", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-wrong" }, { question_id: "q2", short_answer: "x".repeat(2500) }, { question_id: "q3", choice_id: "c-q3" }] })).ok).toBe(true);
+    expect(answers().map((a) => [a.q, a.c, a.s?.length ?? null])).toEqual([["q1", "c-wrong", null], ["q2", null, 2000]]);
+    await rpc("save_exam_answers", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-q3" }] }); // not q1's choice
+    expect(answers()[0]).toMatchObject({ q: "q1", c: null });
+    expect((await rpc("save_exam_answers", stu, { p_attempt_id: "a1", p_answers: "nope" })).ok).toBe(true); // not an array: nothing happens
+  });
+  it("refuses another device (strict mode), another student, and ended attempts", async () => {
+    expect(await rpc("save_exam_answers", stu2, { p_attempt_id: "a1", p_answers: [] })).toMatchObject({ ok: false, message: "การสอบนี้กำลังใช้งานในอุปกรณ์อื่น" });
+    expect(await rpc("save_exam_answers", teacher, { p_attempt_id: "a1", p_answers: [] })).toMatchObject({ ok: false, message: "attempt not found, not yours, or already submitted" });
+    run("UPDATE exam_attempts SET status = 'submitted'");
+    expect(await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1" })).toMatchObject({ ok: false });
+  });
+  it("submit grades: choice by is_correct, short answer trimmed + case-insensitive, points from the session, total on the attempt", async () => {
+    const r = await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }, { question_id: "q2", short_answer: "bangkok" }] });
+    expect(r.ok).toBe(true);
+    expect(answers()).toEqual([{ q: "q1", c: "c-right", s: null, ok: 1, p: 2 }, { q: "q2", c: null, s: "bangkok", ok: 1, p: 3 }]);
+    expect(rows("SELECT status, score, submitted_at IS NOT NULL s FROM exam_attempts")[0]).toEqual({ status: "submitted", score: 5, s: 1 });
+  });
+  it("wrong answers score 0; unanswered questions do not exist", async () => {
+    await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-wrong" }, { question_id: "q2", short_answer: "Ayutthaya" }] });
+    expect(rows("SELECT score FROM exam_attempts")[0]!.score).toBe(0);
+    expect(answers().map((a) => a.p)).toEqual([0, 0]);
+  });
+  it("sync_to_gradebook: creates the exam item once, writes the score, re-submits of other students update their own row; a locked term is skipped", async () => {
+    ins("grade_levels", { id: "g", department_id: "d" });
+    ins("classrooms", { id: "c", grade_level_id: "g" });
+    ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
+    run("UPDATE teaching_assignments SET term = 1 WHERE id = 'ta'");
+    run("UPDATE exam_topic_sets SET teaching_assignment_id = 'ta' WHERE id = 'ts'");
+    run("UPDATE exam_sessions SET sync_to_gradebook = 1, title = 'Midterm'");
+    ins("exam_session_sets", { session_id: "e1", topic_set_id: "ts" });
+    const first = await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }] });
+    expect(first).toEqual({ ok: true, data: null });
+    expect(rows("SELECT kind, label, max_score FROM score_items")).toEqual([{ kind: "exam", label: "Midterm", max_score: 6 }]);
+    expect(rows("SELECT score FROM student_item_scores")).toEqual([{ score: 2 }]);
+    expect(rows("SELECT gradebook_item_id g FROM exam_sessions")[0]!.g).toBe(rows("SELECT id FROM score_items")[0]!.id);
+    // locked term: no new rows, submit still succeeds
+    raw.exec("DELETE FROM student_item_scores; DELETE FROM score_items; UPDATE exam_session_sets SET gradebook_item_id = NULL; UPDATE exam_sessions SET gradebook_item_id = NULL; UPDATE academic_terms SET status = 'locked'; UPDATE exam_attempts SET status = 'in_progress', submitted_at = NULL");
+    expect(await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1" })).toEqual({ ok: true, data: null });
+    expect(rows("SELECT count(*) n FROM score_items")[0]!.n).toBe(0);
+  });
+});

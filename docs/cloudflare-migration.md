@@ -165,3 +165,8 @@ without error on D1 (file ended with a forced error to roll everything back). No
 `scripts/write-parity-pg.py` + `worker/src/api/write-parity.test.ts`: per-row UPDATE/DELETE as 5 real roles (3 students, 1 teacher, 1 dept_head) under real Postgres RLS vs the API on a copy of the data, all rolled back.
 367 comparisons equal. Closed as a result: `study_map_library` (no table grants in Postgres), `exam_attempt_answers`, `exam_question_choices`, `exam_questions` (policy too slow to compare; students write
 these through RPCs during exams, so they reopen with the exam RPC port). Not covered: INSERT, second teacher, staff, director, guardians.
+
+### 4.4c exam RPCs, first slice (2026-11-29)
+`POST /rpc/<name>` (worker/src/rpc): exam_attempt_paper, verify_exam_code, unlock_exam_code, claim_exam_attempt, approve_exam_takeover, save_exam_answers, submit_exam_attempt (+ grading and gradebook sync).
+Grading checked against Postgres `grade_exam_attempt` on 300 real submitted attempts (correctness, points, total all equal). Everything else is covered by unit tests only.
+Known gap before cutover: submit writes `student_item_scores`, whose LINE-notification trigger (`enqueue_grade_notification`) is not ported yet.

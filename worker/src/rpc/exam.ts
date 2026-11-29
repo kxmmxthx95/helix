@@ -21,6 +21,78 @@ function logEvent(c: Ctx, session: unknown, attempt: unknown, student: unknown, 
   };
 }
 
+
+/** _check_exam_attempt_writable: the caller's own, in-progress attempt, held by this browser session (strict mode). */
+async function checkWritable(c: Ctx, attempt: string) {
+  const own = await c.one(`SELECT 1 AS v FROM exam_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`, attempt, c.who.uid);
+  if (!own) fail("attempt not found, not yours, or already submitted");
+  const h = c.helper("exam_attempt_held", attempt);
+  if (!(await c.one<{ v: number }>(`SELECT ${h.sql} AS v`, ...h.params))?.v) fail("การสอบนี้กำลังใช้งานในอุปกรณ์อื่น");
+}
+
+/** _write_exam_answers: upsert [{question_id, choice_id, short_answer}] for questions of this attempt; a choice that is not of that question is stored as no choice. */
+function answerStatements(attempt: string, answers: unknown): Sql[] {
+  if (!Array.isArray(answers)) return [];
+  return [{
+    sql: `INSERT INTO exam_attempt_answers (attempt_id, question_id, choice_id, short_answer, answered_at)
+          SELECT ?, json_extract(j.value, '$.question_id'), c.id, substr(json_extract(j.value, '$.short_answer'), 1, 2000), ${NOW}
+          FROM json_each(?) j
+          LEFT JOIN exam_question_choices c ON c.id = json_extract(j.value, '$.choice_id') AND c.question_id = json_extract(j.value, '$.question_id')
+          WHERE json_extract(j.value, '$.question_id') IN (SELECT value FROM json_each((SELECT question_order FROM exam_attempts WHERE id = ?)))
+          ON CONFLICT (attempt_id, question_id) DO UPDATE SET choice_id = excluded.choice_id, short_answer = excluded.short_answer, answered_at = excluded.answered_at`,
+    params: [attempt, JSON.stringify(answers), attempt],
+  }];
+}
+
+/** grade_exam_attempt: correctness, points per answer, attempt total (2 decimals). */
+export function gradeStatements(attempt: string): Sql[] {
+  return [
+    { sql: `UPDATE exam_attempt_answers SET is_correct = CASE WHEN q.question_type = 'short_answer' THEN lower(trim(exam_attempt_answers.short_answer)) = lower(trim(q.correct_answer))
+              ELSE EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = exam_attempt_answers.choice_id AND c.is_correct) END
+            FROM exam_questions q WHERE exam_attempt_answers.question_id = q.id AND exam_attempt_answers.attempt_id = ?`, params: [attempt] },
+    { sql: `UPDATE exam_attempt_answers SET points_awarded = CASE WHEN exam_attempt_answers.is_correct THEN esq.points ELSE 0 END
+            FROM exam_session_questions esq WHERE esq.session_id = (SELECT session_id FROM exam_attempts WHERE id = ?1) AND esq.question_id = exam_attempt_answers.question_id AND exam_attempt_answers.attempt_id = ?1`, params: [attempt] },
+    { sql: `UPDATE exam_attempts SET score = round((SELECT COALESCE(SUM(points_awarded), 0) FROM exam_attempt_answers WHERE attempt_id = ?1), 2), updated_at = ${NOW} WHERE id = ?1`, params: [attempt] },
+  ];
+}
+
+/** sync_exam_attempt_to_gradebook: the score goes into a (created on first use) gradebook item of every topic set of the session that the student's class belongs to; locked terms are skipped silently. */
+async function gradebookStatements(c: Ctx, attempt: string): Promise<Sql[]> {
+  const a = await c.one<{ session_id: string; student_id: string; sync: number; title: string; topic_set_id: string }>(
+    `SELECT es.id AS session_id, ea.student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id WHERE ea.id = ?`, attempt);
+  if (!a?.sync) return [];
+  const max = (await c.one<{ m: number }>(`SELECT COALESCE(SUM(points), 0) AS m FROM exam_session_questions WHERE session_id = ?`, a.session_id))!.m;
+  const sets = await c.all<{ topic_set_id: string; gradebook_item_id: string | null; ta_id: string }>(
+    `SELECT ess.topic_set_id, ess.gradebook_item_id, ts.teaching_assignment_id AS ta_id FROM exam_session_sets ess
+       JOIN exam_topic_sets ts ON ts.id = ess.topic_set_id JOIN teaching_assignments ta ON ta.id = ts.teaching_assignment_id
+       JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year
+     WHERE ess.session_id = ? AND sce.student_id = ?`, a.session_id, a.student_id);
+  const out: Sql[] = [];
+  for (const r of sets) {
+    // teaching_assignment_term_open: the term is configured and not locked/archived
+    const open = await c.one<{ ok: number }>(
+      `SELECT COUNT(*) > 0 AND COUNT(*) FILTER (WHERE t.status IN ('locked', 'archived')) = 0 AS ok FROM teaching_assignments ta JOIN classrooms cl ON cl.id = ta.classroom_id
+         JOIN grade_levels gl ON gl.id = cl.grade_level_id JOIN academic_terms t ON t.department_id = gl.department_id AND t.academic_year = ta.academic_year
+          AND (ta.term IS NULL OR t.term_type = CASE ta.term WHEN 1 THEN 'term1' ELSE 'term2' END) WHERE ta.id = ?`, r.ta_id);
+    if (!open?.ok) continue;
+    let item = r.gradebook_item_id;
+    if (!item) {
+      item = crypto.randomUUID();
+      out.push(
+        { sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score) VALUES (?, ?, 'exam', ?, ?)`, params: [item, r.ta_id, a.title, Math.max(max, 0.01)] },
+        { sql: `UPDATE exam_session_sets SET gradebook_item_id = ? WHERE session_id = ? AND topic_set_id = ?`, params: [item, a.session_id, r.topic_set_id] },
+      );
+      if (r.topic_set_id === a.topic_set_id) out.push({ sql: `UPDATE exam_sessions SET gradebook_item_id = ?, updated_at = ${NOW} WHERE id = ?`, params: [item, a.session_id] });
+    }
+    out.push({
+      sql: `INSERT INTO student_item_scores (score_item_id, student_id, score) VALUES (?, ?, (SELECT score FROM exam_attempts WHERE id = ?))
+            ON CONFLICT (score_item_id, student_id) DO UPDATE SET score = excluded.score, updated_at = ${NOW}`,
+      params: [item, a.student_id, attempt],
+    });
+  }
+  return out;
+}
+
 const TTL_HELD = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 minutes')";
 
 export const exam: Record<string, Rpc> = {
@@ -107,7 +179,7 @@ export const exam: Record<string, Rpc> = {
 
       if (a!.holder_session === null || a!.holder_session === me) {
         // only if nobody took it in the meantime
-        await c.write([{ sql: `UPDATE exam_attempts SET holder_session = ?, holder_seen_at = ${NOW} WHERE id = ? AND (holder_session IS NULL OR holder_session IS ?)`, params: [me, a!.id, me] }]);
+        await c.write([{ sql: `UPDATE exam_attempts SET holder_session = ?, holder_seen_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND (holder_session IS NULL OR holder_session IS ?)`, params: [me, a!.id, me] }]);
         const now = await c.one<{ holder_session: string | null }>(`SELECT holder_session FROM exam_attempts WHERE id = ?`, a!.id);
         if (now?.holder_session === me) return "ok";
         continue;
@@ -123,7 +195,7 @@ export const exam: Record<string, Rpc> = {
       }
       if (a!.takeover_session !== me) {
         await c.write([
-          { sql: `UPDATE exam_attempts SET takeover_session = ?, takeover_requested_at = ${NOW} WHERE id = ?`, params: [me, a!.id] },
+          { sql: `UPDATE exam_attempts SET takeover_session = ?, takeover_requested_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, params: [me, a!.id] },
           logEvent(c, a!.session_id, a!.id, a!.student_id, "takeover_requested"),
         ]);
       }
@@ -138,8 +210,30 @@ export const exam: Record<string, Rpc> = {
     if (!a || !h || !(await c.one<{ v: number }>(`SELECT ${h.sql} AS v`, ...h.params))?.v) fail("ไม่มีสิทธิ์");
     if (a!.takeover_session === null) fail("ไม่มีคำขอเปลี่ยนเครื่อง");
     await c.write([
-      { sql: `UPDATE exam_attempts SET holder_session = takeover_session, holder_seen_at = ${NOW}, takeover_session = NULL, takeover_requested_at = NULL WHERE id = ? AND takeover_session = ?`, params: [a!.id, a!.takeover_session] },
+      { sql: `UPDATE exam_attempts SET holder_session = takeover_session, holder_seen_at = ${NOW}, updated_at = ${NOW}, takeover_session = NULL, takeover_requested_at = NULL WHERE id = ? AND takeover_session = ?`, params: [a!.id, a!.takeover_session] },
       logEvent(c, a!.session_id, a!.id, a!.student_id, "takeover_approved"),
+    ]);
+    return null;
+  },
+
+  async save_exam_answers(c) {
+    const attempt = uuid(c, "p_attempt_id");
+    await checkWritable(c, attempt);
+    await c.write(answerStatements(attempt, c.args.p_answers));
+    return null;
+  },
+
+  /** Submit: store the last answers, close the attempt, grade it, put the score in the gradebook. One transaction. */
+  async submit_exam_attempt(c) {
+    const attempt = uuid(c, "p_attempt_id");
+    await checkWritable(c, attempt);
+    // the gradebook rows depend only on the attempt, not on its score (the score is read inside the batch), so they can be planned first
+    const book = await gradebookStatements(c, attempt);
+    await c.write([
+      ...answerStatements(attempt, c.args.p_answers),
+      { sql: `UPDATE exam_attempts SET status = 'submitted', submitted_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND status = 'in_progress'`, params: [attempt] },
+      ...gradeStatements(attempt),
+      ...book,
     ]);
     return null;
   },
