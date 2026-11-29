@@ -2,6 +2,7 @@ import { ApiFailure } from "./api/manifest";
 import { errorBody, handleSelect } from "./api/query";
 import { handleWrite } from "./api/write";
 import { login, logout, refresh } from "./auth/routes";
+import { handleRpc } from "./rpc";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
 export interface Env {
@@ -156,6 +157,7 @@ export default {
       else if (req.method === "POST" && url.pathname === "/auth/refresh") res = await refresh(req, env);
       else if (req.method === "POST" && url.pathname === "/auth/logout") res = await logout(req, env);
       else if (req.method === "POST" && url.pathname === "/w") res = Response.json(await handleWrite(req, env));
+      else if (req.method === "POST" && url.pathname.startsWith("/rpc/")) res = Response.json(await handleRpc(req, env, url.pathname.slice(5)));
       else if (req.method === "POST" && url.pathname === "/q") {
         const timing: Record<string, number> = {};
         res = Response.json(await handleSelect(req, env, timing));

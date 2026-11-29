@@ -1,0 +1,346 @@
+{
+ "_bkk_day_start": {
+  "args": 0,
+  "sql": "(SELECT DATETIME('now', '+7 hours'))"
+ },
+ "_can_issue_qr": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1633 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM students AS s__h1630 JOIN profiles AS p__h1631 ON p__h1631.id = __UID__ AND p__h1631.department_id = s__h1630.department_id JOIN profile_roles AS r__h1632 ON r__h1632.profile_id = p__h1631.id AND r__h1632.role = 'dept_director' WHERE s__h1630.id = '__A0__'))"
+ },
+ "_can_view_student": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1635 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR (SELECT EXISTS(SELECT 1 FROM guardianships AS guardianships__h1636 WHERE parent_id = __UID__ AND student_id = '__A0__')) OR EXISTS(SELECT 1 FROM students AS students__h1634 WHERE id = '__A0__' AND profile_id = __UID__))"
+ },
+ "_can_write_subject_cover": {
+  "args": 1,
+  "sql": "(SELECT CASE WHEN '__A0__' LIKE 'lib/%' THEN (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1638 WHERE profile_id = __UID__ AND role = 'super_admin')) ELSE (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1639 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND EXISTS(SELECT 1 FROM subjects AS s__h1637 WHERE s__h1637.id = '__A0__' AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1640 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR s__h1637.department_id = (SELECT department_id FROM profiles AS profiles__h1641 WHERE id = __UID__))) END)"
+ },
+ "_exam_approval_bypass": {
+  "args": 1,
+  "sql": "(SELECT SET_CONFIG('helix.exam_approval', CASE WHEN TRUE THEN '1' ELSE '' END, TRUE))"
+ },
+ "_is_guardian": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM guardianships AS guardianships__h1642 WHERE parent_id = __UID__ AND student_id = '__A0__'))"
+ },
+ "_jwt_session": {
+  "args": 0,
+  "sql": "(SELECT NULLIF(__SID__, ''))"
+ },
+ "_live_card": {
+  "args": 1,
+  "sql": "(SELECT * FROM student_cards AS student_cards__h1643 WHERE student_id = '__A0__' AND status <> 'replaced' ORDER BY (status = 'active') DESC NULLS FIRST, COALESCE(frozen_by = 'parent', FALSE) DESC NULLS FIRST, created_at DESC NULLS FIRST LIMIT 1)"
+ },
+ "_my_student_id": {
+  "args": 0,
+  "sql": "(SELECT id FROM students AS students__h1644 WHERE profile_id = __UID__)"
+ },
+ "_new_exam_code": {
+  "args": 0,
+  "sql": "(SELECT LPAD((ABS(('x' || SUBSTRING(REPLACE(UUID(), '-', ''), 1, 7))) % 1000000), 6, '0'))"
+ },
+ "_new_qr_token": {
+  "args": 0,
+  "sql": "(SELECT 'qr_' || LEFT(REPLACE(UUID(), '-', ''), 16))"
+ },
+ "_notify_guardians": {
+  "args": 2,
+  "sql": "(INSERT INTO line_notifications (profile_id, message) SELECT parent_id, '__A1__' FROM guardianships AS guardianships__h1645 WHERE student_id = '__A0__')"
+ },
+ "_spent_today": {
+  "args": 1,
+  "sql": "(SELECT COALESCE(-SUM(amount), 0) FROM card_transactions AS card_transactions__h1646 WHERE student_id = '__A0__' AND type = 'sale' AND voided_at IS NULL AND created_at >= (SELECT DATETIME('now', '+7 hours')))"
+ },
+ "_wallet_balance": {
+  "args": 1,
+  "sql": "(SELECT COALESCE(SUM(amount), 0) FROM card_transactions AS card_transactions__h1647 WHERE student_id = '__A0__' AND voided_at IS NULL)"
+ },
+ "apply_employee_end_dates": {
+  "args": 0,
+  "sql": "(UPDATE profiles AS p SET is_active = FALSE FROM employee_positions AS ep WHERE ep.profile_id = p.id AND ep.end_date < DATE(DATETIME('now', '+7 hours')) AND p.is_active)"
+ },
+ "attendance_rate": {
+  "args": 2,
+  "sql": "ATTENDANCE_RATE('__A0__', '__A1__')"
+ },
+ "auth_department": {
+  "args": 0,
+  "sql": "(SELECT department_id FROM profiles AS profiles__h1648 WHERE id = __UID__)"
+ },
+ "can_approve_student_exit": {
+  "args": 1,
+  "sql": "(SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1652 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1653 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR '__A0__' IN (SELECT s__h1649.id FROM students AS s__h1649 JOIN grade_levels AS gl__h1650 ON gl__h1650.id = s__h1649.grade_level_id WHERE gl__h1650.department_id = (SELECT department_id FROM profiles AS profiles__h1654 WHERE id = __UID__)))) OR (SELECT sce__h1655.classroom_id FROM student_classroom_enrollments AS sce__h1655 WHERE sce__h1655.student_id = '__A0__' AND sce__h1655.academic_year = COALESCE((SELECT at__h1656.academic_year FROM academic_terms AS at__h1656 JOIN students AS s__h1657 ON s__h1657.id = '__A0__' JOIN grade_levels AS gl__h1658 ON gl__h1658.id = s__h1657.grade_level_id WHERE at__h1656.department_id = gl__h1658.department_id AND at__h1656.status = 'active'), STRFTIME('%Y', STRFTIME('%Y-%m-%dT%H:%M:%fZ', DATETIME('now', '+7 hours'))) + 543) ORDER BY sce__h1655.created_at DESC NULLS FIRST LIMIT 1) IN (SELECT cht__h1651.classroom_id FROM classroom_homeroom_teachers AS cht__h1651 WHERE cht__h1651.teacher_id = __UID__))"
+ },
+ "can_manage": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1659 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')))"
+ },
+ "can_manage_academic": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1660 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director')))"
+ },
+ "can_manage_doc_target": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1662 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director'))) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1663 WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director'))) AND EXISTS(SELECT 1 FROM subjects AS s__h1661 WHERE s__h1661.id = '__A0__' AND s__h1661.department_id = (SELECT department_id FROM profiles AS profiles__h1664 WHERE id = __UID__))))"
+ },
+ "can_manage_hr": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1665 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director')))"
+ },
+ "can_manage_hr_of": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1669 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director'))) OR ('__A0__' IS NOT __UID__ AND EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1666 WHERE profile_id = __UID__ AND role = 'dept_director') AND EXISTS(SELECT 1 FROM profiles AS p__h1667 WHERE p__h1667.id = '__A0__' AND p__h1667.department_id IS NOT NULL AND p__h1667.department_id = (SELECT department_id FROM profiles AS profiles__h1670 WHERE id = __UID__)) AND NOT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1668 WHERE profile_id = '__A0__' AND role IN ('super_admin', 'director', 'dept_director'))))"
+ },
+ "can_manage_users": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1671 WHERE profile_id = __UID__ AND role = 'super_admin'))"
+ },
+ "can_pos": {
+  "args": 0,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1672 WHERE profile_id = __UID__ AND role = 'cashier')) OR (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1673 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))))"
+ },
+ "can_read_doc_lesson": {
+  "args": 2,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1680 WHERE ta__h1680.subject_id = '__A0__' AND ta__h1680.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1683 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1684 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1681 JOIN grade_levels AS gl__h1682 ON gl__h1682.id = cs__h1681.grade_level_id WHERE cs__h1681.subject_id = '__A0__' AND gl__h1682.department_id = (SELECT department_id FROM profiles AS profiles__h1685 WHERE id = __UID__))))) OR EXISTS(SELECT 1 FROM students AS s__h1674 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1678.student_id, sce__h1678.classroom_id, sce__h1678.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1678.student_id ORDER BY sce__h1678.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1678) WHERE rn = 1) AS cur__h1675 ON cur__h1675.student_id = s__h1674.id JOIN classrooms AS c__h1676 ON c__h1676.id = cur__h1675.classroom_id AND c__h1676.grade_level_id = '__A1__' JOIN teaching_assignments AS ta__h1677 ON ta__h1677.classroom_id = cur__h1675.classroom_id AND ta__h1677.academic_year = cur__h1675.academic_year AND ta__h1677.subject_id = '__A0__' WHERE s__h1674.profile_id = __UID__ OR s__h1674.id IN (SELECT student_id FROM guardianships AS guardianships__h1679 WHERE parent_id = __UID__)))"
+ },
+ "can_read_doc_lesson_id": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM doc_lessons AS l__h1686 WHERE l__h1686.id = '__A0__' AND (SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1693 WHERE ta__h1693.subject_id = l__h1686.subject_id AND ta__h1693.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1696 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1697 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1694 JOIN grade_levels AS gl__h1695 ON gl__h1695.id = cs__h1694.grade_level_id WHERE cs__h1694.subject_id = l__h1686.subject_id AND gl__h1695.department_id = (SELECT department_id FROM profiles AS profiles__h1698 WHERE id = __UID__))))) OR EXISTS(SELECT 1 FROM students AS s__h1687 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1691.student_id, sce__h1691.classroom_id, sce__h1691.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1691.student_id ORDER BY sce__h1691.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1691) WHERE rn = 1) AS cur__h1688 ON cur__h1688.student_id = s__h1687.id JOIN classrooms AS c__h1689 ON c__h1689.id = cur__h1688.classroom_id AND c__h1689.grade_level_id = l__h1686.grade_level_id JOIN teaching_assignments AS ta__h1690 ON ta__h1690.classroom_id = cur__h1688.classroom_id AND ta__h1690.academic_year = cur__h1688.academic_year AND ta__h1690.subject_id = l__h1686.subject_id WHERE s__h1687.profile_id = __UID__ OR s__h1687.id IN (SELECT student_id FROM guardianships AS guardianships__h1692 WHERE parent_id = __UID__)))))"
+ },
+ "can_read_doc_topic": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM doc_topics AS t__h1699 JOIN doc_lessons AS l__h1700 ON l__h1700.id = t__h1699.lesson_id WHERE t__h1699.id = '__A0__' AND (SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1707 WHERE ta__h1707.subject_id = l__h1700.subject_id AND ta__h1707.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1710 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1711 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1708 JOIN grade_levels AS gl__h1709 ON gl__h1709.id = cs__h1708.grade_level_id WHERE cs__h1708.subject_id = l__h1700.subject_id AND gl__h1709.department_id = (SELECT department_id FROM profiles AS profiles__h1712 WHERE id = __UID__))))) OR EXISTS(SELECT 1 FROM students AS s__h1701 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1705.student_id, sce__h1705.classroom_id, sce__h1705.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1705.student_id ORDER BY sce__h1705.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1705) WHERE rn = 1) AS cur__h1702 ON cur__h1702.student_id = s__h1701.id JOIN classrooms AS c__h1703 ON c__h1703.id = cur__h1702.classroom_id AND c__h1703.grade_level_id = l__h1700.grade_level_id JOIN teaching_assignments AS ta__h1704 ON ta__h1704.classroom_id = cur__h1702.classroom_id AND ta__h1704.academic_year = cur__h1702.academic_year AND ta__h1704.subject_id = l__h1700.subject_id WHERE s__h1701.profile_id = __UID__ OR s__h1701.id IN (SELECT student_id FROM guardianships AS guardianships__h1706 WHERE parent_id = __UID__)))))"
+ },
+ "can_read_exam_attempt": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_attempts AS ea__h1713 WHERE ea__h1713.id = '__A0__' AND ((SELECT EXISTS(SELECT 1 FROM exam_sessions AS es__h1716 WHERE es__h1716.id = ea__h1713.session_id AND (es__h1716.teacher_id = __UID__ OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1719 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1720 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1717 JOIN grade_levels AS gl__h1718 ON gl__h1718.id = cs__h1717.grade_level_id WHERE cs__h1717.subject_id = es__h1716.subject_id AND gl__h1718.department_id = (SELECT department_id FROM profiles AS profiles__h1721 WHERE id = __UID__))))))) OR ea__h1713.student_id IN (SELECT id FROM students AS students__h1714 WHERE profile_id = __UID__) OR ea__h1713.student_id IN (SELECT student_id FROM guardianships AS guardianships__h1715 WHERE parent_id = __UID__))))"
+ },
+ "can_read_exam_question": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_questions AS q__h1722 WHERE q__h1722.id = '__A0__' AND (SELECT (q__h1722.subject_id IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1735 WHERE ta__h1735.subject_id = q__h1722.subject_id AND ta__h1735.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1738 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1739 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1736 JOIN grade_levels AS gl__h1737 ON gl__h1737.id = cs__h1736.grade_level_id WHERE cs__h1736.subject_id = q__h1722.subject_id AND gl__h1737.department_id = (SELECT department_id FROM profiles AS profiles__h1740 WHERE id = __UID__)))))) OR (q__h1722.plan_topic_id IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1745 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1741 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1742 JOIN plan_lessons AS pl__h1743 ON pl__h1743.id = pt__h1742.lesson_id JOIN plan_subjects AS ps__h1744 ON ps__h1744.id = pl__h1743.subject_id WHERE pt__h1742.id = q__h1722.plan_topic_id AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1746 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1744.department_id = (SELECT department_id FROM profiles AS profiles__h1747 WHERE id = __UID__))))))) OR EXISTS(SELECT 1 FROM exam_session_questions AS esq__h1723 JOIN exam_attempts AS ea__h1724 ON ea__h1724.session_id = esq__h1723.session_id WHERE esq__h1723.question_id = '__A0__' AND ea__h1724.status = 'in_progress' AND ea__h1724.student_id IN (SELECT id FROM students AS students__h1725 WHERE profile_id = __UID__ UNION SELECT student_id FROM guardianships AS guardianships__h1726 WHERE parent_id = __UID__)) OR EXISTS(SELECT 1 FROM exam_session_questions AS esq__h1727 JOIN exam_sessions AS es__h1728 ON es__h1728.id = esq__h1727.session_id AND es__h1728.review_released JOIN exam_session_targets AS est__h1729 ON est__h1729.session_id = es__h1728.id JOIN teaching_assignments AS ta__h1730 ON ta__h1730.id = est__h1729.teaching_assignment_id JOIN student_classroom_enrollments AS sce__h1731 ON sce__h1731.classroom_id = ta__h1730.classroom_id AND sce__h1731.academic_year = ta__h1730.academic_year JOIN students AS s__h1732 ON s__h1732.id = sce__h1731.student_id WHERE esq__h1727.question_id = '__A0__' AND (s__h1732.profile_id = __UID__ OR s__h1732.id IN (SELECT student_id FROM guardianships AS guardianships__h1733 WHERE parent_id = __UID__))) OR EXISTS(SELECT 1 FROM practice_set_questions AS psq__h1734 WHERE psq__h1734.question_id = '__A0__' AND (SELECT EXISTS(SELECT 1 FROM practice_sets AS ps__h1748 WHERE ps__h1748.id = psq__h1734.set_id AND (SELECT (SELECT (ps__h1748.subject_id IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1753 WHERE ta__h1753.subject_id = ps__h1748.subject_id AND ta__h1753.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1756 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1757 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1754 JOIN grade_levels AS gl__h1755 ON gl__h1755.id = cs__h1754.grade_level_id WHERE cs__h1754.subject_id = ps__h1748.subject_id AND gl__h1755.department_id = (SELECT department_id FROM profiles AS profiles__h1758 WHERE id = __UID__)))))) OR (ps__h1748.topic_id IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1763 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1759 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1760 JOIN plan_lessons AS pl__h1761 ON pl__h1761.id = pt__h1760.lesson_id JOIN plan_subjects AS ps__h1762 ON ps__h1762.id = pl__h1761.subject_id WHERE pt__h1760.id = ps__h1748.topic_id AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1764 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1762.department_id = (SELECT department_id FROM profiles AS profiles__h1765 WHERE id = __UID__)))))) OR (ps__h1748.subject_id IS NOT NULL AND (SELECT (SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1771 WHERE ta__h1771.subject_id = ps__h1748.subject_id AND ta__h1771.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1774 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1775 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1772 JOIN grade_levels AS gl__h1773 ON gl__h1773.id = cs__h1772.grade_level_id WHERE cs__h1772.subject_id = ps__h1748.subject_id AND gl__h1773.department_id = (SELECT department_id FROM profiles AS profiles__h1776 WHERE id = __UID__)))))) OR EXISTS(SELECT 1 FROM students AS s__h1766 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1769.student_id, sce__h1769.classroom_id, sce__h1769.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1769.student_id ORDER BY sce__h1769.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1769) WHERE rn = 1) AS cur__h1767 ON cur__h1767.student_id = s__h1766.id JOIN teaching_assignments AS ta__h1768 ON ta__h1768.classroom_id = cur__h1767.classroom_id AND ta__h1768.academic_year = cur__h1767.academic_year AND ta__h1768.subject_id = ps__h1748.subject_id WHERE s__h1766.profile_id = __UID__ OR s__h1766.id IN (SELECT student_id FROM guardianships AS guardianships__h1770 WHERE parent_id = __UID__))) AND (ps__h1748.topic_id IS NULL OR (SELECT EXISTS(SELECT 1 FROM students AS s__h1777 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1781.student_id, sce__h1781.classroom_id, sce__h1781.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1781.student_id ORDER BY sce__h1781.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1781) WHERE rn = 1) AS cur__h1778 ON cur__h1778.student_id = s__h1777.id JOIN classrooms AS c__h1779 ON c__h1779.id = cur__h1778.classroom_id AND c__h1779.grade_level_id = (SELECT pl__h1750.grade_level_id FROM plan_topics AS pt__h1749 JOIN plan_lessons AS pl__h1750 ON pl__h1750.id = pt__h1749.lesson_id WHERE pt__h1749.id = ps__h1748.topic_id) JOIN teaching_assignments AS ta__h1780 ON ta__h1780.classroom_id = cur__h1778.classroom_id AND ta__h1780.academic_year = cur__h1778.academic_year AND ta__h1780.subject_id = ps__h1748.subject_id WHERE s__h1777.profile_id = __UID__ OR s__h1777.id IN (SELECT student_id FROM guardianships AS guardianships__h1782 WHERE parent_id = __UID__))))) OR (ps__h1748.subject_id IS NULL AND (SELECT EXISTS(SELECT 1 FROM students AS s__h1783 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1786.student_id, sce__h1786.classroom_id, sce__h1786.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1786.student_id ORDER BY sce__h1786.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1786) WHERE rn = 1) AS cur__h1784 ON cur__h1784.student_id = s__h1783.id JOIN classrooms AS c__h1785 ON c__h1785.id = cur__h1784.classroom_id AND c__h1785.grade_level_id = (SELECT pl__h1752.grade_level_id FROM plan_topics AS pt__h1751 JOIN plan_lessons AS pl__h1752 ON pl__h1752.id = pt__h1751.lesson_id WHERE pt__h1751.id = ps__h1748.topic_id) WHERE s__h1783.profile_id = __UID__ OR s__h1783.id IN (SELECT student_id FROM guardianships AS guardianships__h1787 WHERE parent_id = __UID__)))))))))"
+ },
+ "can_read_exam_session": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM exam_sessions AS es__h1795 WHERE es__h1795.id = '__A0__' AND (es__h1795.teacher_id = __UID__ OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1798 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1799 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1796 JOIN grade_levels AS gl__h1797 ON gl__h1797.id = cs__h1796.grade_level_id WHERE cs__h1796.subject_id = es__h1795.subject_id AND gl__h1797.department_id = (SELECT department_id FROM profiles AS profiles__h1800 WHERE id = __UID__))))))) OR EXISTS(SELECT 1 FROM exam_sessions AS es__h1788 JOIN exam_topic_sets AS ts__h1789 ON ts__h1789.id = es__h1788.topic_set_id AND ts__h1789.approval_status = 'approved' JOIN exam_session_targets AS est__h1790 ON est__h1790.session_id = es__h1788.id JOIN teaching_assignments AS ta__h1791 ON ta__h1791.id = est__h1790.teaching_assignment_id JOIN student_classroom_enrollments AS sce__h1792 ON sce__h1792.classroom_id = ta__h1791.classroom_id AND sce__h1792.academic_year = ta__h1791.academic_year JOIN students AS s__h1793 ON s__h1793.id = sce__h1792.student_id WHERE es__h1788.id = '__A0__' AND es__h1788.is_enabled AND (s__h1793.profile_id = __UID__ OR s__h1793.id IN (SELECT student_id FROM guardianships AS guardianships__h1794 WHERE parent_id = __UID__))))"
+ },
+ "can_read_exam_subject": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1801 WHERE ta__h1801.subject_id = '__A0__' AND ta__h1801.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1804 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1805 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1802 JOIN grade_levels AS gl__h1803 ON gl__h1803.id = cs__h1802.grade_level_id WHERE cs__h1802.subject_id = '__A0__' AND gl__h1803.department_id = (SELECT department_id FROM profiles AS profiles__h1806 WHERE id = __UID__))))))"
+ },
+ "can_read_plan": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1807 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_director', 'dept_head', 'teacher')))"
+ },
+ "can_read_practice_attempt": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM practice_attempts AS pa__h1808 WHERE pa__h1808.id = '__A0__' AND ((SELECT EXISTS(SELECT 1 FROM practice_attempts AS pa__h1810 WHERE pa__h1810.id = pa__h1808.id AND pa__h1810.student_id IN (SELECT id FROM students AS students__h1811 WHERE profile_id = __UID__))) OR (SELECT EXISTS(SELECT 1 FROM practice_sets AS ps__h1812 WHERE ps__h1812.id = pa__h1808.set_id AND (SELECT (ps__h1812.subject_id IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1813 WHERE ta__h1813.subject_id = ps__h1812.subject_id AND ta__h1813.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1816 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1817 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1814 JOIN grade_levels AS gl__h1815 ON gl__h1815.id = cs__h1814.grade_level_id WHERE cs__h1814.subject_id = ps__h1812.subject_id AND gl__h1815.department_id = (SELECT department_id FROM profiles AS profiles__h1818 WHERE id = __UID__)))))) OR (ps__h1812.topic_id IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1823 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1819 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1820 JOIN plan_lessons AS pl__h1821 ON pl__h1821.id = pt__h1820.lesson_id JOIN plan_subjects AS ps__h1822 ON ps__h1822.id = pl__h1821.subject_id WHERE pt__h1820.id = ps__h1812.topic_id AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1824 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1822.department_id = (SELECT department_id FROM profiles AS profiles__h1825 WHERE id = __UID__)))))))) OR pa__h1808.student_id IN (SELECT student_id FROM guardianships AS guardianships__h1809 WHERE parent_id = __UID__))))"
+ },
+ "can_read_practice_row": {
+  "args": 2,
+  "sql": "(SELECT (SELECT ('__A0__' IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1830 WHERE ta__h1830.subject_id = '__A0__' AND ta__h1830.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1833 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1834 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1831 JOIN grade_levels AS gl__h1832 ON gl__h1832.id = cs__h1831.grade_level_id WHERE cs__h1831.subject_id = '__A0__' AND gl__h1832.department_id = (SELECT department_id FROM profiles AS profiles__h1835 WHERE id = __UID__)))))) OR ('__A1__' IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1840 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1836 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1837 JOIN plan_lessons AS pl__h1838 ON pl__h1838.id = pt__h1837.lesson_id JOIN plan_subjects AS ps__h1839 ON ps__h1839.id = pl__h1838.subject_id WHERE pt__h1837.id = '__A1__' AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1841 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1839.department_id = (SELECT department_id FROM profiles AS profiles__h1842 WHERE id = __UID__)))))) OR ('__A0__' IS NOT NULL AND (SELECT (SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1848 WHERE ta__h1848.subject_id = '__A0__' AND ta__h1848.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1851 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1852 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1849 JOIN grade_levels AS gl__h1850 ON gl__h1850.id = cs__h1849.grade_level_id WHERE cs__h1849.subject_id = '__A0__' AND gl__h1850.department_id = (SELECT department_id FROM profiles AS profiles__h1853 WHERE id = __UID__)))))) OR EXISTS(SELECT 1 FROM students AS s__h1843 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1846.student_id, sce__h1846.classroom_id, sce__h1846.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1846.student_id ORDER BY sce__h1846.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1846) WHERE rn = 1) AS cur__h1844 ON cur__h1844.student_id = s__h1843.id JOIN teaching_assignments AS ta__h1845 ON ta__h1845.classroom_id = cur__h1844.classroom_id AND ta__h1845.academic_year = cur__h1844.academic_year AND ta__h1845.subject_id = '__A0__' WHERE s__h1843.profile_id = __UID__ OR s__h1843.id IN (SELECT student_id FROM guardianships AS guardianships__h1847 WHERE parent_id = __UID__))) AND ('__A1__' IS NULL OR (SELECT EXISTS(SELECT 1 FROM students AS s__h1854 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1858.student_id, sce__h1858.classroom_id, sce__h1858.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1858.student_id ORDER BY sce__h1858.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1858) WHERE rn = 1) AS cur__h1855 ON cur__h1855.student_id = s__h1854.id JOIN classrooms AS c__h1856 ON c__h1856.id = cur__h1855.classroom_id AND c__h1856.grade_level_id = (SELECT pl__h1827.grade_level_id FROM plan_topics AS pt__h1826 JOIN plan_lessons AS pl__h1827 ON pl__h1827.id = pt__h1826.lesson_id WHERE pt__h1826.id = '__A1__') JOIN teaching_assignments AS ta__h1857 ON ta__h1857.classroom_id = cur__h1855.classroom_id AND ta__h1857.academic_year = cur__h1855.academic_year AND ta__h1857.subject_id = '__A0__' WHERE s__h1854.profile_id = __UID__ OR s__h1854.id IN (SELECT student_id FROM guardianships AS guardianships__h1859 WHERE parent_id = __UID__))))) OR ('__A0__' IS NULL AND (SELECT EXISTS(SELECT 1 FROM students AS s__h1860 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1863.student_id, sce__h1863.classroom_id, sce__h1863.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1863.student_id ORDER BY sce__h1863.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1863) WHERE rn = 1) AS cur__h1861 ON cur__h1861.student_id = s__h1860.id JOIN classrooms AS c__h1862 ON c__h1862.id = cur__h1861.classroom_id AND c__h1862.grade_level_id = (SELECT pl__h1829.grade_level_id FROM plan_topics AS pt__h1828 JOIN plan_lessons AS pl__h1829 ON pl__h1829.id = pt__h1828.lesson_id WHERE pt__h1828.id = '__A1__') WHERE s__h1860.profile_id = __UID__ OR s__h1860.id IN (SELECT student_id FROM guardianships AS guardianships__h1864 WHERE parent_id = __UID__)))))"
+ },
+ "can_read_practice_set": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM practice_sets AS ps__h1865 WHERE ps__h1865.id = '__A0__' AND (SELECT (SELECT (ps__h1865.subject_id IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1870 WHERE ta__h1870.subject_id = ps__h1865.subject_id AND ta__h1870.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1873 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1874 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1871 JOIN grade_levels AS gl__h1872 ON gl__h1872.id = cs__h1871.grade_level_id WHERE cs__h1871.subject_id = ps__h1865.subject_id AND gl__h1872.department_id = (SELECT department_id FROM profiles AS profiles__h1875 WHERE id = __UID__)))))) OR (ps__h1865.topic_id IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1880 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1876 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1877 JOIN plan_lessons AS pl__h1878 ON pl__h1878.id = pt__h1877.lesson_id JOIN plan_subjects AS ps__h1879 ON ps__h1879.id = pl__h1878.subject_id WHERE pt__h1877.id = ps__h1865.topic_id AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1881 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1879.department_id = (SELECT department_id FROM profiles AS profiles__h1882 WHERE id = __UID__)))))) OR (ps__h1865.subject_id IS NOT NULL AND (SELECT (SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1888 WHERE ta__h1888.subject_id = ps__h1865.subject_id AND ta__h1888.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1891 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1892 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1889 JOIN grade_levels AS gl__h1890 ON gl__h1890.id = cs__h1889.grade_level_id WHERE cs__h1889.subject_id = ps__h1865.subject_id AND gl__h1890.department_id = (SELECT department_id FROM profiles AS profiles__h1893 WHERE id = __UID__)))))) OR EXISTS(SELECT 1 FROM students AS s__h1883 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1886.student_id, sce__h1886.classroom_id, sce__h1886.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1886.student_id ORDER BY sce__h1886.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1886) WHERE rn = 1) AS cur__h1884 ON cur__h1884.student_id = s__h1883.id JOIN teaching_assignments AS ta__h1885 ON ta__h1885.classroom_id = cur__h1884.classroom_id AND ta__h1885.academic_year = cur__h1884.academic_year AND ta__h1885.subject_id = ps__h1865.subject_id WHERE s__h1883.profile_id = __UID__ OR s__h1883.id IN (SELECT student_id FROM guardianships AS guardianships__h1887 WHERE parent_id = __UID__))) AND (ps__h1865.topic_id IS NULL OR (SELECT EXISTS(SELECT 1 FROM students AS s__h1894 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1898.student_id, sce__h1898.classroom_id, sce__h1898.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1898.student_id ORDER BY sce__h1898.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1898) WHERE rn = 1) AS cur__h1895 ON cur__h1895.student_id = s__h1894.id JOIN classrooms AS c__h1896 ON c__h1896.id = cur__h1895.classroom_id AND c__h1896.grade_level_id = (SELECT pl__h1867.grade_level_id FROM plan_topics AS pt__h1866 JOIN plan_lessons AS pl__h1867 ON pl__h1867.id = pt__h1866.lesson_id WHERE pt__h1866.id = ps__h1865.topic_id) JOIN teaching_assignments AS ta__h1897 ON ta__h1897.classroom_id = cur__h1895.classroom_id AND ta__h1897.academic_year = cur__h1895.academic_year AND ta__h1897.subject_id = ps__h1865.subject_id WHERE s__h1894.profile_id = __UID__ OR s__h1894.id IN (SELECT student_id FROM guardianships AS guardianships__h1899 WHERE parent_id = __UID__))))) OR (ps__h1865.subject_id IS NULL AND (SELECT EXISTS(SELECT 1 FROM students AS s__h1900 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1903.student_id, sce__h1903.classroom_id, sce__h1903.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1903.student_id ORDER BY sce__h1903.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1903) WHERE rn = 1) AS cur__h1901 ON cur__h1901.student_id = s__h1900.id JOIN classrooms AS c__h1902 ON c__h1902.id = cur__h1901.classroom_id AND c__h1902.grade_level_id = (SELECT pl__h1869.grade_level_id FROM plan_topics AS pt__h1868 JOIN plan_lessons AS pl__h1869 ON pl__h1869.id = pt__h1868.lesson_id WHERE pt__h1868.id = ps__h1865.topic_id) WHERE s__h1900.profile_id = __UID__ OR s__h1900.id IN (SELECT student_id FROM guardianships AS guardianships__h1904 WHERE parent_id = __UID__)))))))"
+ },
+ "can_read_practice_subject": {
+  "args": 1,
+  "sql": "(SELECT (SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1910 WHERE ta__h1910.subject_id = '__A0__' AND ta__h1910.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1913 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1914 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1911 JOIN grade_levels AS gl__h1912 ON gl__h1912.id = cs__h1911.grade_level_id WHERE cs__h1911.subject_id = '__A0__' AND gl__h1912.department_id = (SELECT department_id FROM profiles AS profiles__h1915 WHERE id = __UID__)))))) OR EXISTS(SELECT 1 FROM students AS s__h1905 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h1908.student_id, sce__h1908.classroom_id, sce__h1908.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h1908.student_id ORDER BY sce__h1908.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h1908) WHERE rn = 1) AS cur__h1906 ON cur__h1906.student_id = s__h1905.id JOIN teaching_assignments AS ta__h1907 ON ta__h1907.classroom_id = cur__h1906.classroom_id AND ta__h1907.academic_year = cur__h1906.academic_year AND ta__h1907.subject_id = '__A0__' WHERE s__h1905.profile_id = __UID__ OR s__h1905.id IN (SELECT student_id FROM guardianships AS guardianships__h1909 WHERE parent_id = __UID__)))"
+ },
+ "can_read_teaching_assignment": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1916 WHERE ta__h1916.id = '__A0__' AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1922 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ta__h1916.classroom_id IN (SELECT c__h1917.id FROM classrooms AS c__h1917 JOIN grade_levels AS gl__h1918 ON gl__h1918.id = c__h1917.grade_level_id WHERE gl__h1918.department_id = (SELECT department_id FROM profiles AS profiles__h1923 WHERE id = __UID__)) OR ta__h1916.teacher_id = __UID__ OR EXISTS(SELECT 1 FROM student_classroom_enrollments AS sce__h1919 JOIN students AS s__h1920 ON s__h1920.id = sce__h1919.student_id WHERE sce__h1919.classroom_id = ta__h1916.classroom_id AND sce__h1919.academic_year = ta__h1916.academic_year AND (s__h1920.profile_id = __UID__ OR s__h1920.id IN (SELECT student_id FROM guardianships AS guardianships__h1921 WHERE parent_id = __UID__))))))"
+ },
+ "can_read_topic_set": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_topic_sets AS exam_topic_sets__h1924 WHERE id = '__A0__' AND teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1926 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director')) OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1927 WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM exam_topic_set_topics AS t__h1928 JOIN plan_topics AS pt__h1929 ON pt__h1929.id = t__h1928.topic_id JOIN plan_lessons AS pl__h1930 ON pl__h1930.id = pt__h1929.lesson_id JOIN plan_subjects AS ps__h1931 ON ps__h1931.id = pl__h1930.subject_id WHERE t__h1928.set_id = '__A0__' AND ps__h1931.department_id = (SELECT department_id FROM profiles AS profiles__h1934 WHERE id = __UID__)) OR EXISTS(SELECT 1 FROM exam_topic_sets AS s__h1932 JOIN subjects AS sub__h1933 ON sub__h1933.id = s__h1932.subject_id WHERE s__h1932.id = '__A0__' AND sub__h1933.department_id = (SELECT department_id FROM profiles AS profiles__h1935 WHERE id = __UID__))))) AND EXISTS(SELECT 1 FROM exam_topic_sets AS exam_topic_sets__h1925 WHERE id = '__A0__' AND approval_status <> 'draft')))"
+ },
+ "can_review_teacher": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1937 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director'))) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1938 WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director'))) AND EXISTS(SELECT 1 FROM profiles AS p__h1936 WHERE p__h1936.id = '__A0__' AND p__h1936.department_id = (SELECT department_id FROM profiles AS profiles__h1939 WHERE id = __UID__))))"
+ },
+ "can_see_print_request": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1940 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1941 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND '__A0__' = (SELECT department_id FROM profiles AS profiles__h1942 WHERE id = __UID__)))"
+ },
+ "can_staff_read_teaching_assignment": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1943 WHERE ta__h1943.id = '__A0__' AND NOT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1946 WHERE profile_id = __UID__ AND role = 'student')) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1947 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ta__h1943.classroom_id IN (SELECT c__h1944.id FROM classrooms AS c__h1944 JOIN grade_levels AS gl__h1945 ON gl__h1945.id = c__h1944.grade_level_id WHERE gl__h1945.department_id = (SELECT department_id FROM profiles AS profiles__h1948 WHERE id = __UID__)) OR ta__h1943.teacher_id = __UID__)))"
+ },
+ "can_write_bank_row": {
+  "args": 2,
+  "sql": "(SELECT ('__A0__' IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1949 WHERE ta__h1949.subject_id = '__A0__' AND ta__h1949.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1952 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1953 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1950 JOIN grade_levels AS gl__h1951 ON gl__h1951.id = cs__h1950.grade_level_id WHERE cs__h1950.subject_id = '__A0__' AND gl__h1951.department_id = (SELECT department_id FROM profiles AS profiles__h1954 WHERE id = __UID__)))))) OR ('__A1__' IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1959 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1955 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1956 JOIN plan_lessons AS pl__h1957 ON pl__h1957.id = pt__h1956.lesson_id JOIN plan_subjects AS ps__h1958 ON ps__h1958.id = pl__h1957.subject_id WHERE pt__h1956.id = '__A1__' AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1960 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1958.department_id = (SELECT department_id FROM profiles AS profiles__h1961 WHERE id = __UID__))))))"
+ },
+ "can_write_doc_lesson_id": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM doc_lessons AS l__h1962 WHERE l__h1962.id = '__A0__' AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1963 WHERE ta__h1963.subject_id = l__h1962.subject_id AND ta__h1963.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1966 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1967 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1964 JOIN grade_levels AS gl__h1965 ON gl__h1965.id = cs__h1964.grade_level_id WHERE cs__h1964.subject_id = l__h1962.subject_id AND gl__h1965.department_id = (SELECT department_id FROM profiles AS profiles__h1968 WHERE id = __UID__)))))))"
+ },
+ "can_write_doc_topic": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM doc_topics AS t__h1969 JOIN doc_lessons AS l__h1970 ON l__h1970.id = t__h1969.lesson_id WHERE t__h1969.id = '__A0__' AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1971 WHERE ta__h1971.subject_id = l__h1970.subject_id AND ta__h1971.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1974 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1975 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1972 JOIN grade_levels AS gl__h1973 ON gl__h1973.id = cs__h1972.grade_level_id WHERE cs__h1972.subject_id = l__h1970.subject_id AND gl__h1973.department_id = (SELECT department_id FROM profiles AS profiles__h1976 WHERE id = __UID__)))))))"
+ },
+ "can_write_exam_attempt": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_attempts AS ea__h1977 WHERE ea__h1977.id = '__A0__' AND ea__h1977.student_id IN (SELECT id FROM students AS students__h1978 WHERE profile_id = __UID__)))"
+ },
+ "can_write_exam_session": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_sessions AS es__h1979 WHERE es__h1979.id = '__A0__' AND (es__h1979.teacher_id = __UID__ OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1982 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1983 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1980 JOIN grade_levels AS gl__h1981 ON gl__h1981.id = cs__h1980.grade_level_id WHERE cs__h1980.subject_id = es__h1979.subject_id AND gl__h1981.department_id = (SELECT department_id FROM profiles AS profiles__h1984 WHERE id = __UID__)))))))"
+ },
+ "can_write_exam_subject": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1985 WHERE ta__h1985.subject_id = '__A0__' AND ta__h1985.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1988 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h1986 JOIN grade_levels AS gl__h1987 ON gl__h1987.id = cs__h1986.grade_level_id WHERE cs__h1986.subject_id = '__A0__' AND gl__h1987.department_id = (SELECT department_id FROM profiles AS profiles__h1990 WHERE id = __UID__)))))"
+ },
+ "can_write_plan_topic": {
+  "args": 1,
+  "sql": "(SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1995 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1991 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h1992 JOIN plan_lessons AS pl__h1993 ON pl__h1993.id = pt__h1992.lesson_id JOIN plan_subjects AS ps__h1994 ON ps__h1994.id = pl__h1993.subject_id WHERE pt__h1992.id = '__A0__' AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1996 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h1994.department_id = (SELECT department_id FROM profiles AS profiles__h1997 WHERE id = __UID__))))"
+ },
+ "can_write_practice_attempt": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM practice_attempts AS pa__h1998 WHERE pa__h1998.id = '__A0__' AND pa__h1998.student_id IN (SELECT id FROM students AS students__h1999 WHERE profile_id = __UID__)))"
+ },
+ "can_write_practice_set": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM practice_sets AS ps__h2000 WHERE ps__h2000.id = '__A0__' AND (SELECT (ps__h2000.subject_id IS NOT NULL AND (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h2001 WHERE ta__h2001.subject_id = ps__h2000.subject_id AND ta__h2001.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2004 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2005 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h2002 JOIN grade_levels AS gl__h2003 ON gl__h2003.id = cs__h2002.grade_level_id WHERE cs__h2002.subject_id = ps__h2000.subject_id AND gl__h2003.department_id = (SELECT department_id FROM profiles AS profiles__h2006 WHERE id = __UID__)))))) OR (ps__h2000.topic_id IS NOT NULL AND (SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2011 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2007 WHERE profile_id = __UID__ AND role = 'teacher')) AND EXISTS(SELECT 1 FROM plan_topics AS pt__h2008 JOIN plan_lessons AS pl__h2009 ON pl__h2009.id = pt__h2008.lesson_id JOIN plan_subjects AS ps__h2010 ON ps__h2010.id = pl__h2009.subject_id WHERE pt__h2008.id = ps__h2000.topic_id AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2012 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ps__h2010.department_id = (SELECT department_id FROM profiles AS profiles__h2013 WHERE id = __UID__))))))))"
+ },
+ "can_write_practice_subject": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h2014 WHERE ta__h2014.subject_id = '__A0__' AND ta__h2014.teacher_id = __UID__) OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2017 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2018 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR EXISTS(SELECT 1 FROM curriculum_subjects AS cs__h2015 JOIN grade_levels AS gl__h2016 ON gl__h2016.id = cs__h2015.grade_level_id WHERE cs__h2015.subject_id = '__A0__' AND gl__h2016.department_id = (SELECT department_id FROM profiles AS profiles__h2019 WHERE id = __UID__))))))"
+ },
+ "can_write_teaching_assignment": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM teaching_assignments AS ta__h2020 WHERE ta__h2020.id = '__A0__' AND (ta__h2020.teacher_id = __UID__ OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2023 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND (ta__h2020.teacher_id IS NOT NULL OR (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2024 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director')))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2025 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR ta__h2020.classroom_id IN (SELECT c__h2021.id FROM classrooms AS c__h2021 JOIN grade_levels AS gl__h2022 ON gl__h2022.id = c__h2021.grade_level_id WHERE gl__h2022.department_id = (SELECT department_id FROM profiles AS profiles__h2026 WHERE id = __UID__)))))))"
+ },
+ "card_live_cards": {
+  "args": 0,
+  "sql": "CARD_LIVE_CARDS()"
+ },
+ "card_live_status": {
+  "args": 0,
+  "sql": "CARD_LIVE_STATUS()"
+ },
+ "computed_grade_status": {
+  "args": 2,
+  "sql": "(SELECT CASE WHEN (SELECT marked FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE COUNT(*) FILTER(WHERE par__h2030.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records AS par__h2030 JOIN schedule_entries AS se__h2031 ON se__h2031.id = par__h2030.schedule_entry_id WHERE se__h2031.teaching_assignment_id = '__A0__' AND par__h2030.student_id = '__A1__')) >= 5 AND (SELECT rate FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE COUNT(*) FILTER(WHERE par__h2032.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records AS par__h2032 JOIN schedule_entries AS se__h2033 ON se__h2033.id = par__h2032.schedule_entry_id WHERE se__h2033.teaching_assignment_id = '__A0__' AND par__h2032.student_id = '__A1__')) < 0.8 THEN 'มส' WHEN EXISTS(SELECT 1 FROM score_items AS si__h2027 WHERE si__h2027.teaching_assignment_id = '__A0__' AND si__h2027.kind = 'collect' AND NOT EXISTS(SELECT 1 FROM assignment_submissions AS sub__h2028 WHERE sub__h2028.score_item_id = si__h2027.id AND sub__h2028.student_id = '__A1__') AND NOT EXISTS(SELECT 1 FROM student_item_scores AS sis__h2029 WHERE sis__h2029.score_item_id = si__h2027.id AND sis__h2029.student_id = '__A1__')) THEN 'ร' ELSE NULL END)"
+ },
+ "cover_label": {
+  "args": 2,
+  "sql": "(SELECT CASE WHEN '__A0__' IS NOT NULL THEN 'เช็คชื่อเข้าแถว ' || gl__h2038.name || '/' || c__h2037.name ELSE 'คาบ ' || se__h2035.period_no || ' ' || gl__h2038.name || '/' || c__h2037.name END FROM (SELECT 1) AS x__h2034 LEFT JOIN schedule_entries AS se__h2035 ON se__h2035.id = '__A1__' LEFT JOIN teaching_assignments AS ta__h2036 ON ta__h2036.id = se__h2035.teaching_assignment_id JOIN classrooms AS c__h2037 ON c__h2037.id = COALESCE('__A0__', ta__h2036.classroom_id) JOIN grade_levels AS gl__h2038 ON gl__h2038.id = c__h2037.grade_level_id)"
+ },
+ "cover_sees_classroom": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM attendance_covers AS ac__h2039 JOIN leave_requests AS lr__h2040 ON lr__h2040.id = ac__h2039.leave_request_id LEFT JOIN schedule_entries AS se__h2041 ON se__h2041.id = ac__h2039.schedule_entry_id LEFT JOIN teaching_assignments AS ta__h2042 ON ta__h2042.id = se__h2041.teaching_assignment_id WHERE ac__h2039.cover_staff_id = __UID__ AND ac__h2039.status = 'confirmed' AND lr__h2040.status = 'approved' AND ac__h2039.date = DATE('now', '+7 hours') AND COALESCE(ac__h2039.classroom_id, ta__h2042.classroom_id) = '__A0__'))"
+ },
+ "cover_sees_student": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM student_classroom_enrollments AS sce__h2043 WHERE sce__h2043.student_id = '__A0__' AND (SELECT EXISTS(SELECT 1 FROM attendance_covers AS ac__h2044 JOIN leave_requests AS lr__h2045 ON lr__h2045.id = ac__h2044.leave_request_id LEFT JOIN schedule_entries AS se__h2046 ON se__h2046.id = ac__h2044.schedule_entry_id LEFT JOIN teaching_assignments AS ta__h2047 ON ta__h2047.id = se__h2046.teaching_assignment_id WHERE ac__h2044.cover_staff_id = __UID__ AND ac__h2044.status = 'confirmed' AND lr__h2045.status = 'approved' AND ac__h2044.date = DATE('now', '+7 hours') AND COALESCE(ac__h2044.classroom_id, ta__h2047.classroom_id) = sce__h2043.classroom_id))))"
+ },
+ "current_student_classroom": {
+  "args": 1,
+  "sql": "(SELECT sce__h2048.classroom_id FROM student_classroom_enrollments AS sce__h2048 WHERE sce__h2048.student_id = '__A0__' AND sce__h2048.academic_year = COALESCE((SELECT at__h2049.academic_year FROM academic_terms AS at__h2049 JOIN students AS s__h2050 ON s__h2050.id = '__A0__' JOIN grade_levels AS gl__h2051 ON gl__h2051.id = s__h2050.grade_level_id WHERE at__h2049.department_id = gl__h2051.department_id AND at__h2049.status = 'active'), STRFTIME('%Y', STRFTIME('%Y-%m-%dT%H:%M:%fZ', DATETIME('now', '+7 hours'))) + 543) ORDER BY sce__h2048.created_at DESC NULLS FIRST LIMIT 1)"
+ },
+ "doc_task_of_path": {
+  "args": 1,
+  "sql": "(SELECT CASE WHEN (storage.foldername('__A0__'))[0] = 'tasks' AND (storage.foldername('__A0__'))[1] REGEXP '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (storage.foldername('__A0__'))[1] END)"
+ },
+ "doc_task_targets": {
+  "args": 2,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM doc_tasks AS t__h2052 JOIN profiles AS p__h2053 ON p__h2053.id = '__A1__' WHERE t__h2052.id = '__A0__' AND EXISTS(SELECT 1 FROM profile_roles AS r__h2054 WHERE r__h2054.profile_id = p__h2053.id AND r__h2054.role = 'teacher') AND (t__h2052.department_id IS NULL OR t__h2052.department_id = p__h2053.department_id) AND (t__h2052.learning_area_id IS NULL OR t__h2052.learning_area_id = p__h2053.learning_area_id)))"
+ },
+ "doc_task_teacher_of_path": {
+  "args": 1,
+  "sql": "(SELECT CASE WHEN (storage.foldername('__A0__'))[0] = 'tasks' AND (storage.foldername('__A0__'))[2] REGEXP '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (storage.foldername('__A0__'))[2] END)"
+ },
+ "doc_topic_of_path": {
+  "args": 1,
+  "sql": "(SELECT CASE WHEN (storage.foldername('__A0__'))[0] REGEXP '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (storage.foldername('__A0__'))[0] END)"
+ },
+ "exam_attempt_held": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_attempts AS ea__h2055 JOIN exam_sessions AS es__h2056 ON es__h2056.id = ea__h2055.session_id WHERE ea__h2055.id = '__A0__' AND (NOT es__h2056.strict_mode OR ea__h2055.holder_session = (SELECT NULLIF(__SID__, '')))))"
+ },
+ "exam_attempt_slot_free": {
+  "args": 2,
+  "sql": "(SELECT (SELECT COUNT(*) FROM exam_attempts AS exam_attempts__h2058 WHERE session_id = '__A0__' AND student_id = '__A1__' AND NOT is_manual) < es__h2057.max_attempts + COALESCE((SELECT extra FROM exam_attempt_grants AS exam_attempt_grants__h2059 WHERE session_id = '__A0__' AND student_id = '__A1__'), 0) FROM exam_sessions AS es__h2057 WHERE es__h2057.id = '__A0__')"
+ },
+ "exam_code_cleared": {
+  "args": 1,
+  "sql": "(SELECT NOT es__h2060.strict_mode OR EXISTS(SELECT 1 FROM exam_code_state AS cs__h2061 WHERE cs__h2061.session_id = es__h2060.id AND cs__h2061.passed AND cs__h2061.student_id = (SELECT id FROM students AS students__h2062 WHERE profile_id = __UID__)) FROM exam_sessions AS es__h2060 WHERE es__h2060.id = '__A0__')"
+ },
+ "exam_session_approved": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM exam_sessions AS es__h2063 JOIN exam_topic_sets AS ts__h2064 ON ts__h2064.id = es__h2063.topic_set_id WHERE es__h2063.id = '__A0__' AND ts__h2064.approval_status = 'approved'))"
+ },
+ "is_cashier": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2065 WHERE profile_id = __UID__ AND role = 'cashier'))"
+ },
+ "is_dept_head": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2066 WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director')))"
+ },
+ "is_exam_self_approver": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2067 WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director')))"
+ },
+ "is_org_wide": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2068 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')))"
+ },
+ "is_org_wide_academic": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2069 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director')))"
+ },
+ "is_student": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2070 WHERE profile_id = __UID__ AND role = 'student'))"
+ },
+ "is_teacher": {
+  "args": 0,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2071 WHERE profile_id = __UID__ AND role = 'teacher'))"
+ },
+ "is_topic_set_approver": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2072 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director')) OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2073 WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM exam_topic_set_topics AS t__h2074 JOIN plan_topics AS pt__h2075 ON pt__h2075.id = t__h2074.topic_id JOIN plan_lessons AS pl__h2076 ON pl__h2076.id = pt__h2075.lesson_id JOIN plan_subjects AS ps__h2077 ON ps__h2077.id = pl__h2076.subject_id WHERE t__h2074.set_id = '__A0__' AND ps__h2077.department_id = (SELECT department_id FROM profiles AS profiles__h2080 WHERE id = __UID__)) OR EXISTS(SELECT 1 FROM exam_topic_sets AS s__h2078 JOIN subjects AS sub__h2079 ON sub__h2079.id = s__h2078.subject_id WHERE s__h2078.id = '__A0__' AND sub__h2079.department_id = (SELECT department_id FROM profiles AS profiles__h2081 WHERE id = __UID__)))))"
+ },
+ "keep_other_sessions": {
+  "args": 0,
+  "sql": "(SELECT (SELECT id FROM students AS students__h2084 WHERE profile_id = __UID__) IS NULL OR EXISTS(SELECT 1 FROM exam_attempts AS ea__h2082 JOIN exam_sessions AS es__h2083 ON es__h2083.id = ea__h2082.session_id WHERE ea__h2082.student_id = (SELECT id FROM students AS students__h2085 WHERE profile_id = __UID__) AND ea__h2082.status = 'in_progress' AND es__h2083.strict_mode AND ea__h2082.holder_session IS NOT (SELECT NULLIF(__SID__, '')) AND ea__h2082.holder_seen_at > DATETIME(STRFTIME('%Y-%m-%dT%H:%M:%fZ', DATETIME('now', '+7 hours')), '-3 MINUTES')))"
+ },
+ "my_card_students": {
+  "args": 0,
+  "sql": "MY_CARD_STUDENTS()"
+ },
+ "my_student_in_grade": {
+  "args": 2,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM students AS s__h2086 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h2090.student_id, sce__h2090.classroom_id, sce__h2090.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h2090.student_id ORDER BY sce__h2090.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h2090) WHERE rn = 1) AS cur__h2087 ON cur__h2087.student_id = s__h2086.id JOIN classrooms AS c__h2088 ON c__h2088.id = cur__h2087.classroom_id AND c__h2088.grade_level_id = '__A0__' JOIN teaching_assignments AS ta__h2089 ON ta__h2089.classroom_id = cur__h2087.classroom_id AND ta__h2089.academic_year = cur__h2087.academic_year AND ta__h2089.subject_id = '__A1__' WHERE s__h2086.profile_id = __UID__ OR s__h2086.id IN (SELECT student_id FROM guardianships AS guardianships__h2091 WHERE parent_id = __UID__)))"
+ },
+ "my_student_in_grade_any": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM students AS s__h2092 JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h2095.student_id, sce__h2095.classroom_id, sce__h2095.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h2095.student_id ORDER BY sce__h2095.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h2095) WHERE rn = 1) AS cur__h2093 ON cur__h2093.student_id = s__h2092.id JOIN classrooms AS c__h2094 ON c__h2094.id = cur__h2093.classroom_id AND c__h2094.grade_level_id = '__A0__' WHERE s__h2092.profile_id = __UID__ OR s__h2092.id IN (SELECT student_id FROM guardianships AS guardianships__h2096 WHERE parent_id = __UID__)))"
+ },
+ "plan_in_scope": {
+  "args": 1,
+  "sql": "(SELECT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h2097 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR '__A0__' = (SELECT department_id FROM profiles AS profiles__h2098 WHERE id = __UID__))"
+ },
+ "plan_link_mates": {
+  "args": 1,
+  "sql": "PLAN_LINK_MATES('__A0__')"
+ },
+ "plan_topic_fits_subject": {
+  "args": 2,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM plan_topics AS pt__h2099 JOIN plan_lessons AS pl__h2100 ON pl__h2100.id = pt__h2099.lesson_id JOIN grade_levels AS gl__h2101 ON gl__h2101.id = pl__h2100.grade_level_id JOIN plan_subjects AS ps__h2102 ON ps__h2102.id = pl__h2100.subject_id JOIN subjects AS sj__h2103 ON sj__h2103.id = '__A1__' WHERE pt__h2099.id = '__A0__' AND ((ps__h2102.department_id = gl__h2101.department_id AND STARTS_WITH(TRIM(sj__h2103.name_th), TRIM(ps__h2102.name))) OR EXISTS(SELECT 1 FROM plan_lesson_subjects AS pls__h2104 WHERE pls__h2104.lesson_id = pl__h2100.id AND pls__h2104.subject_id = '__A1__'))))"
+ },
+ "read_vault_secret": {
+  "args": 1,
+  "sql": "(SELECT decrypted_secret FROM vault.decrypted_secrets AS decrypted_secrets__h2105 WHERE name = '__A0__')"
+ },
+ "student_reads_plan_lesson": {
+  "args": 1,
+  "sql": "(SELECT EXISTS(SELECT 1 FROM plan_lessons AS l__h2106 JOIN plan_lesson_subjects AS pls__h2107 ON pls__h2107.lesson_id = l__h2106.id JOIN students AS s__h2108 ON s__h2108.profile_id = __UID__ JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__h2112.student_id, sce__h2112.classroom_id, sce__h2112.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__h2112.student_id ORDER BY sce__h2112.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__h2112) WHERE rn = 1) AS cur__h2109 ON cur__h2109.student_id = s__h2108.id JOIN classrooms AS c__h2110 ON c__h2110.id = cur__h2109.classroom_id AND c__h2110.grade_level_id = l__h2106.grade_level_id JOIN teaching_assignments AS ta__h2111 ON ta__h2111.classroom_id = c__h2110.id AND ta__h2111.academic_year = cur__h2109.academic_year AND ta__h2111.subject_id = pls__h2107.subject_id WHERE l__h2106.id = '__A0__'))"
+ },
+ "teaching_assignment_term_open": {
+  "args": 1,
+  "sql": "(SELECT COUNT(*) > 0 AND COUNT(*) FILTER(WHERE t__h2116.status IN ('locked', 'archived')) = 0 FROM teaching_assignments AS ta__h2113 JOIN classrooms AS c__h2114 ON c__h2114.id = ta__h2113.classroom_id JOIN grade_levels AS gl__h2115 ON gl__h2115.id = c__h2114.grade_level_id JOIN academic_terms AS t__h2116 ON t__h2116.department_id = gl__h2115.department_id AND t__h2116.academic_year = ta__h2113.academic_year AND (ta__h2113.term IS NULL OR t__h2116.term_type = (CASE ta__h2113.term WHEN 1 THEN 'term1' ELSE 'term2' END)) WHERE ta__h2113.id = '__A0__')"
+ }
+}

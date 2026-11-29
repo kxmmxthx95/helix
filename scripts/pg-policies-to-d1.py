@@ -47,6 +47,22 @@ for pol in policies:
         if check or using: t["insert"].append({"policy": pol["p"], "sql": check or using})
 
 OUT.write_text(json.dumps(tables, indent=1, ensure_ascii=False) + "\n")
+
+# The same SQL helpers, callable from the RPC handlers: helpers.json = {name: {"args": n, "sql": "...'__A0__'..."}} where every '__A<i>__' is a bound argument
+# (the handler swaps each for `?` and binds its value) and __UID__/__SID__ are the caller. Only functions whose arguments are all uuid/text/boolean qualify.
+fns = q("""select p.proname n, pg_get_function_identity_arguments(p.oid) a, (select string_agg(format_type(t, null), ',') from unnest(p.proargtypes) t) types
+  from pg_proc p where p.pronamespace='public'::regnamespace and p.prolang = (select oid from pg_language where lanname='sql') and p.prokind='f' order by 1""")
+helpers = {}
+for f in fns:
+    types = [t for t in (f["types"] or "").split(",") if t]
+    if any(t not in ("uuid", "text", "boolean") for t in types):
+        continue
+    call = f"{f['n']}({', '.join(f'{chr(39)}__A{i}__{chr(39)}::{t}' if t != 'boolean' else 'true' for i, t in enumerate(types))})"
+    sql = translate(call, f"helper {f['n']}", None)
+    if sql:
+        helpers[f["n"]] = {"args": len(types), "sql": sql}
+(OUT.parent / "helpers.json").write_text(json.dumps(helpers, indent=1, ensure_ascii=False) + "\n")
+print(f"helpers.json: {len(helpers)} SQL helpers")
 print(f"wrote {OUT.name}: {n_ok} policies translated, {n_bad} NOT translated, {len(tables)} tables")
 seen = set()
 for p in problems:

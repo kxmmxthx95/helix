@@ -1,0 +1,120 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ApiEnv } from "../api/query";
+import { schemaDb } from "../api/testdb";
+import { handleRpc } from "./index";
+
+let raw: ReturnType<typeof schemaDb>["raw"];
+let env: ApiEnv;
+const run = (sql: string, ...p: unknown[]) => raw.prepare(sql).run(...(p as never[]));
+const rows = (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...(p as never[])) as Record<string, any>[];
+function ins(table: string, v: Record<string, unknown>) {
+  const cols = raw.prepare(`SELECT name, type, "notnull" nn, dflt_value d, pk FROM pragma_table_info('${table}')`).all() as { name: string; type: string; nn: number; d: unknown; pk: number }[];
+  const row: Record<string, unknown> = { ...v };
+  for (const c of cols) if (!(c.name in row) && c.nn && c.d === null && !c.pk) row[c.name] = /INT|REAL|NUM/i.test(c.type) ? 1 : "x";
+  run(`INSERT INTO ${table} (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map(() => "?").join(",")})`, ...Object.values(row));
+}
+/** a token the stubbed GoTrue accepts: payload carries the user and the session id */
+const token = (sub: string, session: string) => `h.${btoa(JSON.stringify({ sub, session_id: session }))}.s`;
+async function rpc(name: string, as: { sub: string; session: string }, args: object = {}) {
+  try {
+    const res = await handleRpc(new Request("https://w.test/rpc/" + name, { method: "POST", headers: { authorization: `Bearer ${token(as.sub, as.session)}`, "user-agent": "UA/1", "cf-connecting-ip": "10.1.2.3" }, body: JSON.stringify(args) }), env, name);
+    return { ok: true as const, data: res.data as any };
+  } catch (e: any) {
+    return { ok: false as const, code: e.code as string, message: e.message as string };
+  }
+}
+const stu = { sub: "u-stu", session: "sess-1" };
+const stu2 = { sub: "u-stu", session: "sess-2" };
+const teacher = { sub: "u-teacher", session: "sess-t" };
+
+beforeEach(() => {
+  const t = schemaDb();
+  raw = t.raw;
+  env = { DB: t.d1, SUPABASE_URL: "x", SUPABASE_ANON_KEY: "x" };
+  vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
+    const tok = ((init.headers as Record<string, string>).authorization ?? "").slice(7);
+    return Response.json({ id: JSON.parse(atob(tok.split(".")[1]!)).sub });
+  });
+  // a student who may read exam session "e1" (approved set, targeted at the classroom she is enrolled in)
+  run("INSERT INTO departments(id,code,name) VALUES ('d','SEC','x')");
+  for (const id of ["u-stu", "u-teacher"]) run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES (?,?,'L','d')", id, id);
+  run("INSERT INTO students(id,student_code,first_name,last_name,department_id,profile_id) VALUES ('s1','1','F','L','d','u-stu')");
+  ins("exam_topic_sets", { id: "ts", approval_status: "approved" });
+  ins("exam_sessions", { id: "e1", topic_set_id: "ts", teacher_id: "u-teacher", is_enabled: 1, strict_mode: 1 });
+  ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569 });
+  ins("exam_session_targets", { session_id: "e1", teaching_assignment_id: "ta" });
+  ins("student_classroom_enrollments", { student_id: "s1", classroom_id: "c", academic_year: 2569 });
+  run("INSERT INTO exam_session_codes(session_id, code) VALUES ('e1', '123456')");
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("verify_exam_code", () => {
+  it("right code passes (and stays passed); strict mode off needs no code", async () => {
+    expect((await rpc("verify_exam_code", stu, { p_session_id: "e1", p_code: " 123456 " })).data).toBe("ok");
+    expect((await rpc("verify_exam_code", stu, { p_session_id: "e1", p_code: "000000" })).data).toBe("ok");
+    run("UPDATE exam_sessions SET strict_mode = 0");
+    expect((await rpc("verify_exam_code", stu, { p_session_id: "e1", p_code: "nope" })).data).toBe("ok");
+  });
+  it("five wrong codes lock; the log says code_failed x4 then code_locked; teacher unlocks", async () => {
+    const out = [];
+    for (let i = 0; i < 5; i++) out.push((await rpc("verify_exam_code", stu, { p_session_id: "e1", p_code: "999999" })).data);
+    expect(out).toEqual(["wrong", "wrong", "wrong", "wrong", "locked"]);
+    expect((await rpc("verify_exam_code", stu, { p_session_id: "e1", p_code: "123456" })).data).toBe("locked");
+    expect(rows("SELECT event_type, device, ip FROM exam_security_events ORDER BY rowid").map((r) => r.event_type)).toEqual(["code_failed", "code_failed", "code_failed", "code_failed", "code_locked"]);
+    expect(rows("SELECT device, ip FROM exam_security_events LIMIT 1")[0]).toEqual({ device: "UA/1", ip: "10.1.2.x" });
+    expect((await rpc("unlock_exam_code", stu, { p_session_id: "e1", p_student_id: "s1" })).ok).toBe(false); // a student may not
+    expect((await rpc("unlock_exam_code", teacher, { p_session_id: "e1", p_student_id: "s1" })).ok).toBe(true);
+    expect((await rpc("verify_exam_code", stu, { p_session_id: "e1", p_code: "123456" })).data).toBe("ok");
+    expect(rows("SELECT event_type FROM exam_security_events ORDER BY rowid DESC LIMIT 1")[0]!.event_type).toBe("code_unlocked");
+  });
+  it("someone who cannot read the session gets 'ไม่มีสิทธิ์'", async () => {
+    const r = await rpc("verify_exam_code", { sub: "u-teacher", session: "x" }, { p_session_id: "e1", p_code: "1" }); // teacher has no student row
+    expect(r).toMatchObject({ ok: false, code: "P0001", message: "ไม่มีสิทธิ์" });
+  });
+});
+
+describe("claim_exam_attempt / approve_exam_takeover", () => {
+  beforeEach(() => ins("exam_attempts", { id: "a1", session_id: "e1", student_id: "s1", status: "in_progress" }));
+  it("first device claims; a second one is blocked while the first is active, then asks the teacher after 3 minutes of silence", async () => {
+    expect((await rpc("claim_exam_attempt", stu, { p_attempt_id: "a1" })).data).toBe("ok");
+    expect(rows("SELECT holder_session h FROM exam_attempts")[0]!.h).toBe("sess-1");
+    expect((await rpc("claim_exam_attempt", stu, { p_attempt_id: "a1" })).data).toBe("ok"); // same device again
+    expect((await rpc("claim_exam_attempt", stu2, { p_attempt_id: "a1" })).data).toBe("blocked");
+    expect((await rpc("claim_exam_attempt", stu2, { p_attempt_id: "a1" })).data).toBe("blocked");
+    expect(rows("SELECT count(*) n FROM exam_security_events WHERE event_type='login_blocked'")[0]!.n).toBe(1); // throttled
+    run("UPDATE exam_attempts SET holder_seen_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-5 minutes')");
+    expect((await rpc("claim_exam_attempt", stu2, { p_attempt_id: "a1" })).data).toBe("pending_teacher");
+    expect((await rpc("claim_exam_attempt", stu2, { p_attempt_id: "a1" })).data).toBe("pending_teacher");
+    expect(rows("SELECT count(*) n FROM exam_security_events WHERE event_type='takeover_requested'")[0]!.n).toBe(1);
+    expect((await rpc("approve_exam_takeover", stu, { p_attempt_id: "a1" })).ok).toBe(false);
+    expect((await rpc("approve_exam_takeover", teacher, { p_attempt_id: "a1" })).ok).toBe(true);
+    expect(rows("SELECT holder_session h, takeover_session t FROM exam_attempts")[0]).toEqual({ h: "sess-2", t: null });
+    expect((await rpc("approve_exam_takeover", teacher, { p_attempt_id: "a1" }))).toMatchObject({ ok: false, message: "ไม่มีคำขอเปลี่ยนเครื่อง" });
+  });
+  it("ended attempts say so; strict mode off needs no holder; strangers see 'ไม่พบการสอบ'", async () => {
+    run("UPDATE exam_sessions SET strict_mode = 0");
+    expect((await rpc("claim_exam_attempt", stu, { p_attempt_id: "a1" })).data).toBe("ok");
+    expect(rows("SELECT holder_session h FROM exam_attempts")[0]!.h).toBeNull();
+    expect(await rpc("claim_exam_attempt", teacher, { p_attempt_id: "a1" })).toMatchObject({ ok: false, message: "ไม่พบการสอบ" });
+    run("UPDATE exam_attempts SET status = 'submitted'");
+    expect((await rpc("claim_exam_attempt", stu, { p_attempt_id: "a1" })).data).toBe("ended");
+  });
+});
+
+describe("exam_attempt_paper", () => {
+  it("returns the questions of the attempt in session order, with choices, and no answer key", async () => {
+    ins("exam_questions", { id: "q1", question_type: "multiple_choice", subject_id: "sb", prompt: "P1", points: 2 });
+    ins("exam_questions", { id: "q2", question_type: "short_answer", subject_id: "sb", prompt: "P2", points: 1, correct_answer: "SECRET" });
+    ins("exam_question_choices", { id: "c1", question_id: "q1", label: "A", position: 1, is_correct: 1 });
+    ins("exam_session_questions", { session_id: "e1", question_id: "q2", position: 1, points: 1 });
+    ins("exam_session_questions", { session_id: "e1", question_id: "q1", position: 2, points: 2 });
+    ins("exam_attempts", { id: "a1", session_id: "e1", student_id: "s1", status: "in_progress", question_order: JSON.stringify(["q1", "q2"]) });
+    const r = await rpc("exam_attempt_paper", stu, { p_attempt_id: "a1" });
+    expect(r.ok && r.data.questions.map((q: any) => q.id)).toEqual(["q2", "q1"]);
+    expect(JSON.stringify(r)).not.toMatch(/SECRET|is_correct/);
+    expect(r.ok && r.data.choices).toMatchObject([{ id: "c1", question_id: "q1", label: "A", position: 1 }]);
+    expect(r.ok && Object.keys(r.data.choices[0]).sort()).toEqual(["id", "label", "label_json", "position", "question_id"]);
+    expect(await rpc("exam_attempt_paper", teacher, { p_attempt_id: "a1" })).toMatchObject({ ok: false, message: "ไม่พบการสอบที่กำลังทำ" });
+  });
+});
