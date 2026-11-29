@@ -138,6 +138,9 @@ describe("sync / integrity triggers (batch 2)", () => {
     ins("profiles", { id: "tt", department_id: "d" });
     ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
     ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
+    ins("period_definitions", { id: "pd1", department_id: "d", day_of_week: 1, period_no: 1, period_type: "teaching", start_time: "08:00", end_time: "08:50" });
+    ins("period_definitions", { id: "pd2", department_id: "d", day_of_week: 1, period_no: 2, period_type: "teaching", start_time: "09:00", end_time: "09:50" });
+    ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
     ins("schedule_entries", { id: "e1", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 });
     ins("schedule_entries", { id: "e2", teaching_assignment_id: "ta", day_of_week: 1, period_no: 2 });
     ins("period_attendance_records", { id: "p1", schedule_entry_id: "e1", student_id: "s1", date: "2026-11-23", status: "leave" });
@@ -173,5 +176,41 @@ describe("sync triggers (batch 3)", () => {
     expect(rows()).toEqual([{ t: "a", f: expect.any(String), e: "2099-01-01" }, { t: "b", f: "2099-01-01", e: null }]);
     run("UPDATE teaching_assignments SET teacher_id = 'a' WHERE id = 'ta'"); // same-day handback: b's row has no length -> dropped, a reopened
     expect(rows()).toEqual([{ t: "a", f: expect.any(String), e: null }]);
+  });
+});
+
+describe("doc_print_requests setter", () => {
+  it("starts pending with the subject's department, stamps printer on 'printed', freezes identity", () => {
+    ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
+    ins("doc_lessons", { id: "dl", subject_id: "sb" });
+    ins("doc_files", { id: "df", lesson_id: "dl", file_path: "p1" });
+    ins("doc_files", { id: "df2", lesson_id: "dl", file_path: "p2" });
+    ins("doc_print_requests", { id: "r", doc_file_id: "df", status: "printed", printed_by: "zz", requested_by: "q" });
+    expect(get("SELECT status, department_id d, printed_by p FROM doc_print_requests WHERE id='r'")).toEqual({ status: "pending", d: "d", p: null });
+    run("UPDATE _ctx SET uid = 'q'");
+    run("UPDATE doc_print_requests SET status = 'printed', doc_file_id = 'df2', requested_by = 'other' WHERE id='r'");
+    expect(get("SELECT status, doc_file_id f, requested_by rb, printed_by p, printed_at IS NOT NULL a FROM doc_print_requests WHERE id='r'")).toEqual({ status: "printed", f: "df", rb: "q", p: "q", a: 1 });
+    run("UPDATE doc_print_requests SET status = 'pending' WHERE id='r'");
+    expect(get("SELECT printed_by p FROM doc_print_requests WHERE id='r'").p).toBeNull();
+  });
+});
+
+describe("schedule entry rules", () => {
+  it("needs a teaching period + configured term; rejects teacher/classroom clash; frozen when term locked", () => {
+    ins("grade_levels", { id: "g2", department_id: "d" });
+    ins("classrooms", { id: "c", grade_level_id: "g2" });
+    ins("classrooms", { id: "c2", grade_level_id: "g2", name: "other" });
+    ins("profiles", { id: "tt", department_id: "d" });
+    ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
+    ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
+    ins("teaching_assignments", { id: "tb", classroom_id: "c2", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
+    expect(() => ins("schedule_entries", { id: "e0", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 })).toThrow(/period_definitions/);
+    ins("period_definitions", { id: "pd", department_id: "d", day_of_week: 1, period_no: 1, period_type: "teaching", start_time: "08:00", end_time: "08:50" });
+    expect(() => ins("schedule_entries", { id: "e0", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 })).toThrow(/academic_terms/);
+    ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
+    ins("schedule_entries", { id: "e1", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 });
+    expect(() => ins("schedule_entries", { id: "e2", teaching_assignment_id: "tb", day_of_week: 1, period_no: 1 })).toThrow(/conflict/);
+    run("UPDATE academic_terms SET status = 'locked' WHERE id = 't'");
+    expect(() => run("DELETE FROM schedule_entries WHERE id = 'e1'")).toThrow(/locked/);
   });
 });
