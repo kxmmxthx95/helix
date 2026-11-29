@@ -13,6 +13,9 @@ from pathlib import Path
 D1 = Path(__file__).resolve().parent.parent / "worker" / "d1"
 man = json.loads((D1 / "columns.json").read_text())
 tables = json.loads((D1 / "writes.json").read_text())["tables"]
+if os.environ.get("TABLES"):  # TABLES=a,b: only these (the slow ones); also drops ORDER BY so the sample stops early instead of evaluating RLS on every row
+    tables = [t for t in tables if t in os.environ["TABLES"].split(",")]
+FAST = bool(os.environ.get("TABLES"))
 out_path = sys.argv[1]
 
 
@@ -59,9 +62,9 @@ def run_chunk(role, uid, chunk):
             f"  perform set_config('request.jwt.claims', json_build_object('sub', '{uid}', 'role', 'authenticated')::text, true); perform set_config('request.jwt.claim.sub', '{uid}', true);"]
     for t, kc, sc in chunk:
         body += ["  begin", "    set local role authenticated;",
-                 f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I order by 1 limit 12) s', '{kc}', '{t}') into vis;",
+                 f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I ' || case when {FAST} then '' else 'order by 1 ' end || 'limit 12) s', '{kc}', '{t}') into vis;",
                  "    reset role;",
-                 f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I where %I::text <> all($1) order by md5(%I::text) limit 8) s', '{kc}', '{t}', '{kc}', '{kc}') into oth using vis;",
+                 f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I where %I::text <> all($1) ' || case when {FAST} then '' else 'order by md5(%I::text) ' end || 'limit 8) s', '{kc}', '{t}', '{kc}', '{kc}') into oth using vis;",
                  "    set local role authenticated;",
                  "  exception when others then vis := '{}'; oth := '{}'; reset role; end;",
                  "  foreach k in array vis || oth loop"]

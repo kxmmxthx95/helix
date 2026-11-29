@@ -160,3 +160,8 @@ Open findings are tracked privately by the maintainer: this repository is public
 `helix-shadow` dropped and rebuilt: `worker/d1/schema.sql`, 97,302 data rows, then `triggers.sql`, `triggers-validate.sql`, `triggers-set.sql`, `triggers-after.sql` in that order
 (310 triggers; all four files load on real D1, `triggers-after.sql` needs `_seq` which it creates). Smoke: a no-op UPDATE on 5 rows of each of 75 writable tables, as a super_admin, runs
 without error on D1 (file ended with a forced error to roll everything back). Not deployed to the Worker; the app does not call `/w` yet.
+
+### Write-policy parity (2026-11-29)
+`scripts/write-parity-pg.py` + `worker/src/api/write-parity.test.ts`: per-row UPDATE/DELETE as 5 real roles (3 students, 1 teacher, 1 dept_head) under real Postgres RLS vs the API on a copy of the data, all rolled back.
+367 comparisons equal. Closed as a result: `study_map_library` (no table grants in Postgres), `exam_attempt_answers`, `exam_question_choices`, `exam_questions` (policy too slow to compare; students write
+these through RPCs during exams, so they reopen with the exam RPC port). Not covered: INSERT, second teacher, staff, director, guardians.
