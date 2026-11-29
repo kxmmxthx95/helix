@@ -205,3 +205,7 @@ Checked against Postgres on real rows: trigger fuzz 13,384 attempts (only the kn
 
 `pgsqlite.py` rendered `now()` as UTC-timestamp-text that sqlglot re-read as `CURRENT_TIMESTAMP AT TIME ZONE 'UTC'`, which the Bangkok rule then shifted by +7 hours, and `now() + '00:05:00'::interval` became string arithmetic. Both now build `strftime('%Y-%m-%dT%H:%M:%fZ','now'[, '+300 seconds'])` by hand (stored timestamps are UTC ISO text). Affected: exam attempt/answer window policies, the card slip insert policy, and the holder-seen helper. `policies.json` and `helpers.json` regenerated; `write.test.ts` covers the slip insert window. Genuine Bangkok-date uses (`AT TIME ZONE`) keep +7 hours.
 `card_slip_requests` (parents insert directly; only audit/touch triggers) is open for writes.
+
+### profile_directory view
+
+Hand-ported (`scripts/pg-to-d1.py` emits the D1 view, which masks email/phone for rows whose owner is only a student; `scripts/pg-policies-to-d1.py` emits its select policy from the Postgres view's WHERE). Checked against Postgres as five real roles (student, teacher, dept_head, dept_director, super_admin): same row count and same hash over id, email, phone, first_name (13 / 185 / 185 / 185 / 599 rows).

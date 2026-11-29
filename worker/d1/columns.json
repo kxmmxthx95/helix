@@ -4586,5 +4586,57 @@
    "kind": "text",
    "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
   }
+ ],
+ "profile_directory": [
+  {
+   "col": "id",
+   "kind": "text"
+  },
+  {
+   "col": "department_id",
+   "kind": "text"
+  },
+  {
+   "col": "prefix",
+   "kind": "text"
+  },
+  {
+   "col": "first_name",
+   "kind": "text"
+  },
+  {
+   "col": "last_name",
+   "kind": "text"
+  },
+  {
+   "col": "avatar_path",
+   "kind": "text"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "is_active",
+   "kind": "bool",
+   "default": "1"
+  },
+  {
+   "col": "teacher_code",
+   "kind": "text"
+  },
+  {
+   "col": "learning_area_id",
+   "kind": "text"
+  },
+  {
+   "col": "email",
+   "kind": "text"
+  },
+  {
+   "col": "phone",
+   "kind": "text"
+  }
  ]
 }

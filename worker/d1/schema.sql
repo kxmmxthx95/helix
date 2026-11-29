@@ -1985,3 +1985,4 @@ CREATE VIEW exam_question_choices_for_attempt AS SELECT id,
     "position",
     label_json
    FROM exam_question_choices;
+CREATE VIEW profile_directory AS SELECT p.id, p.department_id, p.prefix, p.first_name, p.last_name, p.avatar_path, p.updated_at, p.is_active, p.teacher_code, p.learning_area_id, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.email END AS email, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.phone END AS phone FROM profiles p;

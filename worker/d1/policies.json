@@ -3847,5 +3847,17 @@
     "sql": "(SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1628 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')))"
    }
   ]
+ },
+ "profile_directory": {
+  "select": [
+   {
+    "policy": "profile_directory_view",
+    "sql": "(__UID__ IS NOT NULL AND (id = __UID__ OR ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1630 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR (department_id IS NOT NULL AND department_id = (SELECT department_id FROM profiles AS profiles__h1631 WHERE id = __UID__))) AND (EXISTS(SELECT 1 FROM profile_roles AS r WHERE r.profile_id = __row.id AND r.role <> 'student') OR NOT (SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1632 WHERE profile_id = __UID__ AND role = 'student')))))"
+   }
+  ],
+  "insert": [],
+  "update_using": [],
+  "update_check": [],
+  "delete": []
  }
 }

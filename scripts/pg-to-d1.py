@@ -205,6 +205,16 @@ for v, d in views.items():
         continue
     ddl.append(f"CREATE VIEW {v} AS {body};")
 
+# profile_directory (LATERAL + auth.uid() inside the view) is hand-ported: the view only masks email/phone for non-staff rows; which rows a caller
+# may see is the policy that pg-policies-to-d1.py emits for it.
+if "profile_directory" not in {m.group(1) for l in ddl if (m := re.match(r"CREATE VIEW (\w+) ", l))}:
+    pd_cols = ["id", "department_id", "prefix", "first_name", "last_name", "avatar_path", "updated_at", "is_active", "teacher_code", "learning_area_id", "email", "phone"]
+    staff = "EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student')"
+    sel = ", ".join(f"CASE WHEN {staff} THEN p.{c} END AS {c}" if c in ("email", "phone") else f"p.{c}" for c in pd_cols)
+    ddl.append(f"CREATE VIEW profile_directory AS SELECT {sel} FROM profiles p;")
+    manifest["profile_directory"] = [c for c in manifest["profiles"] if c["col"] in pd_cols]
+    manifest["profile_directory"].sort(key=lambda c: pd_cols.index(c["col"]))
+
 OUT.parent.mkdir(parents=True, exist_ok=True)
 (OUT.parent / "columns.json").write_text(json.dumps(manifest, indent=1) + "\n")
 # Foreign keys, for resolving embedded selects (`rel(cols)`, `rel!fk_column(cols)`) in the API.

@@ -46,6 +46,10 @@ for pol in policies:
     if cmd in ("INSERT", "ALL"):
         if check or using: t["insert"].append({"policy": pol["p"], "sql": check or using})
 
+# profile_directory is a view in Postgres (security definer, filters by auth.uid() itself): its WHERE becomes the select policy of the D1 view
+pd = translate("(auth.uid() IS NOT NULL AND (id = auth.uid() OR (is_org_wide() OR (department_id IS NOT NULL AND department_id = auth_department())) AND (EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = profile_directory.id AND r.role <> 'student') OR NOT is_student())))", "profile_directory view", "profile_directory")
+tables["profile_directory"]["select"].append({"policy": "profile_directory_view", "sql": pd})
+
 OUT.write_text(json.dumps(tables, indent=1, ensure_ascii=False) + "\n")
 
 # The same SQL helpers, callable from the RPC handlers: helpers.json = {name: {"args": n, "sql": "...'__A0__'..."}} where every '__A<i>__' is a bound argument
