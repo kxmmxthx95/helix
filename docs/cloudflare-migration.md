@@ -216,3 +216,10 @@ Hand-ported (`scripts/pg-to-d1.py` emits the D1 view, which masks email/phone fo
 * `python3 scripts/client-coverage.py` lists table operations and rpc calls in `src/` the worker cannot serve yet (all 74 rpc call sites are covered).
 * Translator fix: `x::numeric / y` lost the cast, so SQLite did integer division. Casts to numeric/float now multiply by 1.0 (affected `computed_grade_status`: attendance rate 0.75 compared as 0).
 * `resolved_grade_status` hand-ported (view with `computed_grade_status` written out, select policy = the caller must see the assignment, the student and the enrollment, as the underlying RLS does in Postgres). Same rows and hash as Postgres for student, teachers, dept_head, dept_director, super_admin.
+
+### Money tables and exam views opened (113 write tables)
+
+* Opened: salary_grades, tuition_invoices, tuition_payments, tuition_term_amounts, student_guardian_financials, study_map_library. Money columns go in/out as baht (rounded to satang). Checked against Postgres: trigger fuzz (tuition_invoices 1,024 attempts, 0 differences; the other tables have no rows) and UPDATE/DELETE policy parity for student, teacher, dept_head, super_admin (128 comparisons equal). There is no `staff` or `director` account in production to test with. tuition_payments and student_guardian_financials have 0 rows: unit tests only.
+* `writes.json` now also carries Postgres grants the policies do not express: `updateColumns` (study_map_library: only `name`) and `denied` (operations without a table GRANT answer 403 like Postgres instead of "0 rows").
+* `exam_questions_for_attempt` / `exam_question_choices_for_attempt`: the D1 views keep all columns, the API manifest exposes only the answer-free ones, and the select policy is the base table's. Same rows as the base tables for a student with exams (40 / 160), teachers (2,586 / 10,769) and super_admin (2,757 / 11,445).
+* Still missing for the client: writes to exam_questions / exam_question_choices (question bank; the Postgres policy is too slow to compare in bulk).

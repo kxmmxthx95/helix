@@ -19,6 +19,9 @@ import type { ApiEnv } from "./query";
  * Tables are writable only if listed in worker/d1/writes.json: a table's triggers (updated_at, audit, notifications…) must be ported first.
  */
 const WRITABLE = new Set((writes as { tables: string[] }).tables);
+/** Postgres column-level UPDATE grants (only study_map_library has any): an update may set just these columns. */
+const DENIED = (writes as { denied?: Record<string, string[]> }).denied ?? {}; // operations Postgres has no table GRANT for: an error there, not just 0 rows
+const UPDATE_COLUMNS = (writes as { updateColumns?: Record<string, string[]> }).updateColumns ?? {};
 /** Tables whose Postgres trigger `touch_updated_at` sets updated_at = now() on every UPDATE (SQLite cannot do that in a BEFORE trigger). */
 const TOUCH = new Set((triggers as { touch: string[] }).touch);
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -127,6 +130,8 @@ function updateStatements(r: WriteRequest, p: NonNullable<ReturnType<typeof writ
   if (!r.filters.length && !r.ors.length) throw new ApiFailure(400, "21000", "UPDATE requires a WHERE clause");
   const patch = rowValues(r.table, r.values);
   if (!patch.size) throw new ApiFailure(400, "PGRST102", "empty update");
+  const allowed = UPDATE_COLUMNS[r.table];
+  if (allowed && [...patch.keys()].some((c) => !allowed.includes(c))) throw new ApiFailure(403, "42501", `permission denied for table ${r.table}`);
   // Rows the caller may update and see (Postgres applies the SELECT policy when the statement has a WHERE).
   const visible = where(r.table, r, andPred(p.updateUsing, p.select));
   const oldRows: Sql = { sql: `SELECT "__row".rowid FROM ${q(r.table)} AS "__row" WHERE ${visible.sql}`, params: visible.params };
@@ -171,6 +176,7 @@ export async function handleWrite(req: Request, env: ApiEnv, opts: WriteOptions 
   r.ors ??= [];
   tableColumns(r.table);
   if (!(opts.writable ?? WRITABLE).has(r.table)) throw new ApiFailure(403, "42501", `writes to ${r.table} are not available through the API yet`);
+  if (DENIED[r.table]?.includes(r.op)) throw new ApiFailure(403, "42501", `permission denied for table ${r.table}`);
   const p = writePredicates(r.table, who);
   if (!p) throw new ApiFailure(403, "42501", `table ${r.table} is not available through the API yet`);
 

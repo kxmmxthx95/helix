@@ -192,3 +192,13 @@ describe("card_slip_requests insert policy (parents)", () => {
     expect((await ins(slip({ requested_by: U.admin }))).status).toBe(403);
   });
 });
+
+describe("column-level update grants", () => {
+  it("study_map_library: only `name` may be updated", async () => {
+    run("INSERT INTO study_map_library(id,name) VALUES ('forest','old')");
+    const ok = await write(U.admin, { table: "study_map_library", op: "update", values: { name: "new" }, filters: [{ col: "id", op: "eq", val: "forest" }] }, ["study_map_library"]);
+    expect(ok.status).toBe(200);
+    const other = await write(U.admin, { table: "study_map_library", op: "update", values: { theme: "forest" }, filters: [{ col: "id", op: "eq", val: "forest" }] }, ["study_map_library"]);
+    expect(other).toMatchObject({ status: 403, body: { error: { code: "42501" } } });
+  });
+});

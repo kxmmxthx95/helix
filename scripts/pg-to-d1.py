@@ -222,6 +222,15 @@ ddl.append("CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assign
            f"WHERE COALESCE(gs.status, {cgs('ta.id', 's.id')}) IS NOT NULL;")
 manifest["resolved_grade_status"] = [{"col": "teaching_assignment_id", "kind": "text"}, {"col": "student_id", "kind": "text"}, {"col": "status", "kind": "text"}, {"col": "is_manual", "kind": "bool"}]
 
+# exam_*_for_attempt: the same rows minus the answer columns (the plain views already translate; only the API manifest is missing)
+for v, base in (("exam_questions_for_attempt", "exam_questions"), ("exam_question_choices_for_attempt", "exam_question_choices")):
+    cols = re.search(r"CREATE VIEW " + v + r" AS SELECT (.*?)\s+FROM ", "\n".join(ddl), re.S)
+    names = [c.strip().strip('"') for c in cols[1].split(",")]
+    manifest[v] = [c for c in manifest[base] if c["col"] in names]
+    # the D1 view keeps every column of the table: the select policy (the table's) reads columns the view hides. The API only exposes the manifest columns, so the answers stay inside.
+    ddl[:] = [l for l in ddl if not l.startswith(f"CREATE VIEW {v} ")]
+    ddl.append(f"CREATE VIEW {v} AS SELECT * FROM {base};")
+
 # profile_directory (LATERAL + auth.uid() inside the view) is hand-ported: the view only masks email/phone for non-staff rows; which rows a caller
 # may see is the policy that pg-policies-to-d1.py emits for it.
 if "profile_directory" not in {m.group(1) for l in ddl if (m := re.match(r"CREATE VIEW (\w+) ", l))}:

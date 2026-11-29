@@ -4605,6 +4605,74 @@
    "kind": "bool"
   }
  ],
+ "exam_questions_for_attempt": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "subject_id",
+   "kind": "text"
+  },
+  {
+   "col": "question_type",
+   "kind": "text"
+  },
+  {
+   "col": "prompt",
+   "kind": "text"
+  },
+  {
+   "col": "points",
+   "kind": "real",
+   "default": "1"
+  },
+  {
+   "col": "created_by",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "prompt_json",
+   "kind": "json",
+   "default": "'[{\"type\": \"p\", \"children\": [{\"text\": \"\"}]}]'"
+  }
+ ],
+ "exam_question_choices_for_attempt": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "question_id",
+   "kind": "text"
+  },
+  {
+   "col": "label",
+   "kind": "text"
+  },
+  {
+   "col": "position",
+   "kind": "int",
+   "default": "0"
+  },
+  {
+   "col": "label_json",
+   "kind": "json",
+   "default": "'[{\"type\": \"p\", \"children\": [{\"text\": \"\"}]}]'"
+  }
+ ],
  "profile_directory": [
   {
    "col": "id",

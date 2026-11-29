@@ -42,7 +42,7 @@ pk = {r["t"]: r["cols"].split(",") for r in sql("""select c.relname t, string_ag
 actors = []
 actors += [("student", r["id"]) for r in sql("select profile_id id from students where profile_id is not null order by profile_id limit 3")]
 actors += [("teacher", r["id"]) for r in sql("select ta.teacher_id id from teaching_assignments ta where ta.teacher_id is not null group by 1 order by count(*) desc limit " + ("2" if os.environ.get("FULL") else "1"))]
-for role in (("dept_head", "staff", "director") if os.environ.get("FULL") else ("dept_head",)):
+for role in (("dept_head", "staff", "director", "super_admin") if os.environ.get("FULL") else ("dept_head",)):
     actors += [(role, r["id"]) for r in sql(f"select profile_id id from profile_roles where role='{role}' order by profile_id limit 1")]
 
 if os.environ.get("ONLY"):  # ONLY=uidprefix,uidprefix: run just these actors (several processes in parallel, each with its own out file)

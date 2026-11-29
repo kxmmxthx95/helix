@@ -82,6 +82,7 @@
   "profiles",
   "push_subscriptions",
   "rooms",
+  "salary_grades",
   "schedule_entries",
   "school_settings",
   "score_items",
@@ -90,12 +91,14 @@
   "student_cohort_enrollments",
   "student_contacts",
   "student_grade_status",
+  "student_guardian_financials",
   "student_item_scores",
   "student_leave_requests",
   "student_pass_fail_scores",
   "student_premises_exit_requests",
   "students",
   "study_map_assignments",
+  "study_map_library",
   "study_plans",
   "subject_cover_library",
   "subjects",
@@ -106,6 +109,21 @@
   "teaching_plan_slots",
   "teaching_plan_units",
   "time_clock_records",
-  "transfer_intakes"
- ]
+  "transfer_intakes",
+  "tuition_invoices",
+  "tuition_payments",
+  "tuition_term_amounts"
+ ],
+ "updateColumns": {
+  "study_map_library": [
+   "name"
+  ]
+ },
+ "denied": {
+  "study_map_library": [
+   "insert",
+   "upsert",
+   "delete"
+  ]
+ }
 }

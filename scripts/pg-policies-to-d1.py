@@ -50,6 +50,11 @@ for pol in policies:
 pd = translate("(auth.uid() IS NOT NULL AND (id = auth.uid() OR (is_org_wide() OR (department_id IS NOT NULL AND department_id = auth_department())) AND (EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = profile_directory.id AND r.role <> 'student') OR NOT is_student())))", "profile_directory view", "profile_directory")
 tables["profile_directory"]["select"].append({"policy": "profile_directory_view", "sql": pd})
 
+# exam_*_for_attempt: answer-free views over the exam bank. The API gives them the
+# policy of the underlying table instead: a caller sees the questions they could read from the table, without the answer columns.
+for v, base in (("exam_questions_for_attempt", "exam_questions"), ("exam_question_choices_for_attempt", "exam_question_choices")):
+    tables[v]["select"] = [{"policy": f"{v}_via_{base}", "sql": " OR ".join(f"({p['sql']})" for p in tables[base]["select"])}]
+
 # resolved_grade_status: a plain view in Postgres, so the underlying tables' RLS applies to its three joined tables: the caller sees a row when they see the assignment, the student and the enrollment
 vis = lambda t: " OR ".join(f"({p['sql']})" for p in tables[t]["select"])
 tables["resolved_grade_status"]["select"].append({"policy": "resolved_grade_status_view", "sql": " AND ".join(
