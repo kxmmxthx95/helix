@@ -521,11 +521,11 @@ CREATE TABLE duty_points (
 );
 CREATE TABLE duty_transfer_requests (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  assignment_id TEXT NOT NULL,
+  assignment_id TEXT,
   requester_id TEXT NOT NULL,
   target_staff_id TEXT NOT NULL,
-  duty_point_id TEXT NOT NULL,
-  date TEXT NOT NULL,
+  duty_point_id TEXT,
+  date TEXT,
   status TEXT NOT NULL DEFAULT 'pending_target' CHECK (status IN ('pending_target', 'pending_admin', 'approved', 'rejected_by_target', 'rejected_by_admin', 'cancelled')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),

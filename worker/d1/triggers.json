@@ -149,7 +149,7 @@
     "insert",
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "attendance_covers",
@@ -276,7 +276,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "duty_transfer_requests",
@@ -296,7 +296,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "duty_transfer_requests",
@@ -306,7 +306,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "duty_transfer_requests",
@@ -500,7 +500,7 @@
    "events": [
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "exam_sessions",
@@ -597,7 +597,7 @@
    "events": [
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "leave_requests",
@@ -607,7 +607,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "leave_requests",
@@ -648,7 +648,8 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "replaced",
+   "note": "Postgres pings the line-notify edge function after every insert (pg_net); the Worker port polls the queue (cron) and may be pinged by the API after a write"
   },
   {
    "table": "period_attendance_records",
@@ -798,7 +799,7 @@
     "insert",
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "score_items",
@@ -886,7 +887,7 @@
     "insert",
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "student_item_scores",
@@ -927,7 +928,7 @@
    "events": [
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -937,7 +938,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -978,7 +979,7 @@
     "insert",
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "student_pass_fail_scores",
@@ -1009,7 +1010,7 @@
    "events": [
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "student_premises_exit_requests",
@@ -1019,7 +1020,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "students",

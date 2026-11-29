@@ -45,6 +45,10 @@ idxs = q("select tablename t, indexname name, indexdef def from pg_indexes where
 enums = {r["name"]: (r["vals"] if isinstance(r["vals"], list) else r["vals"].strip("{}").split(",")) for r in q("select t.typname name, array_agg(e.enumlabel order by e.enumsortorder) vals from pg_type t join pg_enum e on e.enumtypid=t.oid join pg_namespace n on n.oid=t.typnamespace where n.nspname='public' group by 1")}
 views = {r["viewname"]: r["definition"] for r in q("select viewname, definition from pg_views where schemaname='public'")}
 
+# Columns a Postgres BEFORE INSERT trigger fills in (SQLite checks NOT NULL before any trigger could): nullable in D1; the trigger in worker/d1/triggers-after.sql
+# fills them and refuses the row when they stay empty.
+TRIGGER_FILLED = {"duty_transfer_requests": {"assignment_id", "duty_point_id", "date"}}
+
 NOW = "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
 UUID4 = "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
 CAST = re.compile(r"::(?:double precision|[a-z_]+(?: (?:with(?:out)? time zone|varying))?)(?:\(\d+(?:,\d+)?\))?(?:\[\])?")
@@ -153,7 +157,7 @@ for t in tables:
             continue
         if pk_cols == [c["col"]] and ty == "INTEGER" and c["def"] and "nextval" in c["def"]:
             lines.append(f"  {c['col']} INTEGER PRIMARY KEY AUTOINCREMENT"); pk_cols = []; continue
-        s = f"  {c['col']} {ty}" + ("" if not c["nn"] else " NOT NULL") + default(c)
+        s = f"  {c['col']} {ty}" + ("" if not c["nn"] or c["col"] in TRIGGER_FILLED.get(c["t"], ()) else " NOT NULL") + default(c)
         if c["typ"] == "boolean": s += f" CHECK ({c['col']} IN (0,1))"
         if c["ttype"] == "e": s += f" CHECK ({c['col']} IN ({', '.join(repr(v) for v in enums[c['typ']])}))"
         lines.append(s)
