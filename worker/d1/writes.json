@@ -40,6 +40,8 @@
   "exam_attempt_grants",
   "exam_attempts",
   "exam_code_state",
+  "exam_question_choices",
+  "exam_questions",
   "exam_seat_templates",
   "exam_security_events",
   "exam_session_codes",

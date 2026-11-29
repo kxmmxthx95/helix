@@ -223,3 +223,7 @@ Hand-ported (`scripts/pg-to-d1.py` emits the D1 view, which masks email/phone fo
 * `writes.json` now also carries Postgres grants the policies do not express: `updateColumns` (study_map_library: only `name`) and `denied` (operations without a table GRANT answer 403 like Postgres instead of "0 rows").
 * `exam_questions_for_attempt` / `exam_question_choices_for_attempt`: the D1 views keep all columns, the API manifest exposes only the answer-free ones, and the select policy is the base table's. Same rows as the base tables for a student with exams (40 / 160), teachers (2,586 / 10,769) and super_admin (2,757 / 11,445).
 * Still missing for the client: writes to exam_questions / exam_question_choices (question bank; the Postgres policy is too slow to compare in bulk).
+
+### Exam bank writes opened (115 write tables)
+
+`exam_questions` and `exam_question_choices` can now be written through the API. The earlier attempts timed out because the comparison scanned the table once per actor with the row-level policy; `write-parity-pg.py` has a `DIRECT=1` mode that takes 30 random keys (plus 25 in the actor's own subjects) as the owner and touches each row through its primary key. 680 comparisons (student, teacher, dept_head, super_admin; updates and deletes, allowed, hidden and foreign-key-blocked rows) equal. Every call site in `src/` is now served by the worker (`scripts/client-coverage.py`: 0 missing).

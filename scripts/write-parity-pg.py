@@ -16,6 +16,10 @@ tables = json.loads((D1 / "writes.json").read_text())["tables"]
 if os.environ.get("TABLES"):  # TABLES=a,b: only these (the slow ones); also drops ORDER BY so the sample stops early instead of evaluating RLS on every row
     tables = [t for t in tables if t in os.environ["TABLES"].split(",")]
 FAST = bool(os.environ.get("TABLES"))
+DIRECT = bool(os.environ.get("DIRECT"))
+_mine = "select subject_id from teaching_assignments where teacher_id = '__UID__'"
+DIRECT_EXTRA = {"exam_questions": f"select id::text from exam_questions where subject_id in ({_mine}) order by md5(id::text) limit 25",
+                "exam_question_choices": f"select c.id::text from exam_question_choices c join exam_questions q on q.id = c.question_id where q.subject_id in ({_mine}) order by md5(c.id::text) limit 25"}
 out_path = sys.argv[1]
 
 
@@ -61,15 +65,26 @@ def run_chunk(role, uid, chunk):
     body = ["do $t$ declare out text := ''; vis text[]; oth text[]; k text; n int; begin", "  set local statement_timeout = '100s';",
             f"  perform set_config('request.jwt.claims', json_build_object('sub', '{uid}', 'role', 'authenticated')::text, true); perform set_config('request.jwt.claim.sub', '{uid}', true);"]
     for t, kc, sc in chunk:
-        body += ["  begin", "    set local role authenticated;",
-                 f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I ' || case when {FAST} then '' else 'order by 1 ' end || 'limit 12) s', '{kc}', '{t}') into vis;",
-                 "    reset role;",
-                 f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I where %I::text <> all($1) ' || case when {FAST} then '' else 'order by md5(%I::text) ' end || 'limit 8) s', '{kc}', '{t}', '{kc}', '{kc}') into oth using vis;",
-                 "    set local role authenticated;",
-                 "  exception when others then vis := '{}'; oth := '{}'; reset role; end;",
-                 "  foreach k in array vis || oth loop"]
+        if DIRECT:  # no per-actor visibility scan (its RLS is evaluated on every row: minutes on the exam bank): random keys read as the owner, plus the ones this actor's subjects reach
+            extra = ""
+            if t in DIRECT_EXTRA:
+                extra = " union all (" + DIRECT_EXTRA[t].replace("__UID__", uid) + ")"
+            body += ["  begin", "    reset role;", "    vis := '{}';",
+                     f"    select coalesce(array_agg(kk), '{{}}') into oth from ((select {kc}::text kk from public.\"{t}\" order by md5({kc}::text) limit 30){extra}) s;",
+                     "    set local role authenticated;",
+                     "  exception when others then vis := '{}'; oth := '{}'; reset role; end;",
+                     "  foreach k in array vis || oth loop"]
+        else:
+          body += ["  begin", "    set local role authenticated;",
+                   f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I ' || case when {FAST} then '' else 'order by 1 ' end || 'limit 12) s', '{kc}', '{t}') into vis;",
+                   "    reset role;",
+                   f"    execute format('select coalesce(array_agg(k), ''{{}}'') from (select %I::text k from public.%I where %I::text <> all($1) ' || case when {FAST} then '' else 'order by md5(%I::text) ' end || 'limit 8) s', '{kc}', '{t}', '{kc}', '{kc}') into oth using vis;",
+                   "    set local role authenticated;",
+                   "  exception when others then vis := '{}'; oth := '{}'; reset role; end;",
+                   "  foreach k in array vis || oth loop"]
         for op in (["u"] if sc else []) + ["d"]:
-            stmt = (f"update public.\"{t}\" set \"{sc}\" = \"{sc}\" where \"{kc}\"::text = k" if op == "u" else f"delete from public.\"{t}\" where \"{kc}\"::text = k")
+            where = f'\"{kc}\" = k::uuid' if DIRECT else f'\"{kc}\"::text = k'  # DIRECT: the key can use the index (the RLS qual is then checked on that row only, not on the whole table)
+            stmt = (f"update public.\"{t}\" set \"{sc}\" = \"{sc}\" where {where}" if op == "u" else f"delete from public.\"{t}\" where {where}")
             body += ["    begin", f"      {stmt};", "      get diagnostics n = row_count;",
                      f"      out := out || '{t}|{op}|' || k || '|' || n || chr(10);",
                      "      raise exception using errcode = 'XROLL';",
