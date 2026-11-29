@@ -194,3 +194,9 @@ set_plan_link (+ copy_plan_to_group), handover_teaching_assignments (worker/src/
 Postgres swallows errors per mate / per topic inside these triggers; SQLite cannot, so the mirror statements repeat the validity conditions in their WHERE clauses and skip what would have failed.
 Checked against Postgres on the 8 real linked groups (6 scenarios each: as is, unlink + empty + relink from either end, delete a topic, delete a slot): resulting slots and copied/skipped counts equal.
 The real groups' classes never share periods, so the positive copy path (copied > 0) is covered only by unit tests.
+
+### 14 more tables opened for writes (106 total)
+
+attendance_covers, duty_assignments, duty_transfer_requests, exam_sessions, exam_topic_set_topics, exam_topic_sets, leave_requests, score_items, student_item_scores, student_leave_requests, student_pass_fail_scores, student_premises_exit_requests, teaching_plan_slot_topics, teaching_plan_slots.
+Checked against Postgres on real rows: trigger fuzz 13,384 attempts (only the known explicit-NULL `approval_status` insert on exam_topic_sets differs) and UPDATE/DELETE policy parity for 5 actors (1,358 rows, 55 tests equal). Tables with no real rows (duty_*, student_pass_fail_scores, exam_topic_set_topics) are covered by unit tests only.
+`scripts/trigger-fuzz.py` now picks tables from the validate, set and after trigger files (it used to read only validate).

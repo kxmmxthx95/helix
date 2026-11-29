@@ -67,7 +67,7 @@ def norm(o: str) -> str:
     return "ok" if o == "ok" else "reject"
 
 
-tables = sorted(set(re.findall(r" ON (\w+) FOR EACH ROW", (D1 / "triggers-validate.sql").read_text())))
+tables = sorted(set(re.findall(r" ON (\w+) FOR EACH ROW", "".join((D1 / f).read_text() for f in ("triggers-validate.sql", "triggers-set.sql", "triggers-after.sql")))))
 if len(sys.argv) > 2:
     tables = [t for t in tables if t in sys.argv[2:]]
 db = sqlite3.connect(sys.argv[1], isolation_level=None)
