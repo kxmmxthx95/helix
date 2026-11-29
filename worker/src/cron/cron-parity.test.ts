@@ -20,8 +20,8 @@ const norm = (m: string) => {
 
 describe.skipIf(!CRON_PARITY || !SHADOW_DB)("cron enqueue functions: Postgres vs the port, real rows", () => {
   const dir = mkdtempSync(join(tmpdir(), "cronparity-"));
-  copyFileSync(SHADOW_DB!, join(dir, "db.sqlite"));
-  const { d1, raw } = sqliteD1(join(dir, "db.sqlite"));
+  if (SHADOW_DB) copyFileSync(SHADOW_DB, join(dir, "db.sqlite")); // the body also runs when the suite is skipped
+  const { d1, raw } = sqliteD1(SHADOW_DB ? join(dir, "db.sqlite") : undefined);
   raw.exec("PRAGMA foreign_keys = OFF");
   for (const c of cases)
     it(c.name, async () => {
