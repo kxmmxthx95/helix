@@ -319,6 +319,7 @@
   "invite-user",
   "pos-pin",
   "reset-password",
+  "sync-holidays",
   "update-user-phone"
  ]
 }

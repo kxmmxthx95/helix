@@ -7,7 +7,7 @@
   "d1_databases": [{ "binding": "DB", "database_name": "helix-shadow", "database_id": "7803c574-5f22-4c38-9d3c-8cb62b14d53c" }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "helix-files" }],
   // Cron Triggers replace pg_cron (src/cron/index.ts). NOT enabled on the shadow deployment: they would grade, close and notify on a copy of production data.
-  // "triggers": { "crons": ["* * * * *", "*/5 * * * *", "5 17 * * *"] },
+  // "triggers": { "crons": ["* * * * *", "*/5 * * * *", "5 17 * * *", "0 3 2 1 *"] },
   "vars": {
     "SUPABASE_URL": "https://hncabywwkvdekongabln.supabase.co",
     "ALLOWED_ORIGINS": "https://helix.adah.workers.dev,http://localhost:5555"

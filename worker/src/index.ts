@@ -25,6 +25,8 @@ export interface Env {
   SUPABASE_SERVICE_ROLE_KEY?: string;
   /** HMAC secret behind the POS terminals' PIN accounts (wrangler secret put POS_PIN_SECRET). */
   POS_PIN_SECRET?: string;
+  /** Google Calendar API key for the holiday sync (wrangler secret put GOOGLE_CALENDAR_API_KEY). */
+  GOOGLE_CALENDAR_API_KEY?: string;
   /** Comma-separated browser origins allowed to call the API. */
   ALLOWED_ORIGINS: string;
 }
