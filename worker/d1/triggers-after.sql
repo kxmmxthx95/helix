@@ -41,3 +41,122 @@ CREATE TRIGGER at_student_leave_to_attendance_upd AFTER UPDATE ON student_leave_
     AND strftime('%w', date(NEW.start_date, '+' || n || ' days')) NOT IN ('0', '6')
   ON CONFLICT (student_id, date) DO UPDATE SET status = 'leave', classroom_id = excluded.classroom_id, recorded_by = excluded.recorded_by;
 END;
+
+-- ===== batch 2: sync / integrity triggers (hand port) =====
+-- pos_terminals: the terminal's profile follows the terminal's active flag
+CREATE TRIGGER at_pos_terminal_sync_active AFTER UPDATE ON pos_terminals FOR EACH ROW WHEN NEW.profile_id IS NOT NULL BEGIN
+  UPDATE profiles SET is_active = NEW.active WHERE id = NEW.profile_id;
+END;
+
+-- departments get their settings row
+CREATE TRIGGER at_department_seed_settings AFTER INSERT ON departments FOR EACH ROW BEGIN
+  INSERT INTO department_settings (department_id) VALUES (NEW.id);
+END;
+
+-- staff roles get an employee_positions row
+CREATE TRIGGER at_profile_role_employee_position AFTER INSERT ON profile_roles FOR EACH ROW
+WHEN NEW.role IN ('staff', 'teacher', 'dept_head', 'dept_director', 'director') BEGIN
+  INSERT INTO employee_positions (profile_id) VALUES (NEW.profile_id) ON CONFLICT (profile_id) DO NOTHING;
+END;
+
+-- employee status history drives employee_positions + profiles.is_active
+CREATE TRIGGER at_employee_status_sync AFTER INSERT ON employee_status_history FOR EACH ROW BEGIN
+  INSERT INTO employee_positions (profile_id, employee_status, end_date)
+  VALUES (NEW.profile_id, NEW.status, CASE WHEN NEW.status IN ('resigned', 'terminated') THEN NEW.effective_date END)
+  ON CONFLICT (profile_id) DO UPDATE SET employee_status = excluded.employee_status, end_date = excluded.end_date,
+    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now');
+  UPDATE profiles SET is_active = CASE WHEN NEW.status IN ('resigned', 'terminated') THEN NEW.effective_date >= date('now')
+    ELSE NEW.status IN ('active', 'onboarding') END WHERE id = NEW.profile_id;
+END;
+
+-- student avatar mirrors to the profile
+CREATE TRIGGER at_student_avatar_to_profile AFTER UPDATE ON students FOR EACH ROW
+WHEN NEW.profile_id IS NOT NULL AND (NEW.avatar_path IS NULL OR NEW.avatar_path IS NOT OLD.avatar_path) BEGIN
+  UPDATE profiles SET avatar_path = NEW.avatar_path WHERE id = NEW.profile_id AND avatar_path IS NOT NEW.avatar_path;
+END;
+
+-- approved no-return exit closes today's open clock-in
+CREATE TRIGGER at_premises_exit_no_return AFTER UPDATE ON premises_exit_requests FOR EACH ROW
+WHEN NEW.no_return AND NEW.status = 'approved' AND OLD.status IS NOT 'approved' BEGIN
+  UPDATE time_clock_records SET clock_out_time = MAX(clock_in_time, NEW.exit_time), auto_clock_out = 1
+  WHERE profile_id = NEW.profile_id AND date = NEW.date AND clock_in_time IS NOT NULL AND clock_out_time IS NULL;
+END;
+
+-- duty transfer decided: swap the duty on approval, tell the requester
+CREATE TRIGGER at_duty_transfer_decision AFTER UPDATE ON duty_transfer_requests FOR EACH ROW
+WHEN NEW.status IN ('approved', 'rejected_by_target', 'rejected_by_admin') BEGIN
+  UPDATE duty_assignments SET staff_id = NEW.target_staff_id, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+    WHERE id = NEW.assignment_id AND NEW.status = 'approved';
+  INSERT INTO line_notifications (profile_id, message) VALUES (NEW.requester_id,
+    'คำขอโอนเวร ' || (SELECT name FROM duty_points WHERE id = NEW.duty_point_id) || ' วันที่ '
+    || substr(NEW.date, 9, 2) || '/' || substr(NEW.date, 6, 2) || '/' || substr(NEW.date, 1, 4)
+    || CASE NEW.status WHEN 'approved' THEN ' ได้รับอนุมัติแล้ว' WHEN 'rejected_by_target' THEN ' ถูกปฏิเสธ' ELSE ' ไม่ได้รับอนุมัติจากแอดมิน' END);
+END;
+
+-- only one primary guardian per student: demote the others first (the partial unique index would reject otherwise)
+CREATE TRIGGER bt_student_contacts_one_primary_ins BEFORE INSERT ON student_contacts FOR EACH ROW WHEN NEW.is_primary BEGIN
+  UPDATE student_contacts SET is_primary = 0 WHERE student_id = NEW.student_id AND is_primary AND id IS NOT NEW.id;
+END;
+CREATE TRIGGER bt_student_contacts_one_primary_upd BEFORE UPDATE ON student_contacts FOR EACH ROW WHEN NEW.is_primary BEGIN
+  UPDATE student_contacts SET is_primary = 0 WHERE student_id = NEW.student_id AND is_primary AND id IS NOT NEW.id;
+END;
+
+-- a period replaced by an academic event cannot be roll-called (message cannot carry the event name here)
+CREATE TRIGGER bt_period_attendance_not_replaced_ins BEFORE INSERT ON period_attendance_records FOR EACH ROW
+WHEN EXISTS (SELECT 1 FROM (
+  SELECT e.id FROM schedule_entries se
+  JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id
+  JOIN classrooms c ON c.id = ta.classroom_id
+  JOIN grade_levels gl ON gl.id = c.grade_level_id
+  JOIN academic_events e ON e.start_date <= NEW.date AND NEW.date <= e.end_date AND (NOT e.students_attend OR e.replaces_classes)
+  WHERE se.id = NEW.schedule_entry_id
+    AND (e.students_attend OR NOT EXISTS (
+      SELECT 1 FROM academic_events o WHERE o.students_attend AND NOT o.replaces_classes AND o.start_date <= NEW.date AND NEW.date <= o.end_date
+        AND (NOT EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = o.id) OR EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = o.id AND d.department_id = gl.department_id))
+        AND (NOT EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = o.id) OR EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = o.id AND g.grade_level_id = gl.id))))
+    AND (NOT e.students_attend OR e.start_time IS NULL OR EXISTS (
+      SELECT 1 FROM (SELECT pd.start_time, pd.end_time FROM period_definitions pd
+         WHERE pd.department_id = gl.department_id AND pd.day_of_week = se.day_of_week AND pd.period_no = se.period_no
+           AND (pd.grade_level_id IS NULL OR pd.grade_level_id = gl.id) ORDER BY (pd.grade_level_id IS NULL) LIMIT 1) p
+      WHERE p.start_time < e.end_time AND e.start_time < p.end_time))
+    AND (NOT EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = e.id) OR EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = e.id AND d.department_id = gl.department_id))
+    AND (NOT EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = e.id) OR EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = e.id AND g.grade_level_id = gl.id))
+  LIMIT 1)) BEGIN SELECT RAISE(ABORT, 'คาบนี้ถูกแทนด้วยกิจกรรม ไม่ต้องเช็คชื่อ'); END;
+CREATE TRIGGER bt_period_attendance_not_replaced_upd BEFORE UPDATE ON period_attendance_records FOR EACH ROW
+WHEN EXISTS (SELECT 1 FROM (
+  SELECT e.id FROM schedule_entries se
+  JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id
+  JOIN classrooms c ON c.id = ta.classroom_id
+  JOIN grade_levels gl ON gl.id = c.grade_level_id
+  JOIN academic_events e ON e.start_date <= NEW.date AND NEW.date <= e.end_date AND (NOT e.students_attend OR e.replaces_classes)
+  WHERE se.id = NEW.schedule_entry_id
+    AND (e.students_attend OR NOT EXISTS (
+      SELECT 1 FROM academic_events o WHERE o.students_attend AND NOT o.replaces_classes AND o.start_date <= NEW.date AND NEW.date <= o.end_date
+        AND (NOT EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = o.id) OR EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = o.id AND d.department_id = gl.department_id))
+        AND (NOT EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = o.id) OR EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = o.id AND g.grade_level_id = gl.id))))
+    AND (NOT e.students_attend OR e.start_time IS NULL OR EXISTS (
+      SELECT 1 FROM (SELECT pd.start_time, pd.end_time FROM period_definitions pd
+         WHERE pd.department_id = gl.department_id AND pd.day_of_week = se.day_of_week AND pd.period_no = se.period_no
+           AND (pd.grade_level_id IS NULL OR pd.grade_level_id = gl.id) ORDER BY (pd.grade_level_id IS NULL) LIMIT 1) p
+      WHERE p.start_time < e.end_time AND e.start_time < p.end_time))
+    AND (NOT EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = e.id) OR EXISTS (SELECT 1 FROM academic_event_departments d WHERE d.event_id = e.id AND d.department_id = gl.department_id))
+    AND (NOT EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = e.id) OR EXISTS (SELECT 1 FROM academic_event_grade_levels g WHERE g.event_id = e.id AND g.grade_level_id = gl.id))
+  LIMIT 1)) BEGIN SELECT RAISE(ABORT, 'คาบนี้ถูกแทนด้วยกิจกรรม ไม่ต้องเช็คชื่อ'); END;
+
+-- every period of the day is 'leave' -> the daily roll says 'leave'; otherwise an unjustified daily 'leave' is removed
+CREATE TRIGGER at_period_attendance_to_daily_ins AFTER INSERT ON period_attendance_records FOR EACH ROW BEGIN
+  INSERT INTO attendance_records (student_id, classroom_id, date, status, recorded_by)
+  SELECT NEW.student_id, x.cid, NEW.date, 'leave', NEW.recorded_by FROM (SELECT ta.classroom_id cid, ta.academic_year yr, ta.term tm, se.day_of_week dow FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id WHERE se.id = NEW.schedule_entry_id) x WHERE (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow) > 0 AND (SELECT COUNT(*) FROM period_attendance_records par JOIN schedule_entries se3 ON se3.id = par.schedule_entry_id JOIN teaching_assignments ta3 ON ta3.id = se3.teaching_assignment_id WHERE par.student_id = NEW.student_id AND par.date = NEW.date AND par.status = 'leave' AND ta3.classroom_id = x.cid AND ta3.academic_year = x.yr AND ta3.term IS x.tm AND se3.day_of_week = x.dow) = (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow)
+  ON CONFLICT (student_id, date) DO UPDATE SET status = 'leave', classroom_id = excluded.classroom_id, recorded_by = excluded.recorded_by;
+  DELETE FROM attendance_records WHERE student_id = NEW.student_id AND date = NEW.date AND status = 'leave'
+    AND NOT EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date)
+    AND NOT EXISTS (SELECT 1 FROM (SELECT ta.classroom_id cid, ta.academic_year yr, ta.term tm, se.day_of_week dow FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id WHERE se.id = NEW.schedule_entry_id) x WHERE (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow) > 0 AND (SELECT COUNT(*) FROM period_attendance_records par JOIN schedule_entries se3 ON se3.id = par.schedule_entry_id JOIN teaching_assignments ta3 ON ta3.id = se3.teaching_assignment_id WHERE par.student_id = NEW.student_id AND par.date = NEW.date AND par.status = 'leave' AND ta3.classroom_id = x.cid AND ta3.academic_year = x.yr AND ta3.term IS x.tm AND se3.day_of_week = x.dow) = (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow));
+END;
+CREATE TRIGGER at_period_attendance_to_daily_upd AFTER UPDATE ON period_attendance_records FOR EACH ROW BEGIN
+  INSERT INTO attendance_records (student_id, classroom_id, date, status, recorded_by)
+  SELECT NEW.student_id, x.cid, NEW.date, 'leave', NEW.recorded_by FROM (SELECT ta.classroom_id cid, ta.academic_year yr, ta.term tm, se.day_of_week dow FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id WHERE se.id = NEW.schedule_entry_id) x WHERE (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow) > 0 AND (SELECT COUNT(*) FROM period_attendance_records par JOIN schedule_entries se3 ON se3.id = par.schedule_entry_id JOIN teaching_assignments ta3 ON ta3.id = se3.teaching_assignment_id WHERE par.student_id = NEW.student_id AND par.date = NEW.date AND par.status = 'leave' AND ta3.classroom_id = x.cid AND ta3.academic_year = x.yr AND ta3.term IS x.tm AND se3.day_of_week = x.dow) = (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow)
+  ON CONFLICT (student_id, date) DO UPDATE SET status = 'leave', classroom_id = excluded.classroom_id, recorded_by = excluded.recorded_by;
+  DELETE FROM attendance_records WHERE student_id = NEW.student_id AND date = NEW.date AND status = 'leave'
+    AND NOT EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date)
+    AND NOT EXISTS (SELECT 1 FROM (SELECT ta.classroom_id cid, ta.academic_year yr, ta.term tm, se.day_of_week dow FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id WHERE se.id = NEW.schedule_entry_id) x WHERE (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow) > 0 AND (SELECT COUNT(*) FROM period_attendance_records par JOIN schedule_entries se3 ON se3.id = par.schedule_entry_id JOIN teaching_assignments ta3 ON ta3.id = se3.teaching_assignment_id WHERE par.student_id = NEW.student_id AND par.date = NEW.date AND par.status = 'leave' AND ta3.classroom_id = x.cid AND ta3.academic_year = x.yr AND ta3.term IS x.tm AND se3.day_of_week = x.dow) = (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow));
+END;

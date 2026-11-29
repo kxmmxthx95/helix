@@ -101,3 +101,50 @@ describe("field-setting triggers (ported from plpgsql)", () => {
     expect(get("SELECT room_id FROM exam_session_rooms WHERE session_id = 'e' AND position = 1").room_id).toBe("r2");
   });
 });
+
+describe("sync / integrity triggers (batch 2)", () => {
+  it("only one primary guardian per student", () => {
+    ins("student_contacts", { id: "p1", student_id: "s1", relationship: "father", is_primary: 1 });
+    ins("student_contacts", { id: "p2", student_id: "s1", relationship: "mother", is_primary: 1 });
+    expect(get("SELECT is_primary p FROM student_contacts WHERE id='p1'").p).toBe(0);
+    run("UPDATE student_contacts SET is_primary = 1 WHERE id = 'p1'");
+    expect(get("SELECT is_primary p FROM student_contacts WHERE id='p2'").p).toBe(0);
+  });
+
+  it("a staff role creates the employee position; a student role does not", () => {
+    run("INSERT INTO users(id,email) VALUES ('t','t@x'),('st','s@x')");
+    ins("profiles", { id: "t", department_id: "d" });
+    ins("profiles", { id: "st", department_id: "d" });
+    run("INSERT INTO profile_roles(profile_id,role) VALUES ('t','staff'),('st','student')");
+    expect(raw.prepare("SELECT profile_id FROM employee_positions").all()).toEqual([{ profile_id: "t" }]);
+  });
+
+  it("employee status history updates the position and active flag", () => {
+    run("INSERT INTO users(id,email) VALUES ('t','t@x')");
+    ins("profiles", { id: "t", department_id: "d" });
+    ins("employee_status_history", { id: "h", profile_id: "t", status: "resigned", effective_date: "2000-01-01" });
+    expect(get("SELECT employee_status s, end_date d FROM employee_positions WHERE profile_id='t'")).toEqual({ s: "resigned", d: "2000-01-01" });
+    expect(get("SELECT is_active a FROM profiles WHERE id='t'").a).toBe(0);
+  });
+
+  it("a new department gets its settings row", () => {
+    ins("departments", { id: "d2", code: "X2", name: "y" });
+    expect(get("SELECT count(*) n FROM department_settings WHERE department_id='d2'").n).toBe(1);
+  });
+
+  it("all periods of the day on leave -> daily leave; a regular mark removes it again", () => {
+    ins("grade_levels", { id: "g2", department_id: "d" });
+    ins("classrooms", { id: "c", grade_level_id: "g2" });
+    ins("profiles", { id: "tt", department_id: "d" });
+    ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
+    ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
+    ins("schedule_entries", { id: "e1", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 });
+    ins("schedule_entries", { id: "e2", teaching_assignment_id: "ta", day_of_week: 1, period_no: 2 });
+    ins("period_attendance_records", { id: "p1", schedule_entry_id: "e1", student_id: "s1", date: "2026-11-23", status: "leave" });
+    expect(get("SELECT count(*) n FROM attendance_records").n).toBe(0);
+    ins("period_attendance_records", { id: "p2", schedule_entry_id: "e2", student_id: "s1", date: "2026-11-23", status: "leave" });
+    expect(get("SELECT status FROM attendance_records WHERE student_id='s1'").status).toBe("leave");
+    run("UPDATE period_attendance_records SET status = 'present' WHERE id = 'p2'");
+    expect(get("SELECT count(*) n FROM attendance_records").n).toBe(0);
+  });
+});
