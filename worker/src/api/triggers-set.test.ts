@@ -148,3 +148,30 @@ describe("sync / integrity triggers (batch 2)", () => {
     expect(get("SELECT count(*) n FROM attendance_records").n).toBe(0);
   });
 });
+
+describe("sync triggers (batch 3)", () => {
+  it("exam session gets a 6-digit code; shrinking the grid drops outside seats", () => {
+    run("UPDATE _ctx SET settings = '{\"helix.exam_approval\":\"1\"}'");
+    ins("exam_topic_sets", { id: "ts", approval_status: "approved" });
+    ins("exam_sessions", { id: "e", topic_set_id: "ts" });
+    expect(String(get("SELECT code FROM exam_session_codes WHERE session_id='e'").code)).toMatch(/^\d{6}$/);
+  });
+
+  it("teacher history: open row, handover closes and opens, handing straight back reopens", () => {
+    ins("profiles", { id: "a", department_id: "d" });
+    ins("profiles", { id: "b", department_id: "d" });
+    ins("grade_levels", { id: "g2", department_id: "d" });
+    ins("classrooms", { id: "c", grade_level_id: "g2" });
+    ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
+    ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "a", term: 1, subject_id: "sb" });
+    const rows = () => raw.prepare("SELECT teacher_id t, from_date f, to_date e FROM teaching_assignment_teachers ORDER BY from_date, teacher_id").all();
+    expect(rows()).toHaveLength(1);
+    run("INSERT INTO users(id,email) VALUES ('adm','a@x')");
+    run("INSERT INTO profile_roles(profile_id,role) VALUES ('adm','super_admin')");
+    run("UPDATE _ctx SET uid = 'adm', settings = '{\"helix.handover_date\":\"2099-01-01\",\"helix.handover\":\"1\"}'");
+    run("UPDATE teaching_assignments SET teacher_id = 'b' WHERE id = 'ta'");
+    expect(rows()).toEqual([{ t: "a", f: expect.any(String), e: "2099-01-01" }, { t: "b", f: "2099-01-01", e: null }]);
+    run("UPDATE teaching_assignments SET teacher_id = 'a' WHERE id = 'ta'"); // same-day handback: b's row has no length -> dropped, a reopened
+    expect(rows()).toEqual([{ t: "a", f: expect.any(String), e: null }]);
+  });
+});

@@ -160,3 +160,62 @@ CREATE TRIGGER at_period_attendance_to_daily_upd AFTER UPDATE ON period_attendan
     AND NOT EXISTS (SELECT 1 FROM student_leave_requests slr WHERE slr.student_id = NEW.student_id AND slr.status = 'approved' AND NEW.date BETWEEN slr.start_date AND slr.end_date)
     AND NOT EXISTS (SELECT 1 FROM (SELECT ta.classroom_id cid, ta.academic_year yr, ta.term tm, se.day_of_week dow FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id WHERE se.id = NEW.schedule_entry_id) x WHERE (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow) > 0 AND (SELECT COUNT(*) FROM period_attendance_records par JOIN schedule_entries se3 ON se3.id = par.schedule_entry_id JOIN teaching_assignments ta3 ON ta3.id = se3.teaching_assignment_id WHERE par.student_id = NEW.student_id AND par.date = NEW.date AND par.status = 'leave' AND ta3.classroom_id = x.cid AND ta3.academic_year = x.yr AND ta3.term IS x.tm AND se3.day_of_week = x.dow) = (SELECT COUNT(*) FROM schedule_entries se2 JOIN teaching_assignments ta2 ON ta2.id = se2.teaching_assignment_id WHERE ta2.classroom_id = x.cid AND ta2.academic_year = x.yr AND ta2.term IS x.tm AND se2.day_of_week = x.dow));
 END;
+
+-- ===== batch 3 =====
+-- each exam session gets a 6-digit join code (Postgres: lpad(abs(random 28 bit) % 1000000, 6, '0'))
+CREATE TRIGGER at_exam_sessions_code AFTER INSERT ON exam_sessions FOR EACH ROW BEGIN
+  INSERT INTO exam_session_codes (session_id, code) VALUES (NEW.id, printf('%06d', abs(random()) % 1000000));
+END;
+-- room number 1 drives exam_sessions.room_id (the other direction is at_exam_sessions_room_sync)
+CREATE TRIGGER at_exam_session_rooms_first_sync_ins AFTER INSERT ON exam_session_rooms FOR EACH ROW WHEN NEW."position" = 1 BEGIN
+  UPDATE exam_sessions SET room_id = NEW.room_id WHERE id = NEW.session_id AND room_id IS NOT NEW.room_id;
+END;
+CREATE TRIGGER at_exam_session_rooms_first_sync_upd AFTER UPDATE OF room_id ON exam_session_rooms FOR EACH ROW WHEN NEW."position" = 1 BEGIN
+  UPDATE exam_sessions SET room_id = NEW.room_id WHERE id = NEW.session_id AND room_id IS NOT NEW.room_id;
+END;
+-- shrinking a room / the session grid drops the seats outside it
+CREATE TRIGGER at_exam_session_rooms_trim AFTER UPDATE OF seat_rows, seat_cols ON exam_session_rooms FOR EACH ROW BEGIN
+  DELETE FROM exam_session_seats WHERE session_room_id = NEW.id AND (seat_row > NEW.seat_rows OR seat_col > NEW.seat_cols);
+END;
+CREATE TRIGGER at_exam_session_seating_trim_ins AFTER INSERT ON exam_session_seating FOR EACH ROW BEGIN
+  DELETE FROM exam_session_seats WHERE session_id = NEW.session_id AND (seat_row > NEW.seat_rows OR seat_col > NEW.seat_cols);
+END;
+CREATE TRIGGER at_exam_session_seating_trim_upd AFTER UPDATE OF seat_rows, seat_cols ON exam_session_seating FOR EACH ROW BEGIN
+  DELETE FROM exam_session_seats WHERE session_id = NEW.session_id AND (seat_row > NEW.seat_rows OR seat_col > NEW.seat_cols);
+END;
+-- a changed cover in the library bumps every subject using it
+CREATE TRIGGER at_subject_cover_library_bump AFTER UPDATE ON subject_cover_library FOR EACH ROW BEGIN
+  UPDATE subjects SET updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE cover_id = NEW.id;
+END;
+-- teacher history of an assignment (handover date may be set by the RPC through helix.handover_date)
+CREATE TRIGGER at_teaching_assignment_teacher_ins AFTER INSERT ON teaching_assignments FOR EACH ROW WHEN NEW.teacher_id IS NOT NULL BEGIN
+  INSERT INTO teaching_assignment_teachers (assignment_id, teacher_id, from_date)
+  VALUES (NEW.id, NEW.teacher_id, COALESCE(NULLIF(json_extract((SELECT settings FROM _ctx), '$."helix.handover_date"'), ''), date('now')));
+END;
+CREATE TRIGGER at_teaching_assignment_teacher_upd AFTER UPDATE OF teacher_id ON teaching_assignments FOR EACH ROW WHEN NEW.teacher_id IS NOT OLD.teacher_id BEGIN
+  DELETE FROM teaching_assignment_teachers WHERE assignment_id = NEW.id AND to_date IS NULL
+    AND from_date >= COALESCE(NULLIF(json_extract((SELECT settings FROM _ctx), '$."helix.handover_date"'), ''), date('now'));
+  UPDATE teaching_assignment_teachers SET to_date = COALESCE(NULLIF(json_extract((SELECT settings FROM _ctx), '$."helix.handover_date"'), ''), date('now'))
+    WHERE assignment_id = NEW.id AND to_date IS NULL;
+  UPDATE teaching_assignment_teachers SET to_date = NULL
+    WHERE id = (SELECT id FROM teaching_assignment_teachers WHERE assignment_id = NEW.id AND teacher_id = NEW.teacher_id
+                AND to_date = COALESCE(NULLIF(json_extract((SELECT settings FROM _ctx), '$."helix.handover_date"'), ''), date('now'))
+                ORDER BY from_date DESC LIMIT 1);
+  INSERT INTO teaching_assignment_teachers (assignment_id, teacher_id, from_date)
+  SELECT NEW.id, NEW.teacher_id, COALESCE(NULLIF(json_extract((SELECT settings FROM _ctx), '$."helix.handover_date"'), ''), date('now'))
+  WHERE NEW.teacher_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM teaching_assignment_teachers WHERE assignment_id = NEW.id AND teacher_id = NEW.teacher_id AND to_date IS NULL);
+END;
+-- a teacher's leave changing (rejected / dates moved) cancels the covers it no longer justifies and tells the cover staff
+CREATE TRIGGER at_leave_sync_covers AFTER UPDATE ON leave_requests FOR EACH ROW
+WHEN NEW.status IS NOT OLD.status OR NEW.start_date IS NOT OLD.start_date OR NEW.end_date IS NOT OLD.end_date BEGIN
+  UPDATE _ctx SET settings = json_set(COALESCE(settings, '{}'), '$."app.cover_system"', '1');
+  INSERT INTO line_notifications (profile_id, message)
+  SELECT ac.cover_staff_id, 'งานเช็คชื่อแทนวันที่ ' || substr(ac.date, 9, 2) || '/' || substr(ac.date, 6, 2) || '/' || substr(ac.date, 1, 4)
+         || ' ถูกยกเลิก (ใบลาของครูเจ้าของมีการเปลี่ยนแปลง)'
+  FROM attendance_covers ac WHERE ac.leave_request_id = NEW.id AND ac.status IN ('pending', 'confirmed')
+    AND (NEW.status IN ('rejected', 'cancelled') OR ac.date NOT BETWEEN NEW.start_date AND NEW.end_date);
+  UPDATE attendance_covers SET status = 'cancelled' WHERE leave_request_id = NEW.id AND status IN ('pending', 'confirmed')
+    AND (NEW.status IN ('rejected', 'cancelled') OR date NOT BETWEEN NEW.start_date AND NEW.end_date);
+  UPDATE _ctx SET settings = json_set(COALESCE(settings, '{}'), '$."app.cover_system"', '0');
+END;
