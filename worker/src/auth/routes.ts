@@ -31,6 +31,19 @@ const session = async (secret: string, uid: string, sid: string, email: string, 
   return { access_token: token, refresh_token: refresh, token_type: "bearer", expires_in: ACCESS_TTL_S, expires_at: exp, user: { id: uid, email } };
 };
 
+/** A new login session (row + tokens) for a user who has already been authenticated by other means (the POS PIN). */
+export async function startSession(env: AuthEnv, user: { id: string; email: string }, userAgent: string | null) {
+  const { db, secret } = setup(env);
+  const sid = crypto.randomUUID();
+  const refresh = newRefreshToken();
+  const now = new Date().toISOString();
+  await db.batch([
+    db.prepare("INSERT INTO sessions (id, user_id, refresh_hash, last_used_at, user_agent) VALUES (?, ?, ?, ?, ?)").bind(sid, user.id, await sha256(refresh), now, (userAgent ?? "").slice(0, 200)),
+    db.prepare("UPDATE users SET last_sign_in_at = ? WHERE id = ?").bind(now, user.id),
+  ]);
+  return session(secret, user.id, sid, user.email, refresh);
+}
+
 /** Login ids as AuthProvider tries them: student code, staff code, or a literal email. Students-only pages send one candidate. */
 const candidates = (id: string, studentOnly: boolean) => (studentOnly ? [`${id}@students.helix.internal`] : [`${id}@students.helix.internal`, `${id}@staff.helix.internal`, id]);
 

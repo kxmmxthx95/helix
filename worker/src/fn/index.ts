@@ -1,5 +1,6 @@
 import { ApiFailure } from "../api/manifest";
 import type { ApiEnv } from "../api/query";
+import { posPin } from "./pos";
 import { deleteUser, inviteUser, resetPassword, updateUserPhone } from "./users";
 
 type Env = ApiEnv & { SUPABASE_SERVICE_ROLE_KEY?: string };
@@ -8,6 +9,7 @@ const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<unknown>> = 
   "delete-user": deleteUser,
   "update-user-phone": updateUserPhone,
   "reset-password": resetPassword,
+  "pos-pin": posPin,
 };
 
 export const FUNCTION_NAMES = Object.keys(FUNCTIONS).sort();

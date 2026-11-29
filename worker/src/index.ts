@@ -23,6 +23,8 @@ export interface Env {
   VAPID_SUBJECT?: string;
   /** Service-role key of the Supabase project: only for uploading to Storage on behalf of the user-admin functions. */
   SUPABASE_SERVICE_ROLE_KEY?: string;
+  /** HMAC secret behind the POS terminals' PIN accounts (wrangler secret put POS_PIN_SECRET). */
+  POS_PIN_SECRET?: string;
   /** Comma-separated browser origins allowed to call the API. */
   ALLOWED_ORIGINS: string;
 }
