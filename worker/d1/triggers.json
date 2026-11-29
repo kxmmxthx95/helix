@@ -190,7 +190,7 @@
    "events": [
     "insert"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "curriculum_cohorts",

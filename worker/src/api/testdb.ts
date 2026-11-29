@@ -19,7 +19,15 @@ export function sqliteD1(file?: string, opts: { rollback?: boolean } = {}): { d1
   const d1 = {
     prepare: (sql: string) => stmt(sql),
     // D1 runs a batch as one transaction: all statements apply or none do.
-    batch: async (list: ReturnType<typeof stmt>[]) => {
+    // D1 runs one batch at a time; the queue gives concurrent callers of this single connection the same behaviour
+    batch: (list: ReturnType<typeof stmt>[]) => {
+      const run = queue.then(() => batchNow(list));
+      queue = run.then(() => undefined, () => undefined);
+      return run;
+    },
+  };
+  let queue: Promise<void> = Promise.resolve();
+  const batchNow = async (list: ReturnType<typeof stmt>[]) => {
       raw.exec("BEGIN");
       try {
         const out = [];
@@ -30,7 +38,6 @@ export function sqliteD1(file?: string, opts: { rollback?: boolean } = {}): { d1
         raw.exec("ROLLBACK");
         throw e;
       }
-    },
   };
   return { d1: d1 as unknown as D1Database, raw };
 }
