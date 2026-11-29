@@ -534,7 +534,7 @@
     "update",
     "delete"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "exam_topic_sets",
@@ -566,7 +566,7 @@
    "events": [
     "update"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "leave_requests",
