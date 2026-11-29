@@ -7,6 +7,7 @@ import type { ApiResponse } from "../api/protocol";
 import type { ApiEnv } from "../api/query";
 import { approval } from "./approval";
 import { exam } from "./exam";
+import { misc } from "./misc";
 import { seating } from "./seating";
 
 /**
@@ -54,7 +55,7 @@ function helper(name: string, who: Caller, args: unknown[]): Sql {
   return { sql, params };
 }
 
-const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval };
+const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");

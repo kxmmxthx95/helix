@@ -1,5 +1,5 @@
 // @vitest-environment node
-// Runs only with SEATING_PARITY (scripts/seating-parity-pg.py: results of the read-only seating RPCs under real Postgres, per real user) and SHADOW_DB.
+// Runs only with SEATING_PARITY (scripts/seating-parity-pg.py or read-rpc-parity-pg.py: results of read-only RPCs under real Postgres, per real user) and SHADOW_DB.
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sqliteD1 } from "../api/testdb";
@@ -23,7 +23,7 @@ describe.skipIf(!SEATING_PARITY || !SHADOW_DB)("seating RPCs: Postgres vs the po
       got = (await handleRpc(new Request("https://w/rpc", { method: "POST", headers: { authorization: `Bearer t-${c.uid}-${_n}` }, body: JSON.stringify(c.args) }), env, c.rpc)).data as Record<string, unknown>[];
     } catch (e: any) { got = `error: ${e.message}`; }
     if (c.error !== undefined) return expect(got).toBe(`error: ${c.error.replace(/[\\"\s]+$/, "")}`);
-    const key = (r: Record<string, unknown>) => JSON.stringify([r.session_id, r.seat_row, r.seat_col, r.student_code]);
+    const key = (r: Record<string, unknown>) => JSON.stringify(Object.fromEntries(Object.entries(r).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, v]) => [k, iso(v)])));
     const sort = (a: Record<string, unknown>[]) => [...a].sort((x, y) => (key(x) < key(y) ? -1 : 1));
     expect(canon(sort(got as Record<string, unknown>[]))).toEqual(canon(sort(c.result ?? [])));
   });
