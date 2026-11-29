@@ -4,10 +4,11 @@
     python3 scripts/pg-to-d1-data.py /path/to/helix-shadow.sqlite
 
 Read-only against Postgres. Converts per worker/d1/columns.json (written by pg-to-d1.py): timestamps -> UTC ISO-8601 with ms + Z,
-booleans -> 0/1, json/arrays -> JSON text, money -> integer satang. Password hashes are NOT copied (phase 5 does that deliberately).
+booleans -> 0/1, json/arrays -> JSON text, money -> integer satang. Password hashes are NOT copied unless WITH_PASSWORDS=1 (the cutover import: GoTrue's bcrypt hashes go
+into users.password_hash, verified once by the worker and replaced by PBKDF2 on that user's first login).
 Then verifies: row count per table, money totals, foreign keys, integrity. The output file holds real personal data: keep it out of git.
 """
-import json, re, sqlite3, subprocess, sys
+import json, os, re, sqlite3, subprocess, sys
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -62,9 +63,13 @@ def main(out: str):
         return ", ".join(f'"{c["col"]}"' for c in manifest[t])
 
     # users (ids/emails only)
-    users = q("select id, email, banned_until, last_sign_in_at, created_at from auth.users")
-    db.executemany("insert into users(id,email,banned_until,last_sign_in_at,created_at) values (?,?,?,?,?)",
-                   [(u["id"], u["email"], conv("ts", u["banned_until"]), conv("ts", u["last_sign_in_at"]), conv("ts", u["created_at"])) for u in users])
+    with_pw = os.environ.get("WITH_PASSWORDS") == "1"
+    users = q("select id, email, banned_until, last_sign_in_at, created_at" + (", encrypted_password" if with_pw else "") + " from auth.users")
+    db.executemany("insert into users(id,email,password_hash,banned_until,last_sign_in_at,created_at) values (?,?,?,?,?,?)",
+                   [(u["id"], u["email"], (u.get("encrypted_password") or None) if with_pw else None, conv("ts", u["banned_until"]), conv("ts", u["last_sign_in_at"]), conv("ts", u["created_at"])) for u in users])
+    if with_pw:
+        bad = [u["email"] for u in users if not re.match(r"^\$2[aby]\$", u.get("encrypted_password") or "")]
+        print(f"password hashes: {len(users) - len(bad)} bcrypt, {len(bad)} without a usable hash" + (f" (e.g. {bad[:3]})" if bad else ""))
 
     # big tables page alone; the rest are grouped so one CLI call covers many tables
     big = [t for t in tables if counts[t] > PAGE]

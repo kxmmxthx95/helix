@@ -23,3 +23,8 @@ supabase/.branches/
 .impeccable/critique/
 supabase/.temp/
 .vscode/
+
+# real data and exports (never commit)
+*.sqlite
+*.sqlite-journal
+d1-import/
