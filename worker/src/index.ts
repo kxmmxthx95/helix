@@ -2,6 +2,7 @@ import { ApiFailure } from "./api/manifest";
 import { errorBody, handleSelect } from "./api/query";
 import { handleWrite } from "./api/write";
 import { login, logout, refresh } from "./auth/routes";
+import { runScheduled } from "./cron";
 import { handleRpc } from "./rpc";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
@@ -14,6 +15,11 @@ export interface Env {
   SIGNING_SECRET: string;
   /** HMAC key for access tokens issued by /auth/login (wrangler secret put AUTH_JWT_SECRET). */
   AUTH_JWT_SECRET?: string;
+  /** LINE Messaging API channel token and Web Push (VAPID) keys, for the notification drain (wrangler secret put …). */
+  LINE_CHANNEL_ACCESS_TOKEN?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
   /** Comma-separated browser origins allowed to call the API. */
   ALLOWED_ORIGINS: string;
 }
@@ -135,6 +141,9 @@ async function signUrl(req: Request, env: Env, url: URL): Promise<Response> {
 }
 
 export default {
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    await runScheduled(controller.cron, env);
+  },
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const origin = req.headers.get("origin");
