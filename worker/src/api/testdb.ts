@@ -8,7 +8,7 @@ interface RawDb {
 }
 const { DatabaseSync } = createRequire(import.meta.url)("node:sqlite") as { DatabaseSync: new (file: string) => RawDb };
 
-export function sqliteD1(file?: string): { d1: D1Database; raw: RawDb } {
+export function sqliteD1(file?: string, opts: { rollback?: boolean } = {}): { d1: D1Database; raw: RawDb } {
   const raw = new DatabaseSync(file ?? ":memory:");
   const stmt = (sql: string, params: unknown[] = []) => ({
     bind: (...p: unknown[]) => stmt(sql, p),
@@ -24,7 +24,7 @@ export function sqliteD1(file?: string): { d1: D1Database; raw: RawDb } {
       try {
         const out = [];
         for (const s of list) out.push(await s.all());
-        raw.exec("COMMIT");
+        raw.exec(opts.rollback ? "ROLLBACK" : "COMMIT"); // rollback: tests that run real writes against a copy of the real data
         return out;
       } catch (e) {
         raw.exec("ROLLBACK");
