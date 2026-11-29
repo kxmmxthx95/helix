@@ -188,3 +188,9 @@ my students) match Postgres on real data: 78 calls as the admin, a dept head and
 void top-up, settings) are unit-tested only; money-moving statements guard themselves like pos.ts.
 Open for the cutover: parents INSERT into `card_slip_requests` directly from the client (table closed to writes: needs its triggers and a policy check before opening); `card_refund_withdraw` is not called by the client and is not ported.
 RPC modules import `NOW/fail/Raw` from `rpc/common.ts` (importing them from index.ts made constants built at module load see `undefined`).
+
+### Plan link, handover, slot mirror triggers (2026-11-29)
+set_plan_link (+ copy_plan_to_group), handover_teaching_assignments (worker/src/rpc/plan.ts) and the teaching-plan slot triggers (topic validity, mirror to linked classes, mirror clear: triggers-after.sql).
+Postgres swallows errors per mate / per topic inside these triggers; SQLite cannot, so the mirror statements repeat the validity conditions in their WHERE clauses and skip what would have failed.
+Checked against Postgres on the 8 real linked groups (6 scenarios each: as is, unlink + empty + relink from either end, delete a topic, delete a slot): resulting slots and copied/skipped counts equal.
+The real groups' classes never share periods, so the positive copy path (copied > 0) is covered only by unit tests.

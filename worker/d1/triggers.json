@@ -1138,7 +1138,7 @@
     "update",
     "delete"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "teaching_plan_slot_topics",
@@ -1149,7 +1149,7 @@
     "insert",
     "delete"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "teaching_plan_slots",
@@ -1171,7 +1171,7 @@
    "events": [
     "delete"
    ],
-   "status": "todo"
+   "status": "ported"
   },
   {
    "table": "teaching_plan_units",

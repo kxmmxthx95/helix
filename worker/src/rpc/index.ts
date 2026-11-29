@@ -10,6 +10,7 @@ import { Raw } from "./common";
 import { exam } from "./exam";
 import { card } from "./card";
 import { misc } from "./misc";
+import { plan } from "./plan";
 import { pos } from "./pos";
 import { seating } from "./seating";
 
@@ -49,7 +50,7 @@ function helper(name: string, who: Caller, args: unknown[]): Sql {
   return { sql, params };
 }
 
-const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...pos, ...card };
+const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...pos, ...card, ...plan };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");

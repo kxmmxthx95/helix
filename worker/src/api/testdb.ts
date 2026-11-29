@@ -28,14 +28,16 @@ export function sqliteD1(file?: string, opts: { rollback?: boolean } = {}): { d1
   };
   let queue: Promise<void> = Promise.resolve();
   const batchNow = async (list: ReturnType<typeof stmt>[]) => {
-      raw.exec("BEGIN");
+      // inside a transaction the test opened itself (to look at the state after several calls and then undo them all), a batch is a savepoint
+      const nested = (raw as unknown as { isTransaction?: boolean }).isTransaction === true;
+      raw.exec(nested ? "SAVEPOINT batch" : "BEGIN");
       try {
         const out = [];
         for (const s of list) out.push(await s.all());
-        raw.exec(opts.rollback ? "ROLLBACK" : "COMMIT"); // rollback: tests that run real writes against a copy of the real data
+        raw.exec(nested ? "RELEASE batch" : opts.rollback ? "ROLLBACK" : "COMMIT"); // rollback: tests that run real writes against a copy of the real data
         return out;
       } catch (e) {
-        raw.exec("ROLLBACK");
+        raw.exec(nested ? "ROLLBACK TO batch; RELEASE batch" : "ROLLBACK");
         throw e;
       }
   };
