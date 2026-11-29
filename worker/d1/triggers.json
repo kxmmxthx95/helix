@@ -127,7 +127,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "attendance_covers",
@@ -136,7 +137,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "attendance_covers",
@@ -146,7 +148,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "attendance_covers",
@@ -155,7 +158,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "attendance_records",
@@ -165,7 +169,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "card_transactions",
@@ -174,7 +179,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "card_transactions",
@@ -183,7 +189,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "curriculum_cohorts",
@@ -193,7 +200,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "curriculum_subjects",
@@ -203,7 +211,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "curriculum_subjects",
@@ -213,7 +222,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "curriculum_subjects",
@@ -223,7 +233,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "departments",
@@ -232,7 +243,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "doc_files",
@@ -242,7 +254,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "doc_print_requests",
@@ -252,7 +265,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "duty_assignments",
@@ -261,7 +275,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "duty_transfer_requests",
@@ -270,7 +285,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "duty_transfer_requests",
@@ -279,7 +295,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "duty_transfer_requests",
@@ -288,7 +305,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "duty_transfer_requests",
@@ -297,7 +315,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "employee_status_history",
@@ -306,7 +325,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_attempts",
@@ -315,7 +335,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_attempts",
@@ -324,7 +345,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_practice_questions",
@@ -333,7 +355,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_practice_questions",
@@ -342,7 +365,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_questions",
@@ -351,7 +375,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_questions",
@@ -360,7 +385,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_rooms",
@@ -370,7 +396,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_rooms",
@@ -379,7 +406,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_seating",
@@ -389,7 +417,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_seats",
@@ -399,7 +428,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_sets",
@@ -408,7 +438,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_session_targets",
@@ -417,7 +448,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_sessions",
@@ -427,7 +459,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_sessions",
@@ -436,7 +469,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_sessions",
@@ -445,7 +479,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_sessions",
@@ -454,7 +489,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_sessions",
@@ -463,7 +499,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "exam_sessions",
@@ -473,7 +510,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_topic_set_topics",
@@ -483,7 +521,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_topic_set_topics",
@@ -494,7 +533,8 @@
     "insert",
     "update",
     "delete"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "exam_topic_sets",
@@ -504,7 +544,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_topic_sets",
@@ -514,7 +555,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "exam_topic_sets",
@@ -523,7 +565,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "leave_requests",
@@ -533,7 +576,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "leave_requests",
@@ -542,7 +586,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "leave_requests",
@@ -551,7 +596,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "leave_requests",
@@ -560,7 +606,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "leave_requests",
@@ -570,7 +617,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "leave_requests",
@@ -579,7 +627,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "leave_requests",
@@ -588,7 +637,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "line_notifications",
@@ -597,7 +647,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "period_attendance_records",
@@ -607,7 +658,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "period_attendance_records",
@@ -617,7 +669,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "period_attendance_records",
@@ -627,7 +680,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "period_attendance_records",
@@ -637,7 +691,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "period_definitions",
@@ -647,7 +702,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "pos_terminals",
@@ -656,7 +712,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "practice_sets",
@@ -666,7 +723,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "premises_exit_requests",
@@ -675,7 +733,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "premises_exit_requests",
@@ -684,7 +743,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "profile_roles",
@@ -694,7 +754,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "profile_roles",
@@ -703,7 +764,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "profiles",
@@ -712,7 +774,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "schedule_entries",
@@ -723,7 +786,8 @@
     "insert",
     "update",
     "delete"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "score_items",
@@ -733,7 +797,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "score_items",
@@ -743,7 +808,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_cards",
@@ -752,7 +818,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_classroom_enrollments",
@@ -762,7 +829,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_classroom_enrollments",
@@ -773,7 +841,8 @@
     "insert",
     "update",
     "delete"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_cohort_enrollments",
@@ -783,7 +852,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_contacts",
@@ -793,7 +863,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_grade_status",
@@ -803,7 +874,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_item_scores",
@@ -813,7 +885,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "student_item_scores",
@@ -823,7 +896,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -832,7 +906,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -841,7 +916,8 @@
    "before": true,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -850,7 +926,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "student_leave_requests",
@@ -859,7 +936,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "student_leave_requests",
@@ -868,7 +946,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -877,7 +956,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_leave_requests",
@@ -886,7 +966,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_pass_fail_scores",
@@ -896,7 +977,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "student_pass_fail_scores",
@@ -906,7 +988,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_premises_exit_requests",
@@ -915,7 +998,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "student_premises_exit_requests",
@@ -924,7 +1008,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "student_premises_exit_requests",
@@ -933,7 +1018,8 @@
    "before": false,
    "events": [
     "insert"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "students",
@@ -942,7 +1028,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "students",
@@ -951,7 +1038,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "study_map_assignments",
@@ -961,7 +1049,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "subject_cover_library",
@@ -970,7 +1059,8 @@
    "before": false,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "subjects",
@@ -980,7 +1070,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_assignments",
@@ -990,7 +1081,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_assignments",
@@ -1000,7 +1092,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_assignments",
@@ -1009,7 +1102,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_assignments",
@@ -1019,7 +1113,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_assignments",
@@ -1030,7 +1125,8 @@
     "insert",
     "update",
     "delete"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_plan_slot_topics",
@@ -1041,7 +1137,8 @@
     "insert",
     "update",
     "delete"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "teaching_plan_slot_topics",
@@ -1051,7 +1148,8 @@
    "events": [
     "insert",
     "delete"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "teaching_plan_slots",
@@ -1062,7 +1160,8 @@
     "insert",
     "update",
     "delete"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "teaching_plan_slots",
@@ -1071,7 +1170,8 @@
    "before": true,
    "events": [
     "delete"
-   ]
+   ],
+   "status": "todo"
   },
   {
    "table": "teaching_plan_units",
@@ -1080,7 +1180,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "time_clock_records",
@@ -1089,7 +1190,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "tuition_invoices",
@@ -1098,7 +1200,8 @@
    "before": true,
    "events": [
     "update"
-   ]
+   ],
+   "status": "ported"
   },
   {
    "table": "tuition_payments",
@@ -1108,7 +1211,8 @@
    "events": [
     "insert",
     "update"
-   ]
+   ],
+   "status": "ported"
   }
  ]
 }
