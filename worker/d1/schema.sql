@@ -1960,15 +1960,6 @@ CREATE INDEX tuition_invoices_student_idx ON tuition_invoices (student_id);
 CREATE INDEX tuition_invoices_term_idx ON tuition_invoices (term_id);
 CREATE INDEX tuition_payments_invoice_idx ON tuition_payments (invoice_id);
 
-CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assignment_id,
-    s.id AS student_id,
-    COALESCE(gs.status, computed_grade_status(ta.id, s.id)) AS status,
-    (gs.status IS NOT NULL) AS is_manual
-   FROM (((teaching_assignments ta
-     JOIN student_classroom_enrollments sce ON (((sce.classroom_id = ta.classroom_id) AND (sce.academic_year = ta.academic_year))))
-     JOIN students s ON ((s.id = sce.student_id)))
-     LEFT JOIN student_grade_status gs ON (((gs.teaching_assignment_id = ta.id) AND (gs.student_id = s.id))))
-  WHERE (COALESCE(gs.status, computed_grade_status(ta.id, s.id)) IS NOT NULL);
 CREATE VIEW exam_questions_for_attempt AS SELECT id,
     subject_id,
     question_type,
@@ -1985,4 +1976,5 @@ CREATE VIEW exam_question_choices_for_attempt AS SELECT id,
     "position",
     label_json
    FROM exam_question_choices;
+CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assignment_id, s.id AS student_id, COALESCE(gs.status, (SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = ta.id AND si.kind = 'collect' AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = s.id) AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = s.id)) THEN 'ร' END FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = ta.id AND par.student_id = s.id) m)) AS status, (gs.status IS NOT NULL) AS is_manual, sce.id AS enrollment_id FROM teaching_assignments ta JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year JOIN students s ON s.id = sce.student_id LEFT JOIN student_grade_status gs ON gs.teaching_assignment_id = ta.id AND gs.student_id = s.id WHERE COALESCE(gs.status, (SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = ta.id AND si.kind = 'collect' AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = s.id) AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = s.id)) THEN 'ร' END FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = ta.id AND par.student_id = s.id) m)) IS NOT NULL;
 CREATE VIEW profile_directory AS SELECT p.id, p.department_id, p.prefix, p.first_name, p.last_name, p.avatar_path, p.updated_at, p.is_active, p.teacher_code, p.learning_area_id, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.email END AS email, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.phone END AS phone FROM profiles p;

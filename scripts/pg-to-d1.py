@@ -205,6 +205,23 @@ for v, d in views.items():
         continue
     ddl.append(f"CREATE VIEW {v} AS {body};")
 
+# resolved_grade_status: computed_grade_status() is a SQL function, so it is written out here (the generic view translation leaves the call in, which SQLite cannot run).
+# `enrollment_id` is extra on purpose: it is not in the manifest (so the API never returns it) but lets the select policy check that the enrollment row is visible too.
+ddl[:] = [l for l in ddl if not l.startswith("CREATE VIEW resolved_grade_status ")]
+cgs = lambda ta, st: (
+    "(SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' "
+    f"WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = {ta} AND si.kind = 'collect' "
+    f"AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = {st}) "
+    f"AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = {st})) THEN 'ร' END "
+    "FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate "
+    f"FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = {ta} AND par.student_id = {st}) m)")
+ddl.append("CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assignment_id, s.id AS student_id, "
+           f"COALESCE(gs.status, {cgs('ta.id', 's.id')}) AS status, (gs.status IS NOT NULL) AS is_manual, sce.id AS enrollment_id "
+           "FROM teaching_assignments ta JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year "
+           "JOIN students s ON s.id = sce.student_id LEFT JOIN student_grade_status gs ON gs.teaching_assignment_id = ta.id AND gs.student_id = s.id "
+           f"WHERE COALESCE(gs.status, {cgs('ta.id', 's.id')}) IS NOT NULL;")
+manifest["resolved_grade_status"] = [{"col": "teaching_assignment_id", "kind": "text"}, {"col": "student_id", "kind": "text"}, {"col": "status", "kind": "text"}, {"col": "is_manual", "kind": "bool"}]
+
 # profile_directory (LATERAL + auth.uid() inside the view) is hand-ported: the view only masks email/phone for non-staff rows; which rows a caller
 # may see is the policy that pg-policies-to-d1.py emits for it.
 if "profile_directory" not in {m.group(1) for l in ddl if (m := re.match(r"CREATE VIEW (\w+) ", l))}:

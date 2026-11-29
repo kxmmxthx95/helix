@@ -50,6 +50,11 @@ for pol in policies:
 pd = translate("(auth.uid() IS NOT NULL AND (id = auth.uid() OR (is_org_wide() OR (department_id IS NOT NULL AND department_id = auth_department())) AND (EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = profile_directory.id AND r.role <> 'student') OR NOT is_student())))", "profile_directory view", "profile_directory")
 tables["profile_directory"]["select"].append({"policy": "profile_directory_view", "sql": pd})
 
+# resolved_grade_status: a plain view in Postgres, so the underlying tables' RLS applies to its three joined tables: the caller sees a row when they see the assignment, the student and the enrollment
+vis = lambda t: " OR ".join(f"({p['sql']})" for p in tables[t]["select"])
+tables["resolved_grade_status"]["select"].append({"policy": "resolved_grade_status_view", "sql": " AND ".join(
+    f"({col} IN (SELECT __row.id FROM {t} AS __row WHERE {vis(t)}))" for col, t in (("teaching_assignment_id", "teaching_assignments"), ("student_id", "students"), ("enrollment_id", "student_classroom_enrollments")))})
+
 OUT.write_text(json.dumps(tables, indent=1, ensure_ascii=False) + "\n")
 
 # The same SQL helpers, callable from the RPC handlers: helpers.json = {name: {"args": n, "sql": "...'__A0__'..."}} where every '__A<i>__' is a bound argument

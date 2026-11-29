@@ -228,6 +228,8 @@ def to_sqlite(node: exp.Expression) -> exp.Expression:
                 if isinstance(inner, exp.AtTimeZone):
                     return sqlglot.parse_one("date('now','+7 hours')", read="sqlite")
                 return exp.Anonymous(this="date", expressions=[inner])
+            if to.split("(")[0] in ("NUMERIC", "DECIMAL", "FLOAT", "DOUBLE", "DOUBLE PRECISION", "REAL") and not isinstance(inner, exp.Literal):
+                return exp.Paren(this=exp.Mul(this=n.this, expression=exp.Literal.number("1.0")))  # keeps `count(*)::numeric / count(*)` a real division
             return n.this  # uuid/text/enum/int/numeric casts: SQLite is dynamically typed
         if isinstance(n, exp.CurrentTimestamp) or (isinstance(n, exp.Anonymous) and n.name.lower() == "now"):
             # built by hand: sqlglot re-reads strftime(..,'now') as CURRENT_TIMESTAMP AT TIME ZONE 'UTC', which the rule above turned into +7 hours

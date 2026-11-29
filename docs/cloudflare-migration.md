@@ -209,3 +209,10 @@ Checked against Postgres on real rows: trigger fuzz 13,384 attempts (only the kn
 ### profile_directory view
 
 Hand-ported (`scripts/pg-to-d1.py` emits the D1 view, which masks email/phone for rows whose owner is only a student; `scripts/pg-policies-to-d1.py` emits its select policy from the Postgres view's WHERE). Checked against Postgres as five real roles (student, teacher, dept_head, dept_director, super_admin): same row count and same hash over id, email, phone, first_name (13 / 185 / 185 / 185 / 599 rows).
+
+### Client switch and resolved_grade_status
+
+* `src/lib/db.ts` now has insert / update / upsert / delete (`/w`) and `rpc` (`/rpc/<name>`) next to select, with the supabase-js chaining (`.select().single()`, filters on writes). `src/lib/supabase.ts` returns a proxy when `VITE_DB_BACKEND=worker`: `from()` / `rpc()` go to the worker for what `src/lib/workerApi.json` lists (generated and kept in sync by `worker/src/api/client-api.test.ts`, `UPDATE_WORKER_API=1` rewrites it), everything else and auth / storage / functions / realtime stay on Supabase. Call sites do not change. The worker's database is a snapshot until cutover: for testing only.
+* `python3 scripts/client-coverage.py` lists table operations and rpc calls in `src/` the worker cannot serve yet (all 74 rpc call sites are covered).
+* Translator fix: `x::numeric / y` lost the cast, so SQLite did integer division. Casts to numeric/float now multiply by 1.0 (affected `computed_grade_status`: attendance rate 0.75 compared as 0).
+* `resolved_grade_status` hand-ported (view with `computed_grade_status` written out, select policy = the caller must see the assignment, the student and the enrollment, as the underlying RLS does in Postgres). Same rows and hash as Postgres for student, teachers, dept_head, dept_director, super_admin.
