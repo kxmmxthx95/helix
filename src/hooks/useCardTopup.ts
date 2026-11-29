@@ -382,16 +382,14 @@ export function useMyCardStudents() {
 
 export function usePortalSummary(studentId: string | null) {
   const qc = useQueryClient();
-  // A top-up/sale/void on this student's ledger refreshes balance + history without a reload (RLS filters what we receive).
+  // A top-up/sale/void on this student's ledger shows up without a reload: poll while the page is visible (was a realtime subscription;
+  // the Cloudflare backend has none, and one small read every 15 s per open portal is cheap).
   useEffect(() => {
     if (!studentId) return;
-    const channel = supabase
-      .channel(`card_tx_${studentId}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "card_transactions", filter: `student_id=eq.${studentId}` }, () =>
-        void qc.invalidateQueries({ queryKey: ["card_transactions"] }),
-      )
-      .subscribe();
-    return () => void supabase.removeChannel(channel);
+    const tick = () => { if (document.visibilityState === "visible") void qc.invalidateQueries({ queryKey: ["card_transactions"] }); };
+    const timer = setInterval(tick, 15_000);
+    document.addEventListener("visibilitychange", tick);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", tick); };
   }, [studentId, qc]);
   return useQuery({
     queryKey: ["card_transactions", "summary", studentId],
