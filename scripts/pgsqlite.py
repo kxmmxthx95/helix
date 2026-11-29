@@ -179,6 +179,25 @@ _COLS = json.loads((Path(__file__).resolve().parent.parent / "worker" / "d1" / "
 DATE_COLS = {c["col"] for cols in _COLS.values() for c in cols if c["kind"] == "date"}
 
 
+TS_FMT = "%Y-%m-%dT%H:%M:%fZ"
+
+
+def _interval_mod(n):
+    """SQLite modifier ('300 seconds', '3 minutes') for an interval operand, or None."""
+    n = _strip_parens(n)
+    if isinstance(n, exp.Cast) and n.to.sql().upper() == "INTERVAL" and isinstance(n.this, exp.Literal):
+        txt = n.this.name
+    elif isinstance(n, exp.Interval) and isinstance(n.this, exp.Literal) and n.args.get("unit"):
+        txt = f"{n.this.name} {n.args['unit'].name}"
+    else:
+        return None
+    if m := re.fullmatch(r"(\d+):(\d\d):(\d\d)", txt.strip()):
+        return f"{int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3])} seconds"
+    if m := re.fullmatch(r"(\d+)\s*(second|minute|hour|day)s?", txt.strip(), re.I):
+        return f"{m[1]} {m[2].lower()}s"
+    return None
+
+
 def _is_date(n) -> bool:
     n = _strip_parens(n)
     if isinstance(n, exp.Column):
@@ -211,9 +230,13 @@ def to_sqlite(node: exp.Expression) -> exp.Expression:
                 return exp.Anonymous(this="date", expressions=[inner])
             return n.this  # uuid/text/enum/int/numeric casts: SQLite is dynamically typed
         if isinstance(n, exp.CurrentTimestamp) or (isinstance(n, exp.Anonymous) and n.name.lower() == "now"):
-            return sqlglot.parse_one("strftime('%Y-%m-%dT%H:%M:%fZ','now')", read="sqlite")
+            # built by hand: sqlglot re-reads strftime(..,'now') as CURRENT_TIMESTAMP AT TIME ZONE 'UTC', which the rule above turned into +7 hours
+            return exp.Anonymous(this="strftime", expressions=[exp.Literal.string(TS_FMT), exp.Literal.string("now")])
         if isinstance(n, exp.CurrentDate):
-            return sqlglot.parse_one("date('now')", read="sqlite")
+            return exp.Anonymous(this="date", expressions=[exp.Literal.string("now")])
+        # timestamp +/- interval ('00:05:00'::interval, interval '3 minutes'): stored timestamps are 'YYYY-MM-DDTHH:MM:SS.fffZ' text, so the result must be in that format too
+        if isinstance(n, (exp.Add, exp.Sub)) and not _is_date(n.this) and (mod := _interval_mod(n.expression)):
+            return exp.Anonymous(this="strftime", expressions=[exp.Literal.string(TS_FMT), n.this, exp.Literal.string(("+" if isinstance(n, exp.Add) else "-") + mod)])
         # date - date is a number of days in Postgres; dates are text here
         if isinstance(n, exp.Sub) and _is_date(n.this) and _is_date(n.expression):
             return sqlglot.parse_one(f"CAST(julianday({n.this.sql(dialect='sqlite')}) - julianday({n.expression.sql(dialect='sqlite')}) AS INTEGER)", read="sqlite")

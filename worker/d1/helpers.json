@@ -57,7 +57,7 @@
  },
  "apply_employee_end_dates": {
   "args": 0,
-  "sql": "(UPDATE profiles AS p SET is_active = FALSE FROM employee_positions AS ep WHERE ep.profile_id = p.id AND ep.end_date < DATE(DATETIME('now', '+7 hours')) AND p.is_active)"
+  "sql": "(UPDATE profiles AS p SET is_active = FALSE FROM employee_positions AS ep WHERE ep.profile_id = p.id AND ep.end_date < DATE('now') AND p.is_active)"
  },
  "attendance_rate": {
   "args": 2,
@@ -69,7 +69,7 @@
  },
  "can_approve_student_exit": {
   "args": 1,
-  "sql": "(SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1652 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1653 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR '__A0__' IN (SELECT s__h1649.id FROM students AS s__h1649 JOIN grade_levels AS gl__h1650 ON gl__h1650.id = s__h1649.grade_level_id WHERE gl__h1650.department_id = (SELECT department_id FROM profiles AS profiles__h1654 WHERE id = __UID__)))) OR (SELECT sce__h1655.classroom_id FROM student_classroom_enrollments AS sce__h1655 WHERE sce__h1655.student_id = '__A0__' AND sce__h1655.academic_year = COALESCE((SELECT at__h1656.academic_year FROM academic_terms AS at__h1656 JOIN students AS s__h1657 ON s__h1657.id = '__A0__' JOIN grade_levels AS gl__h1658 ON gl__h1658.id = s__h1657.grade_level_id WHERE at__h1656.department_id = gl__h1658.department_id AND at__h1656.status = 'active'), STRFTIME('%Y', STRFTIME('%Y-%m-%dT%H:%M:%fZ', DATETIME('now', '+7 hours'))) + 543) ORDER BY sce__h1655.created_at DESC NULLS FIRST LIMIT 1) IN (SELECT cht__h1651.classroom_id FROM classroom_homeroom_teachers AS cht__h1651 WHERE cht__h1651.teacher_id = __UID__))"
+  "sql": "(SELECT ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1652 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director'))) AND ((SELECT EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1653 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))) OR '__A0__' IN (SELECT s__h1649.id FROM students AS s__h1649 JOIN grade_levels AS gl__h1650 ON gl__h1650.id = s__h1649.grade_level_id WHERE gl__h1650.department_id = (SELECT department_id FROM profiles AS profiles__h1654 WHERE id = __UID__)))) OR (SELECT sce__h1655.classroom_id FROM student_classroom_enrollments AS sce__h1655 WHERE sce__h1655.student_id = '__A0__' AND sce__h1655.academic_year = COALESCE((SELECT at__h1656.academic_year FROM academic_terms AS at__h1656 JOIN students AS s__h1657 ON s__h1657.id = '__A0__' JOIN grade_levels AS gl__h1658 ON gl__h1658.id = s__h1657.grade_level_id WHERE at__h1656.department_id = gl__h1658.department_id AND at__h1656.status = 'active'), STRFTIME('%Y', STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')) + 543) ORDER BY sce__h1655.created_at DESC NULLS FIRST LIMIT 1) IN (SELECT cht__h1651.classroom_id FROM classroom_homeroom_teachers AS cht__h1651 WHERE cht__h1651.teacher_id = __UID__))"
  },
  "can_manage": {
   "args": 0,
@@ -237,7 +237,7 @@
  },
  "current_student_classroom": {
   "args": 1,
-  "sql": "(SELECT sce__h2048.classroom_id FROM student_classroom_enrollments AS sce__h2048 WHERE sce__h2048.student_id = '__A0__' AND sce__h2048.academic_year = COALESCE((SELECT at__h2049.academic_year FROM academic_terms AS at__h2049 JOIN students AS s__h2050 ON s__h2050.id = '__A0__' JOIN grade_levels AS gl__h2051 ON gl__h2051.id = s__h2050.grade_level_id WHERE at__h2049.department_id = gl__h2051.department_id AND at__h2049.status = 'active'), STRFTIME('%Y', STRFTIME('%Y-%m-%dT%H:%M:%fZ', DATETIME('now', '+7 hours'))) + 543) ORDER BY sce__h2048.created_at DESC NULLS FIRST LIMIT 1)"
+  "sql": "(SELECT sce__h2048.classroom_id FROM student_classroom_enrollments AS sce__h2048 WHERE sce__h2048.student_id = '__A0__' AND sce__h2048.academic_year = COALESCE((SELECT at__h2049.academic_year FROM academic_terms AS at__h2049 JOIN students AS s__h2050 ON s__h2050.id = '__A0__' JOIN grade_levels AS gl__h2051 ON gl__h2051.id = s__h2050.grade_level_id WHERE at__h2049.department_id = gl__h2051.department_id AND at__h2049.status = 'active'), STRFTIME('%Y', STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now')) + 543) ORDER BY sce__h2048.created_at DESC NULLS FIRST LIMIT 1)"
  },
  "doc_task_of_path": {
   "args": 1,
@@ -305,7 +305,7 @@
  },
  "keep_other_sessions": {
   "args": 0,
-  "sql": "(SELECT (SELECT id FROM students AS students__h2084 WHERE profile_id = __UID__) IS NULL OR EXISTS(SELECT 1 FROM exam_attempts AS ea__h2082 JOIN exam_sessions AS es__h2083 ON es__h2083.id = ea__h2082.session_id WHERE ea__h2082.student_id = (SELECT id FROM students AS students__h2085 WHERE profile_id = __UID__) AND ea__h2082.status = 'in_progress' AND es__h2083.strict_mode AND ea__h2082.holder_session IS NOT (SELECT NULLIF(__SID__, '')) AND ea__h2082.holder_seen_at > DATETIME(STRFTIME('%Y-%m-%dT%H:%M:%fZ', DATETIME('now', '+7 hours')), '-3 MINUTES')))"
+  "sql": "(SELECT (SELECT id FROM students AS students__h2084 WHERE profile_id = __UID__) IS NULL OR EXISTS(SELECT 1 FROM exam_attempts AS ea__h2082 JOIN exam_sessions AS es__h2083 ON es__h2083.id = ea__h2082.session_id WHERE ea__h2082.student_id = (SELECT id FROM students AS students__h2085 WHERE profile_id = __UID__) AND ea__h2082.status = 'in_progress' AND es__h2083.strict_mode AND ea__h2082.holder_session IS NOT (SELECT NULLIF(__SID__, '')) AND ea__h2082.holder_seen_at > STRFTIME('%Y-%m-%dT%H:%M:%fZ', STRFTIME('%Y-%m-%dT%H:%M:%fZ', 'now'), '-3 minutes')))"
  },
  "my_card_students": {
   "args": 0,

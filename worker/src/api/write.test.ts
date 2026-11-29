@@ -170,3 +170,25 @@ describe("what the Postgres triggers did", () => {
     expect(c.body.data[0].updated_at).toBe("2000-01-01T00:00:00.000Z"); // no touch_updated_at trigger on this table
   });
 });
+
+describe("card_slip_requests insert policy (parents)", () => {
+  const P = "u-parent";
+  const slip = (extra: object = {}) => ({ student_id: S.a, requested_by: P, amount: 150, transferred_at: new Date().toISOString(), slip_path: `${S.a}/slip.jpg`, status: "pending", ...extra });
+  const ins = (values: object) => write(P, { table: "card_slip_requests", op: "insert", values }, ["card_slip_requests"]);
+  beforeEach(() => {
+    run("INSERT INTO profiles(id,first_name,last_name) VALUES (?, 'P', 'L')", P);
+    run("INSERT INTO profile_roles(profile_id,role) VALUES (?, 'parent')", P);
+    run("INSERT INTO guardianships(parent_id,student_id) VALUES (?, ?)", P, S.a);
+  });
+
+  it("lets a guardian file a slip for their child (now() window and interval maths are right), and nothing else", async () => {
+    expect((await ins(slip())).status).toBe(200);
+    expect(rows("SELECT amount FROM card_slip_requests")).toEqual([{ amount: 15000 }]); // baht in, satang stored
+    expect((await ins(slip({ transferred_at: new Date(Date.now() + 4 * 60e3).toISOString() }))).status).toBe(200); // up to 5 minutes ahead
+    expect((await ins(slip({ transferred_at: new Date(Date.now() + 60 * 60e3).toISOString() }))).status).toBe(403); // an hour ahead
+    expect((await ins(slip({ student_id: S.b, slip_path: `${S.b}/x.jpg` }))).status).toBe(403); // not their child
+    expect((await ins(slip({ slip_path: `${S.b}/x.jpg` }))).status).toBe(403); // someone else's folder
+    expect((await ins(slip({ status: "approved" }))).status).toBe(403);
+    expect((await ins(slip({ requested_by: U.admin }))).status).toBe(403);
+  });
+});

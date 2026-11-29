@@ -200,3 +200,8 @@ The real groups' classes never share periods, so the positive copy path (copied 
 attendance_covers, duty_assignments, duty_transfer_requests, exam_sessions, exam_topic_set_topics, exam_topic_sets, leave_requests, score_items, student_item_scores, student_leave_requests, student_pass_fail_scores, student_premises_exit_requests, teaching_plan_slot_topics, teaching_plan_slots.
 Checked against Postgres on real rows: trigger fuzz 13,384 attempts (only the known explicit-NULL `approval_status` insert on exam_topic_sets differs) and UPDATE/DELETE policy parity for 5 actors (1,358 rows, 55 tests equal). Tables with no real rows (duty_*, student_pass_fail_scores, exam_topic_set_topics) are covered by unit tests only.
 `scripts/trigger-fuzz.py` now picks tables from the validate, set and after trigger files (it used to read only validate).
+
+### RLS translator fix: now() and intervals; card_slip_requests opened (107 tables)
+
+`pgsqlite.py` rendered `now()` as UTC-timestamp-text that sqlglot re-read as `CURRENT_TIMESTAMP AT TIME ZONE 'UTC'`, which the Bangkok rule then shifted by +7 hours, and `now() + '00:05:00'::interval` became string arithmetic. Both now build `strftime('%Y-%m-%dT%H:%M:%fZ','now'[, '+300 seconds'])` by hand (stored timestamps are UTC ISO text). Affected: exam attempt/answer window policies, the card slip insert policy, and the holder-seen helper. `policies.json` and `helpers.json` regenerated; `write.test.ts` covers the slip insert window. Genuine Bangkok-date uses (`AT TIME ZONE`) keep +7 hours.
+`card_slip_requests` (parents insert directly; only audit/touch triggers) is open for writes.
