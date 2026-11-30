@@ -4,13 +4,15 @@
   "compatibility_date": "2026-11-01",
   // Run near D1 (Singapore): every API request makes 1-2 sequential D1 calls, so Worker↔D1 distance costs more than user↔Worker.
   "placement": { "mode": "smart" },
-  "d1_databases": [{ "binding": "DB", "database_name": "helix-shadow", "database_id": "7803c574-5f22-4c38-9d3c-8cb62b14d53c" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "helix", "database_id": "de99a4b4-9aa1-4c9d-8fa5-b8d51be36cc9" }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "helix-files" }],
-  // Cron Triggers replace pg_cron (src/cron/index.ts). NOT enabled on the shadow deployment: they would grade, close and notify on a copy of production data.
-  // "triggers": { "crons": ["* * * * *", "*/5 * * * *", "5 17 * * *", "0 3 2 1 *"] },
+  // Cron Triggers replace pg_cron (src/cron/index.ts). Enabled at the 2026-11-30 cutover (they were off while this worker served a copy of production data).
+  "triggers": { "crons": ["* * * * *", "*/5 * * * *", "5 17 * * *", "0 3 2 1 *"] },
   "vars": {
     "SUPABASE_URL": "https://hncabywwkvdekongabln.supabase.co",
-    "ALLOWED_ORIGINS": "https://helix.adah.workers.dev,http://localhost:5555"
+    "ALLOWED_ORIGINS": "https://helix.adah.workers.dev,http://localhost:5555",
+    "STORAGE_AUTHZ": "d1",
+    "SUPABASE_BUCKETS": "*"
   }
   // Secrets (wrangler secret put): SUPABASE_ANON_KEY, SIGNING_SECRET
 }
