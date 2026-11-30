@@ -19,6 +19,9 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      TZ: Asia/Bangkok # the app tests assume school time
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }} # supabase-js is still imported, so the tests need them too
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,8 +41,6 @@ jobs:
           VITE_DB_BACKEND: worker
           VITE_AUTH_BACKEND: worker
           VITE_R2_BUCKETS: assignment-attachments,assignment-submissions,avatars,banners,card-slips,employee-documents,exam-question-images,leave-attachments,pos-products,school-assets,subject-covers,subject-documents,tuition-invoices
-          VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
           VITE_LINE_OA_URL: ${{ vars.VITE_LINE_OA_URL }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
