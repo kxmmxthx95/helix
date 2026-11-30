@@ -15,7 +15,7 @@ Not covered: files in the R2 bucket `helix-files` (uploads since the cutover; th
 
 ## Setup (done)
 
-GitHub secrets `CLOUDFLARE_API_TOKEN` (the same one the deploy uses; it must be allowed to edit D1), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `AGE_PUBLIC_KEY`, `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_USER_ID`; variable `CLOUDFLARE_ACCOUNT_ID`. The `age` private key is `~/helix-backup.key`: keep a copy in a password manager, offline; without it the backups cannot be opened.
+GitHub secrets `CLOUDFLARE_BACKUP_TOKEN` (its own token, permission Account → D1 → Edit only; the deploy token cannot export), `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ACCOUNT_ID`, `R2_BUCKET`, `AGE_PUBLIC_KEY`, `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_USER_ID`; variable `CLOUDFLARE_ACCOUNT_ID`. The `age` private key is `~/helix-backup.key`: keep a copy in a password manager, offline; without it the backups cannot be opened.
 
 ## Restore into a new database
 
