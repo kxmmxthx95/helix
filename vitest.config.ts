@@ -10,5 +10,7 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // node:test files of the standalone prototypes (run them with `node --test`); vitest finds no suite in them.
+    exclude: ["**/node_modules/**", "src/prototypes/**/*.test.mjs"],
   },
 });
