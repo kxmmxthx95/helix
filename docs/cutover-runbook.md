@@ -122,3 +122,12 @@ The load is slower than the first run's 67 s because that run stopped when the f
 
 * `node scripts/auth-burst.mjs 200` (set `API_URL`, `D1_NAME`, `WRANGLER_CONFIG` to aim at the rehearsal): 200 simultaneous logins all answered 200. First login of each user (bcrypt verify and rehash): 4.5 s total, p50 1.5 s, p95 4.5 s. After that (PBKDF2): 1.3 s total for all 200. Supabase Auth took about 15 s for the same crowd.
 * Admin, teacher and student tokens each read all 123 tables and views through `/q` with no error and nothing over 1.5 s, on the flattened policies.
+
+## Deploys from GitHub
+
+`.github/workflows/deploy.yml` runs on every push to `main`: tests, then `wrangler deploy` of the API worker, then the app build and `wrangler deploy` of the `helix` worker. Needed once:
+
+* secret `CLOUDFLARE_API_TOKEN`: dashboard → My Profile → API Tokens → Create Token → template "Edit Cloudflare Workers" (account resources: this account). `gh secret set CLOUDFLARE_API_TOKEN`.
+* variables `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`, `VITE_LINE_OA_URL` and secret `VITE_GOOGLE_MAPS_API_KEY` (all already set; the first two Supabase ones are only there because the build still imports supabase-js).
+
+The Vercel project still builds on every push too; turn its Git integration off (Vercel → project → Settings → Git) when the rollback window is over.
