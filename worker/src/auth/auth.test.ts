@@ -61,6 +61,20 @@ describe("passwords and tokens", () => {
 });
 
 describe("POST /auth/login", () => {
+  it("answers 429 before touching the database when the per-id or per-IP limiter says no, and keys them by login id and IP", async () => {
+    const seen: string[] = [];
+    const limiter = (ok: boolean) => ({ limit: async ({ key }: { key: string }) => { seen.push(key); return { success: ok }; } });
+    env = { ...env, LOGIN_LIMIT: limiter(true), LOGIN_IP_LIMIT: limiter(true) };
+    expect((await post("/auth/login", { loginId: " 1001 ", password: "pw-one", studentOnly: true }, { "cf-connecting-ip": "1.2.3.4" })).status).toBe(200);
+    expect(seen).toEqual(["1001", "1.2.3.4"]);
+    env = { ...env, LOGIN_LIMIT: limiter(false) };
+    const r = await post("/auth/login", { loginId: "1001", password: "pw-one", studentOnly: true }, { "cf-connecting-ip": "1.2.3.4" });
+    expect(r.status).toBe(429);
+    expect((await json(r)).error.code).toBe("over_request_rate_limit");
+    env = { ...env, LOGIN_LIMIT: limiter(true), LOGIN_IP_LIMIT: limiter(false) };
+    expect((await post("/auth/login", { loginId: "1001", password: "pw-one", studentOnly: true }, { "cf-connecting-ip": "1.2.3.4" })).status).toBe(429);
+  });
+
   it("signs a student in and returns the post-login data in the same response", async () => {
     const r = await login("1001", "pw-one");
     expect(r.status).toBe(200);

@@ -4,9 +4,15 @@ import { b64url } from "../lib";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "./password";
 import { ACCESS_TTL_S, signAccessToken, verifyAccessToken } from "./token";
 
+/** Workers Rate Limiting binding (`ratelimits` in wrangler.jsonc). Absent in tests and local dev: then there is no limit. */
+export interface Limiter { limit(o: { key: string }): Promise<{ success: boolean }> }
+
 export interface AuthEnv {
   DB?: D1Database;
   AUTH_JWT_SECRET?: string;
+  /** Logins per login id per minute (stops password guessing on one account) and per IP per minute (a school shares one IP, so this one is high). */
+  LOGIN_LIMIT?: Limiter;
+  LOGIN_IP_LIMIT?: Limiter;
 }
 
 const enc = new TextEncoder();
@@ -57,6 +63,9 @@ export async function login(req: Request, env: AuthEnv): Promise<Response> {
   if (typeof id !== "string" || typeof b.password !== "string" || !id.trim() || id.length > 200 || b.password.length > 500) {
     throw new ApiFailure(400, "invalid_credentials", "Invalid login credentials");
   }
+  const ip = req.headers.get("cf-connecting-ip");
+  const tries = await Promise.all([env.LOGIN_LIMIT?.limit({ key: id.trim().toLowerCase() }), ip ? env.LOGIN_IP_LIMIT?.limit({ key: ip }) : undefined]);
+  if (tries.some((t) => t?.success === false)) throw new ApiFailure(429, "over_request_rate_limit", "เข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่");
   const emails = typeof b.email === "string" ? [b.email.trim()] : candidates((b.loginId ?? "").trim(), b.studentOnly === true);
   const { results } = await db.prepare(`SELECT id, email, password_hash, banned_until FROM users WHERE email IN (${emails.map(() => "?").join(",")})`).bind(...emails).all<UserRow>();
   const user = emails.map((e) => results.find((r) => r.email === e)).find(Boolean);

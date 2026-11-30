@@ -20,6 +20,9 @@ export interface Env {
   SIGNING_SECRET: string;
   /** HMAC key for access tokens issued by /auth/login (wrangler secret put AUTH_JWT_SECRET). */
   AUTH_JWT_SECRET?: string;
+  /** Rate Limiting bindings for /auth/login (wrangler.jsonc `ratelimits`). */
+  LOGIN_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
+  LOGIN_IP_LIMIT?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** LINE Messaging API channel token and Web Push (VAPID) keys, for the notification drain (wrangler secret put …). */
   LINE_CHANNEL_ACCESS_TOKEN?: string;
   VAPID_PUBLIC_KEY?: string;
