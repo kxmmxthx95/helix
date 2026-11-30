@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fires N simultaneous logins at the API worker's /auth/login, twice: first against GoTrue-style bcrypt hashes (every user's first
 // login), then against the PBKDF2 hashes the first round left behind. Users are synthetic rows in the SHADOW D1 and are removed after.
-//   API_URL=https://helix-files.<you>.workers.dev node scripts/auth-burst.mjs [N=200]
+//   API_URL=https://helix-files.<you>.workers.dev node scripts/auth-burst.mjs [N=200]   (D1_NAME / WRANGLER_CONFIG to aim at another D1, e.g. a rehearsal one)
 // Compare with scripts/login-burst.mjs (Supabase Auth: ~13 logins/s, a 200-student class takes ~15 s).
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -14,7 +14,8 @@ if (!API) throw new Error("set API_URL");
 const N = Number(process.argv[2] ?? 200);
 const worker = new URL("../worker", import.meta.url).pathname;
 const bcrypt = createRequire(join(worker, "package.json"))("bcryptjs");
-const d1 = (arg) => execFileSync("npx", ["wrangler", "d1", "execute", "helix-shadow", "--remote", "-y", ...arg], { cwd: worker, stdio: ["ignore", "pipe", "pipe"] });
+const DB_NAME = process.env.D1_NAME ?? "helix-shadow", cfg = process.env.WRANGLER_CONFIG ? ["--config", process.env.WRANGLER_CONFIG] : [];
+const d1 = (arg) => execFileSync("npx", ["wrangler", "d1", "execute", DB_NAME, ...cfg, "--remote", "-y", ...arg], { cwd: worker, stdio: ["ignore", "pipe", "pipe"] });
 
 const password = "burst-" + Math.random().toString(36).slice(2, 10);
 const hash = bcrypt.hashSync(password, 10); // same cost as GoTrue's

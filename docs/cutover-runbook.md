@@ -106,3 +106,19 @@ What the rehearsal found (all fixed, in the repo):
 * **The data load writes about 100k rows (more with indexes): the free plan allows 100,000 row writes per day** and then every write, logins included, fails with "exceeded D1's free tier daily row write limit" until 00:00 UTC. The rehearsal hit it. Upgrade to Workers Paid (step 0.1) **before** the load, never after.
 
 After the fixes: a token for an admin, a teacher and a student each read all 123 tables and views through `/q` with no error and nothing over 1.5 s; password login from an imported bcrypt hash works (and rewrites it to PBKDF2).
+
+### Second rehearsal (2026-11-30, Workers Paid, fresh D1, current code)
+
+| Step | Time |
+|---|---|
+| export (129 tables, 105,213 rows) | 5 min 21 s |
+| schema | 7 s |
+| data load (10 files) | 3 min 42 s |
+| triggers (344) | 24 s |
+| d1-verify (all rows, triggers, views, 599 hashes equal) | 31 s |
+| **Total, frozen part** | **about 10 min** (plan the freeze for 15) |
+
+The load is slower than the first run's 67 s because that run stopped when the free plan's write limit hit; 3 min 42 s is the real figure.
+
+* `node scripts/auth-burst.mjs 200` (set `API_URL`, `D1_NAME`, `WRANGLER_CONFIG` to aim at the rehearsal): 200 simultaneous logins all answered 200. First login of each user (bcrypt verify and rehash): 4.5 s total, p50 1.5 s, p95 4.5 s. After that (PBKDF2): 1.3 s total for all 200. Supabase Auth took about 15 s for the same crowd.
+* Admin, teacher and student tokens each read all 123 tables and views through `/q` with no error and nothing over 1.5 s, on the flattened policies.
