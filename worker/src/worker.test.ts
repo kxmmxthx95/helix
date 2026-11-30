@@ -116,7 +116,7 @@ describe("files worker", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     // tampering with the path or the signature fails
     expect((await call(env, `/o/card-slips/s1/b.png${u.search}`)).status).toBe(403);
-    expect((await call(env, u.pathname + u.search.replace(/sig=./, "sig=X"))).status).toBe(403);
+    expect((await call(env, u.pathname + u.search.replace(/sig=(.)/, (_, c) => `sig=${c === "X" ? "Y" : "X"}`))).status).toBe(403);
     // an allowed path whose object does not exist is a 404, like Supabase
     allow("card-slips/s1/none.png:read");
     expect((await call(env, "/sign", { method: "POST", headers: auth, body: JSON.stringify({ bucket: "card-slips", path: "s1/none.png", expiresIn: 60 }) })).status).toBe(404);
