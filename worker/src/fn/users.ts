@@ -3,6 +3,7 @@ import type { ApiEnv } from "../api/query";
 import { authenticate } from "../api/identity";
 import { hashPassword } from "../auth/password";
 import { logEvent } from "../rpc/exam";
+import { storeFor, type StoreEnv } from "../storage/store";
 
 /**
  * Ports of the user-administration edge functions (invite-user, delete-user, update-user-phone, reset-password). They used Supabase Auth's admin API; here the
@@ -12,7 +13,7 @@ import { logEvent } from "../rpc/exam";
 const STUDENT_DOMAIN = "students.helix.internal", STAFF_DOMAIN = "staff.helix.internal";
 const syntheticEmail = (loginId: string, kind: "student" | "staff") => `${loginId}@${kind === "student" ? STUDENT_DOMAIN : STAFF_DOMAIN}`;
 
-type Env = ApiEnv & { SUPABASE_SERVICE_ROLE_KEY?: string };
+type Env = ApiEnv & { FILES?: R2Bucket; SUPABASE_BUCKETS?: string; SUPABASE_SERVICE_ROLE_KEY?: string };
 const bad = (status: number, error: string) => new ApiFailure(status, "fn_error", error);
 const isSuperAdmin = async (db: D1Database, uid: string) => !!(await db.prepare("SELECT 1 AS x FROM profile_roles WHERE profile_id = ? AND role = 'super_admin'").bind(uid).first());
 
@@ -43,15 +44,13 @@ type UserInput = {
   guardianStudentIds?: string[]; avatarBase64?: string; teacher_code: string | null; learning_area_id: string | null;
 };
 
-/** Best-effort photo upload to the Supabase Storage bucket (storage stays there): a failed upload leaves no photo, never blocks the account. */
+/** Best-effort photo upload to the `avatars` bucket (R2, or Supabase while SUPABASE_BUCKETS says so): a failed upload leaves no photo, never blocks the account. */
 async function uploadAvatar(env: Env, id: string, base64: string, f: typeof fetch): Promise<string | null> {
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) return null;
+  if (!env.FILES) return null;
   try {
-    const res = await f(`${env.SUPABASE_URL}/storage/v1/object/avatars/${id}`, {
-      method: "POST", headers: { authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: env.SUPABASE_SERVICE_ROLE_KEY, "content-type": "image/jpeg", "x-upsert": "true" },
-      body: Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)),
-    });
-    return res.ok ? id : null;
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    await storeFor(env as ApiEnv & StoreEnv, "avatars", f).put({ bucket: "avatars", path: id }, new Blob([bytes]).stream(), { type: "image/jpeg", upsert: true, size: bytes.length });
+    return id;
   } catch { return null; }
 }
 

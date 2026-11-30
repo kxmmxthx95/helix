@@ -20,18 +20,23 @@ const calls: string[] = [];
 const fetchStub = (async (url: string, init?: RequestInit) => {
   calls.push(`${init?.method ?? "GET"} ${url}`);
   if (url.includes("/auth/v1/user")) return Response.json({ id: JSON.parse(atob(((init!.headers as Record<string, string>).authorization ?? "").slice(7).split(".")[1]!)).sub });
-  if (url.includes("/object/sign/")) return Response.json({ signedURL: "/object/sign/subject-documents/lessons/a.pdf?token=T" });
-  if (url.includes("/object/subject-documents/")) return new Response(new Uint8Array(Math.min(storageSize, 64)), { headers: { "content-length": String(storageSize), "content-type": "application/pdf" } });
   return new Response("no", { status: 404 });
 }) as unknown as typeof fetch;
+const r2Gets: string[] = [];
+const fakeR2 = { async get(key: string) {
+  r2Gets.push(key);
+  if (key !== "subject-documents/lessons/a.pdf") return null;
+  return { size: storageSize, httpEtag: "e", body: new Blob([new Uint8Array(Math.min(storageSize, 64))]).stream(), writeHttpMetadata: (h: Headers) => h.set("content-type", "application/pdf") };
+} };
 const send = (as: string, body: object, srv = fakeServer()) => sendPrintEmail(new Request("https://w.test/fn/send-print-email", { method: "POST", headers: { authorization: `Bearer ${token(as)}` }, body: JSON.stringify(body) }), env, fetchStub, srv.connect).then((r) => ({ r, srv }));
 
 beforeEach(() => {
   const t = schemaDb();
   raw = t.raw;
-  env = { DB: t.d1, SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "x", SUPABASE_SERVICE_ROLE_KEY: "svc", GMAIL_USER: "u@x.test", GMAIL_APP_PASSWORD: "app-pass" };
+  env = { DB: t.d1, SUPABASE_URL: "https://sb.test", SUPABASE_ANON_KEY: "x", FILES: fakeR2, SIGNING_SECRET: "sig-secret", GMAIL_USER: "u@x.test", GMAIL_APP_PASSWORD: "app-pass" };
   vi.stubGlobal("fetch", fetchStub);
   calls.length = 0;
+  r2Gets.length = 0;
   storageSize = 1000;
   run("INSERT INTO departments(id,code,name) VALUES ('d','A','A')");
   run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES ('admin','สมหญิง','ใจดี',NULL), ('stu','s','t','d')");
@@ -49,7 +54,7 @@ describe("send-print-email", () => {
     expect(srv.data).toContain("Content-Type: application/pdf");
     expect(Buffer.from(srv.data.split("\r\n\r\n")[2]!.split("\r\n--")[0]!.replace(/\r\n/g, ""), "base64").toString()).toBe("ไฟล์: ใบงานที่ 1\nจำนวน: 3 ชุด\nหมายเหตุ: ขอสีขาวดำ\n\nส่งโดย สมหญิง ใจดี (Helix)");
     expect(rows("SELECT doc_title, copies, recipients, sent_by, status, error FROM doc_print_emails")).toEqual([{ doc_title: "ใบงานที่ 1", copies: 3, recipients: '["print@school.test","boss@school.test"]', sent_by: "admin", status: "sent", error: null }]);
-    expect(calls.find((c) => c.includes("/object/subject-documents/lessons/a.pdf"))).toBeTruthy();
+    expect(r2Gets).toEqual(["subject-documents/lessons/a.pdf"]);
   });
 
   it("a file too big to attach goes out as a 7-day link, without being downloaded; over 30 MB is refused", async () => {
@@ -57,7 +62,8 @@ describe("send-print-email", () => {
     const { r, srv } = await send("admin", { requestId: "r1", to: ["a@b.co"] });
     expect(r).toEqual({ ok: true });
     const text = Buffer.from(srv.data.split("\r\n\r\n")[2]!.split("\r\n--")[0]!.replace(/\r\n/g, ""), "base64").toString();
-    expect(text).toContain("https://sb.test/storage/v1/object/sign/subject-documents/lessons/a.pdf?token=T&download=" + encodeURIComponent("ใบงาน 1.pdf"));
+    expect(text).toMatch(/https:\/\/w\.test\/o\/subject-documents\/lessons\/a\.pdf\?exp=\d+&sig=[\w-]+&download=/);
+    expect(text).toContain("&download=" + encodeURIComponent("ใบงาน 1.pdf"));
     expect(srv.data).not.toContain("Content-Disposition: attachment");
     storageSize = 31 * 1024 * 1024;
     await expect(send("admin", { requestId: "r1", to: ["a@b.co"] })).rejects.toMatchObject({ status: 400, message: "ไฟล์ใหญ่เกิน 30MB ส่งทางอีเมลไม่ได้" });

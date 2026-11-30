@@ -4,9 +4,10 @@ import { sendPrintEmail } from "./print-email";
 import { generateExamQuestion } from "./exam-question";
 import { syncHolidaysFn } from "./holidays";
 import { posPin } from "./pos";
+import type { StoreEnv } from "../storage/store";
 import { deleteUser, inviteUser, resetPassword, updateUserPhone } from "./users";
 
-type Env = ApiEnv & { SUPABASE_SERVICE_ROLE_KEY?: string };
+type Env = ApiEnv & Partial<StoreEnv> & { SIGNING_SECRET?: string };
 const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<unknown>> = {
   "invite-user": inviteUser,
   "delete-user": deleteUser,
@@ -15,7 +16,7 @@ const FUNCTIONS: Record<string, (req: Request, env: Env) => Promise<unknown>> = 
   "pos-pin": posPin,
   "sync-holidays": syncHolidaysFn,
   "generate-exam-question": generateExamQuestion,
-  "send-print-email": (req, env) => sendPrintEmail(req, env),
+  "send-print-email": (req, env) => sendPrintEmail(req, env as Parameters<typeof sendPrintEmail>[1]),
 };
 
 export const FUNCTION_NAMES = Object.keys(FUNCTIONS).sort();

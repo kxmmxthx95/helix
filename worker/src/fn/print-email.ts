@@ -2,13 +2,15 @@ import { ApiFailure } from "../api/manifest";
 import { handleSelect, type ApiEnv } from "../api/query";
 import { authenticate } from "../api/identity";
 import { sendMail, type Connect } from "./smtp";
+import { sign } from "../lib";
+import { storeFor, type StoreEnv } from "../storage/store";
 
 /**
  * send-print-email (รายการพิมพ์): emails one queued document as an attachment from the shared Gmail account. Permission = the caller can read the print request
- * (the select policy of doc_print_requests, same as the tab), so the department scope matches. Files are in the Supabase Storage bucket `subject-documents`
- * (read with the service-role key); each attempt, sent or failed, is logged in doc_print_emails.
+ * (the select policy of doc_print_requests, same as the tab), so the department scope matches. Files are in the bucket `subject-documents`
+ * (R2 through the same store the /o routes use); each attempt, sent or failed, is logged in doc_print_emails.
  */
-type Env = ApiEnv & { GMAIL_USER?: string; GMAIL_APP_PASSWORD?: string; SUPABASE_SERVICE_ROLE_KEY?: string };
+type Env = ApiEnv & StoreEnv & { GMAIL_USER?: string; GMAIL_APP_PASSWORD?: string; SIGNING_SECRET: string };
 const BUCKET = "subject-documents";
 const MAX_BYTES = 30 * 1024 * 1024; // the bucket's own limit
 const MAX_ATTACH_BYTES = 18 * 1024 * 1024; // Gmail takes 25 MB per message and base64 adds a third: bigger files go out as a download link
@@ -16,7 +18,6 @@ const LINK_TTL_SECONDS = 7 * 24 * 3600;
 const MAX_RECIPIENTS = 5;
 const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
 const fail = (status: number, error: string) => new ApiFailure(status, "fn_error", error);
-const objectUrl = (env: Env, path: string, kind = "") => `${env.SUPABASE_URL}/storage/v1/object/${kind}${BUCKET}/${path.split("/").map(encodeURIComponent).join("/")}`;
 
 export async function sendPrintEmail(req: Request, env: Env, f: typeof fetch = fetch, connect?: Connect): Promise<{ ok: true }> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");
@@ -42,23 +43,19 @@ export async function sendPrintEmail(req: Request, env: Env, f: typeof fetch = f
   const request = sel.data as { id: string; department_id: string | null; copies: number; note: string | null; doc_files: { title: string; file_name: string; file_path: string } | null } | null;
   const file = request?.doc_files;
   if (!request || !file) throw fail(404, "ไม่พบคำขอพิมพ์หรือไม่มีสิทธิ์ดูไฟล์นี้");
-  if (!env.SUPABASE_SERVICE_ROLE_KEY) throw fail(500, "ดาวน์โหลดไฟล์ไม่สำเร็จ");
-  const storage = { authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`, apikey: env.SUPABASE_SERVICE_ROLE_KEY };
-
-  const dl = await f(objectUrl(env, file.file_path), { headers: storage });
-  if (!dl.ok) throw fail(500, "ดาวน์โหลดไฟล์ไม่สำเร็จ");
-  const size = Number(dl.headers.get("content-length") ?? NaN);
-  if (size > MAX_BYTES) { await dl.body?.cancel(); throw fail(400, "ไฟล์ใหญ่เกิน 30MB ส่งทางอีเมลไม่ได้"); }
+  const obj = await storeFor(env, BUCKET, f).get({ bucket: BUCKET, path: file.file_path });
+  if (!obj) throw fail(500, "ดาวน์โหลดไฟล์ไม่สำเร็จ");
+  const size = obj.meta.size ?? NaN;
+  if (size > MAX_BYTES) { await obj.body?.cancel(); throw fail(400, "ไฟล์ใหญ่เกิน 30MB ส่งทางอีเมลไม่ได้"); }
   const asLink = size > MAX_ATTACH_BYTES;
   let content: Uint8Array | null = null, signed = "";
   if (asLink) {
-    await dl.body?.cancel(); // only the size mattered
-    const s = await f(objectUrl(env, file.file_path, "sign/"), { method: "POST", headers: { ...storage, "content-type": "application/json" }, body: JSON.stringify({ expiresIn: LINK_TTL_SECONDS }) });
-    const j = s.ok ? ((await s.json()) as { signedURL?: string }) : null;
-    if (!j?.signedURL) throw fail(500, "สร้างลิงก์ดาวน์โหลดไม่สำเร็จ");
-    signed = `${env.SUPABASE_URL}/storage/v1${j.signedURL}&download=${encodeURIComponent(file.file_name)}`;
+    await obj.body?.cancel(); // only the size mattered
+    const exp = Math.floor(Date.now() / 1000) + LINK_TTL_SECONDS;
+    const sig = await sign(env.SIGNING_SECRET, BUCKET, file.file_path, exp, file.file_name);
+    signed = `${new URL(req.url).origin}/o/${BUCKET}/${file.file_path.split("/").map(encodeURIComponent).join("/")}?exp=${exp}&sig=${sig}&download=${encodeURIComponent(file.file_name)}`;
   } else {
-    content = new Uint8Array(await dl.arrayBuffer());
+    content = new Uint8Array(await new Response(obj.body).arrayBuffer());
     if (content.length > MAX_BYTES) throw fail(400, "ไฟล์ใหญ่เกิน 30MB ส่งทางอีเมลไม่ได้");
   }
 
@@ -76,7 +73,7 @@ export async function sendPrintEmail(req: Request, env: Env, f: typeof fetch = f
   try {
     await sendMail({ host: "smtp.gmail.com", port: 465, user: env.GMAIL_USER, pass: env.GMAIL_APP_PASSWORD }, {
       from: { name: `Helix (${sender})`, address: env.GMAIL_USER }, to, subject: `ขอให้พิมพ์เอกสาร: ${file.title} (${request.copies} ชุด)`, text: lines.join("\n"),
-      attachments: content ? [{ filename: file.file_name, contentType: dl.headers.get("content-type") || "application/octet-stream", content }] : [],
+      attachments: content ? [{ filename: file.file_name, contentType: obj.meta.type || "application/octet-stream", content }] : [],
     }, connect);
   } catch (e) {
     await record("failed", (e as Error).message.slice(0, 500));

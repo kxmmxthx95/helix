@@ -11,8 +11,7 @@
   "vars": {
     "SUPABASE_URL": "https://hncabywwkvdekongabln.supabase.co",
     "ALLOWED_ORIGINS": "https://helix.adah.workers.dev,http://localhost:5555",
-    "STORAGE_AUTHZ": "d1",
-    "SUPABASE_BUCKETS": "*"
+    "STORAGE_AUTHZ": "d1"
   }
   // Secrets (wrangler secret put): SUPABASE_ANON_KEY, SIGNING_SECRET
 }
