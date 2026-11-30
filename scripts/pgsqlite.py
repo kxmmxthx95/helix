@@ -267,6 +267,24 @@ def settle(node: exp.Expression) -> exp.Expression:
     return node
 
 
+def flatten(node: exp.Expression) -> exp.Expression:
+    """`(SELECT <expr>)` with nothing else (what inlining a scalar helper leaves) -> `(<expr>)`. SQLite counts nested subqueries in an expression's depth and D1 caps it at 100:
+    without this the exam-bank policies overflowed it (scripts/policy-depth.py guards it)."""
+    def f(n):
+        if isinstance(n, exp.Subquery) and isinstance(n.this, exp.Select) and not n.args.get("alias"):
+            sel = n.this
+            if len(sel.expressions) == 1 and not any(v for k, v in sel.args.items() if k != "expressions"):
+                e = sel.expressions[0]
+                return e if isinstance(e, (exp.Exists, exp.Paren, exp.Column, exp.Literal)) else exp.Paren(this=e)
+        return n
+    for _ in range(30):  # transform() does not revisit the children of a node it replaced: repeat until nothing changes
+        nxt = node.transform(f)
+        if nxt.sql() == node.sql():
+            break
+        node = nxt
+    return node
+
+
 def render(node: exp.Expression) -> str:
     return node.sql(dialect="sqlite")
 
@@ -275,7 +293,7 @@ def translate(text: str, ctx: str, table: str):
     try:
         parsed = parse_expr(text)
         rename(parsed, {table: OUTER}, fresh=False)
-        e = settle(inline(parsed, OUTER))
+        e = flatten(settle(inline(parsed, OUTER)))
         s = render(e)
     except Exception as ex:  # parser limits: report, never guess
         problems.append(f"{ctx}: {type(ex).__name__}: {str(ex)[:120]}")

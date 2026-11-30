@@ -28,3 +28,4 @@ supabase/.temp/
 *.sqlite
 *.sqlite-journal
 d1-import/
+worker/wrangler.rehearsal.jsonc

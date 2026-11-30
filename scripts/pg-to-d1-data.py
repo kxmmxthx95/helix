@@ -19,12 +19,13 @@ PAGE, GROUP_ROWS = 1000, 3000
 
 
 def q(sql: str):
-    p = subprocess.run(["supabase", "db", "query", "--linked", sql], capture_output=True, text=True, stdin=subprocess.DEVNULL)
-    t = p.stdout + p.stderr
-    try:
-        return json.loads(t[t.index("{"): t.rindex("}") + 1], parse_float=Decimal)["rows"]
-    except Exception:
-        sys.exit(f"query failed:\n{t[:600]}")
+    for attempt in range(3):  # the CLI sometimes fails or adds text after the JSON (login-role / rate-limit notices): parse the first JSON object of stdout only, retry
+        p = subprocess.run(["supabase", "db", "query", "--linked", sql], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+        try:
+            return json.JSONDecoder(parse_float=Decimal).raw_decode(p.stdout[p.stdout.index("{"):])[0]["rows"]
+        except Exception:
+            err = f"query failed (exit {p.returncode}):\n{p.stdout[:300]}\n--- stderr:\n{p.stderr[:600]}"
+    sys.exit(err)
 
 
 def ts(v):
@@ -51,7 +52,8 @@ def main(out: str):
     db.executescript((D1 / "schema.sql").read_text())
     db.execute("pragma foreign_keys=off")
 
-    tables = list(manifest)
+    views = {r[0] for r in db.execute("select name from sqlite_master where type = 'view'")}  # views are in the manifest (client types) but hold no rows of their own
+    tables = [t for t in manifest if t not in views]
     counts = {r["t"]: int(r["n"]) for r in q(" union all ".join(f"select '{t}' t, count(*) n from public.{t}" for t in tables))}
 
     def load(t, rows):

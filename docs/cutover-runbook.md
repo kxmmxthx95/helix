@@ -86,9 +86,23 @@ Keep Supabase frozen 30 days, then phase 7 (downgrade to Free, kept for `subject
 
 ## Rehearsal timings
 
-| Step | Seconds |
+Measured 2026-11-30 on a throwaway D1 (`helix-rehearsal`, Singapore) from a laptop in Thailand, against the live Supabase (not frozen, so two tables drifted by 2 rows during the copy, which a frozen cutover will not see):
+
+| Step | Time |
 |---|---|
-| schema | |
-| data load | |
-| triggers | |
-| d1-verify | |
+| export from Postgres (`pg-to-d1-data.py`, 127 tables, 96,764 rows, 599 bcrypt hashes, all checks passed apart from the live drift) | 5 min 30 s |
+| schema | 8 s |
+| chunk the SQL (9 files, 35 MB) | 1 s |
+| data load | 67 s |
+| triggers (344) | 19 s |
+| d1-verify | 2 s after the fix below (all 129 tables, 344 triggers, 4 views, 599 hashes equal) |
+| **Total, frozen part (export to verify)** | **about 7 min** |
+
+What the rehearsal found (all fixed, in the repo):
+
+* `pg-to-d1-data.py` counted the 4 views as tables and died reading them; and the Supabase CLI sometimes adds text after its JSON: now it reads the first JSON object and retries.
+* `d1-verify.py` sent one compound SELECT of 129 terms: D1 allows fewer than 10 (now 5 per call).
+* **D1 caps an expression tree at depth 100** (local SQLite 1000, so no test noticed). 8 exam-bank / practice policies were over it and `/q` answered 500 for them on D1 (`Expression tree is too large`). `pgsqlite.py` now flattens `(SELECT <expr>)` wrappers and `scripts/policy-depth.py` fails if any table's combined policy exceeds depth 80: run it after every `pg-policies-to-d1.py`.
+* **The data load writes about 100k rows (more with indexes): the free plan allows 100,000 row writes per day** and then every write, logins included, fails with "exceeded D1's free tier daily row write limit" until 00:00 UTC. The rehearsal hit it. Upgrade to Workers Paid (step 0.1) **before** the load, never after.
+
+After the fixes: a token for an admin, a teacher and a student each read all 123 tables and views through `/q` with no error and nothing over 1.5 s; password login from an imported bcrypt hash works (and rewrites it to PBKDF2).
