@@ -45,12 +45,15 @@ beforeEach(() => {
   ins("plan_topics", { id: "pt1", lesson_id: "pl" });
   ins("plan_topics", { id: "pt2", lesson_id: "pl" });
   ins("academic_terms", { id: "term", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
-  for (const p of [1, 2]) for (const dow of [1, 2]) ins("period_definitions", { id: `pd${p}${dow}`, department_id: "d", day_of_week: dow, period_no: p, period_type: "teaching", start_time: `0${7 + p}:00`, end_time: `0${7 + p}:50` });
+  const baseVersion = (rows("SELECT id FROM timetable_versions WHERE department_id = 'd'")[0] as { id: string }).id;
+  for (const p of [1, 2]) for (const dow of [1, 2]) ins("period_definitions", { id: `pd${p}${dow}`, department_id: "d", version_id: baseVersion, day_of_week: dow, period_no: p, period_type: "teaching", start_time: `0${7 + p}:00`, end_time: `0${7 + p}:50` });
   for (const [id, teacher, room] of [["ta1", "t1", "c1"], ["ta2", "t1", "c2"]] as const) {
     ins("teaching_assignments", { id, teacher_id: teacher, classroom_id: room, subject_id: "sb", academic_year: 2569, term: 1, group_id: "co" }); // one teacher teaching two classes in the same period = a shared (group) lesson
     ins("schedule_entries", { id: "se-" + id + "-mon", teaching_assignment_id: id, day_of_week: 1, period_no: 1 });
+    ins("timetable_version_entries", { entry_id: "se-" + id + "-mon", version_id: baseVersion });
   }
   ins("schedule_entries", { id: "se-ta1-tue", teaching_assignment_id: "ta1", day_of_week: 2, period_no: 1 }); // only ta1 teaches on Tuesdays
+  ins("timetable_version_entries", { entry_id: "se-ta1-tue", version_id: baseVersion });
 });
 afterEach(() => vi.unstubAllGlobals());
 

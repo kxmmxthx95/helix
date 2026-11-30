@@ -1241,6 +1241,28 @@ export type PeriodDefinition = {
   label: string;
   start_time: string;
   end_time: string;
+  /** The timetable version this grid belongs to (worker/d1/migrations/0001_timetable_versions.sql). */
+  version_id: string;
+};
+
+/**
+ * A timetable as a whole (periods + which slots each class uses), valid from `effective_from` until the next active
+ * version of the same department. The base version ("ตารางเดิม") starts at 0001-01-01; a draft has no date and is in force nowhere.
+ */
+export type TimetableVersion = {
+  id: string;
+  department_id: string;
+  name: string;
+  status: "draft" | "active";
+  effective_from: string | null;
+  created_at: string;
+};
+
+/** One slot of a timetable version, with the room that version gives it. The slot (schedule_entries) itself never changes identity. */
+export type TimetableVersionEntry = {
+  version_id: string;
+  entry_id: string;
+  room_id: string | null;
 };
 
 /**
@@ -1864,6 +1886,8 @@ export type Database = {
       >;
       teaching_plan_slot_topics: Table<TeachingPlanSlotTopic, InsertOf<TeachingPlanSlotTopic, "position">>;
       period_definitions: Table<PeriodDefinition, InsertOf<PeriodDefinition, never>>;
+      timetable_versions: Table<TimetableVersion, InsertOf<TimetableVersion, "name" | "status" | "effective_from">>;
+      timetable_version_entries: Table<TimetableVersionEntry, InsertOf<TimetableVersionEntry, "room_id">>;
       schedule_entries: Table<ScheduleEntry, InsertOf<ScheduleEntry, "room_id">>;
       rooms: Table<Room, InsertOf<Room, "is_active">>;
       time_clock_records: Table<
@@ -2077,6 +2101,22 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      place_timetable_slot: {
+        Args: { p_version_id: string; p_assignment_id: string; p_day_of_week: number; p_period_no: number; p_room_id?: string | null };
+        Returns: string;
+      };
+      move_timetable_slot: {
+        Args: { p_version_id: string; p_entry_id: string; p_day_of_week: number; p_period_no: number };
+        Returns: string;
+      };
+      remove_timetable_slot: {
+        Args: { p_version_id: string; p_entry_id: string };
+        Returns: void;
+      };
+      set_timetable_slot_room: {
+        Args: { p_version_id: string; p_entry_id: string; p_room_id: string | null };
+        Returns: void;
+      };
       set_plan_link: {
         Args: { p_assignment: string; p_mates: string[] };
         Returns: { copied: number; skipped: number }[];

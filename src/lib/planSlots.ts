@@ -5,7 +5,8 @@ import type { AcademicTerm, TeachingAssignment } from "@/lib/database.types";
 // are YYYY-MM-DD strings handled in UTC so the user's timezone never shifts a day.
 
 export type SlotCell = { date: string; dayOfWeek: number; periodNo: number };
-type Entry = { day_of_week: number; period_no: number; start_time?: string; end_time?: string };
+/** `valid_from` / `valid_until` (exclusive) = the span of the timetable version the entry belongs to; absent = always. */
+type Entry = { day_of_week: number; period_no: number; start_time?: string; end_time?: string; valid_from?: string; valid_until?: string | null };
 export type PlanEvent = {
   start_date: string;
   end_date: string;
@@ -73,7 +74,7 @@ export function computeSlots(range: { start: string; end: string }, entries: Ent
   const out: SlotCell[] = [];
   for (let d = range.start; d <= range.end; d = addDays(d, 1)) {
     const dow = isoDow(d);
-    for (const e of entries) if (e.day_of_week === dow && !periodReplaced(d, e, events)) out.push({ date: d, dayOfWeek: dow, periodNo: e.period_no });
+    for (const e of entries) if (e.day_of_week === dow && (!e.valid_from || e.valid_from <= d) && (!e.valid_until || d < e.valid_until) && !periodReplaced(d, e, events)) out.push({ date: d, dayOfWeek: dow, periodNo: e.period_no });
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.periodNo - b.periodNo);
 }

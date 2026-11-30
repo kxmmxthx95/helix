@@ -3,6 +3,27 @@
 CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT, banned_until TEXT, last_sign_in_at TEXT, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')));
 -- Login sessions (phase 5). refresh_hash = sha256 of the opaque refresh token; prev_* keeps the last one for a short reuse window.
 CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, refresh_hash TEXT NOT NULL UNIQUE, prev_refresh_hash TEXT, rotated_at TEXT, created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')), last_used_at TEXT, revoked_at TEXT, user_agent TEXT);
+CREATE TABLE timetable_versions (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  department_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  effective_from TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  CHECK ((status IN ('draft', 'active'))),
+  CHECK (((status = 'active') = (effective_from IS NOT NULL))),
+  FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT
+);
+CREATE TABLE timetable_version_entries (
+  version_id TEXT NOT NULL,
+  entry_id TEXT NOT NULL,
+  room_id TEXT,
+  PRIMARY KEY (version_id, entry_id),
+  FOREIGN KEY (version_id) REFERENCES timetable_versions(id) ON DELETE CASCADE,
+  FOREIGN KEY (entry_id) REFERENCES schedule_entries(id) ON DELETE CASCADE,
+  FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE RESTRICT
+);
 CREATE INDEX sessions_user_idx ON sessions (user_id);
 
 CREATE TABLE academic_event_departments (
@@ -1024,11 +1045,13 @@ CREATE TABLE period_definitions (
   start_time TEXT NOT NULL,
   end_time TEXT NOT NULL,
   grade_level_id TEXT,
+  version_id TEXT,
   PRIMARY KEY (id),
   CHECK ((end_time > start_time)),
   CHECK (((day_of_week >= 1) AND (day_of_week <= 6))),
   FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
   FOREIGN KEY (grade_level_id) REFERENCES grade_levels(id) ON DELETE CASCADE,
+  FOREIGN KEY (version_id) REFERENCES timetable_versions(id) ON DELETE CASCADE,
   CHECK ((period_no > 0)),
   CHECK ((period_type IN ('teaching', 'break')))
 );
@@ -1895,8 +1918,6 @@ CREATE INDEX line_notifications_pending_idx ON line_notifications (status) WHERE
 CREATE INDEX period_attendance_records_schedule_entry_idx ON period_attendance_records (schedule_entry_id);
 CREATE INDEX period_attendance_records_student_date_idx ON period_attendance_records (student_id, date);
 CREATE INDEX period_definitions_dept_idx ON period_definitions (department_id);
-CREATE UNIQUE INDEX period_definitions_unique_default ON period_definitions (department_id, day_of_week, period_no) WHERE (grade_level_id IS NULL);
-CREATE UNIQUE INDEX period_definitions_unique_grade ON period_definitions (department_id, grade_level_id, day_of_week, period_no) WHERE (grade_level_id IS NOT NULL);
 CREATE INDEX plan_lesson_files_lesson_idx ON plan_lesson_files (lesson_id);
 CREATE INDEX plan_lesson_subjects_lesson_idx ON plan_lesson_subjects (lesson_id);
 CREATE INDEX plan_lessons_scope_idx ON plan_lessons (subject_id, grade_level_id, sort_order);
@@ -1959,8 +1980,16 @@ CREATE INDEX transfer_intakes_student_idx ON transfer_intakes (student_id);
 CREATE INDEX tuition_invoices_student_idx ON tuition_invoices (student_id);
 CREATE INDEX tuition_invoices_term_idx ON tuition_invoices (term_id);
 CREATE INDEX tuition_payments_invoice_idx ON tuition_payments (invoice_id);
+CREATE UNIQUE INDEX timetable_versions_dept_from ON timetable_versions (department_id, effective_from) WHERE (effective_from IS NOT NULL);
+CREATE INDEX timetable_version_entries_entry_idx ON timetable_version_entries (entry_id);
+CREATE UNIQUE INDEX period_definitions_unique_default ON period_definitions (version_id, day_of_week, period_no) WHERE (grade_level_id IS NULL);
+CREATE UNIQUE INDEX period_definitions_unique_grade ON period_definitions (version_id, grade_level_id, day_of_week, period_no) WHERE (grade_level_id IS NOT NULL);
+CREATE INDEX period_definitions_version_idx ON period_definitions (version_id);
 
 CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assignment_id, s.id AS student_id, COALESCE(gs.status, (SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = ta.id AND si.kind = 'collect' AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = s.id) AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = s.id)) THEN 'ร' END FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = ta.id AND par.student_id = s.id) m)) AS status, (gs.status IS NOT NULL) AS is_manual, sce.id AS enrollment_id FROM teaching_assignments ta JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year JOIN students s ON s.id = sce.student_id LEFT JOIN student_grade_status gs ON gs.teaching_assignment_id = ta.id AND gs.student_id = s.id WHERE COALESCE(gs.status, (SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = ta.id AND si.kind = 'collect' AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = s.id) AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = s.id)) THEN 'ร' END FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = ta.id AND par.student_id = s.id) m)) IS NOT NULL;
 CREATE VIEW exam_questions_for_attempt AS SELECT * FROM exam_questions;
 CREATE VIEW exam_question_choices_for_attempt AS SELECT * FROM exam_question_choices;
 CREATE VIEW profile_directory AS SELECT p.id, p.department_id, p.prefix, p.first_name, p.last_name, p.avatar_path, p.updated_at, p.is_active, p.teacher_code, p.learning_area_id, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.email END AS email, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.phone END AS phone FROM profiles p;
+CREATE VIEW schedule_entry_ctx AS SELECT se.id AS entry_id, se.day_of_week, se.period_no, ta.id AS teaching_assignment_id, ta.teacher_id, ta.classroom_id, ta.group_id, ta.academic_year, ta.term, c.grade_level_id, gl.department_id FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id;
+CREATE VIEW timetable_version_spans AS SELECT v.id AS version_id, v.department_id, v.effective_from AS valid_from, (SELECT MIN(n.effective_from) FROM timetable_versions n WHERE n.department_id = v.department_id AND n.status = 'active' AND n.effective_from > v.effective_from) AS valid_until FROM timetable_versions v WHERE v.status = 'active';
+CREATE VIEW timetable_entry_spans AS SELECT m.entry_id, m.version_id, s.department_id, s.valid_from, s.valid_until FROM timetable_version_entries m JOIN timetable_version_spans s ON s.version_id = m.version_id;

@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { useProfilesByIds } from "@/hooks/usePractice";
 import { BuildingIcon, Search, ChevronDown, DocumentTextIcon, DownloadIcon, FunnelIcon, InfoIcon, PersonIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
@@ -7,14 +6,14 @@ import { useToast } from "@/components/Toast";
 import { Avatar, Button, Input, Select, Spinner, Switch } from "@/components/ui";
 import { avatarUrl } from "@/hooks/useAvatar";
 import { useSubjects } from "@/hooks/useCurriculum";
+import { useAllDepartmentPeriods } from "@/hooks/usePeriodDefinitions";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
 import { useClassroomSchedule, useDepartmentSchedule, useRooms } from "@/hooks/useSchedule";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import type { ProfileRow } from "@/hooks/useProfiles";
-import { profileFullName, type Classroom, type PeriodDefinition } from "@/lib/database.types";
+import { profileFullName, type Classroom } from "@/lib/database.types";
 import { gradeShortLabel } from "@/lib/gradeLevels";
-import { supabase } from "@/lib/supabase";
 import { downloadTimetablePdf, type PdfSheet } from "@/lib/timetablePdf";
 import { cn } from "@/lib/utils";
 
@@ -69,14 +68,7 @@ function ExportBody({
     subjectType: "",
     includeInactive: true,
   });
-  const { data: allPeriods = [] } = useQuery({
-    queryKey: ["period_definitions", departmentId, "all"],
-    queryFn: async (): Promise<PeriodDefinition[]> => {
-      const { data, error } = await supabase.from("period_definitions").select("*").eq("department_id", departmentId);
-      if (error) throw error;
-      return data;
-    },
-  });
+  const { data: allPeriods = [] } = useAllDepartmentPeriods(departmentId);
   const deptSchedule = useDepartmentSchedule(departmentId, academicYear, term, !fixedClassroomId);
   const roomSchedule = useClassroomSchedule(fixedClassroomId ?? null, academicYear, term);
   const entries = (fixedClassroomId ? roomSchedule.data : deptSchedule.data) ?? [];

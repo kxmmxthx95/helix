@@ -15,8 +15,8 @@ export function teachingOrdinal(periods: { day_of_week: number; period_no: numbe
 }
 
 /** The period's time row for a grade: its own override if any, else the department default. */
-export function periodTimes(periods: PeriodDefinition[], gradeLevelId: string | null, day: number, periodNo: number) {
-  const rows = periods.filter((p) => p.day_of_week === day && p.period_no === periodNo);
+export function periodTimes(periods: PeriodDefinition[], gradeLevelId: string | null, day: number, periodNo: number, versionId?: string) {
+  const rows = periods.filter((p) => p.day_of_week === day && p.period_no === periodNo && (!versionId || !p.version_id || p.version_id === versionId));
   return (gradeLevelId ? rows.find((p) => p.grade_level_id === gradeLevelId) : undefined) ?? rows.find((p) => !p.grade_level_id);
 }
 
@@ -27,7 +27,7 @@ export function withTimes<T extends { day_of_week: number; period_no: number }>(
   gradeLevelId: string | null,
 ) {
   return entries.map((e) => {
-    const p = periodTimes(periods, gradeLevelId, e.day_of_week, e.period_no);
+    const p = periodTimes(periods, gradeLevelId, e.day_of_week, e.period_no, (e as { version_id?: string }).version_id);
     return p ? { ...e, start_time: p.start_time, end_time: p.end_time } : e;
   });
 }

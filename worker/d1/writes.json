@@ -111,6 +111,8 @@
   "teaching_plan_slots",
   "teaching_plan_units",
   "time_clock_records",
+  "timetable_version_entries",
+  "timetable_versions",
   "transfer_intakes",
   "tuition_invoices",
   "tuition_payments",

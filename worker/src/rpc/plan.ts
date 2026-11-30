@@ -32,7 +32,7 @@ async function copyPlan(c: Ctx, source: string, targets: string[]): Promise<{ co
     for (const s of slots) {
       const mine = await c.one<{ id: string; busy: number }>(
         `SELECT y.id, (y.completed_at IS NOT NULL OR EXISTS (SELECT 1 FROM teaching_plan_slot_topics z WHERE z.slot_id = y.id)) AS busy FROM teaching_plan_slots y WHERE y.teaching_assignment_id = ? AND y.slot_date = ? AND y.period_no = ?`, t, s.slot_date, s.period_no);
-      const hasPeriod = await c.one(`SELECT 1 AS v FROM schedule_entries WHERE teaching_assignment_id = ? AND period_no = ? AND day_of_week = ?`, t, s.period_no, isoDow(s.slot_date));
+      const hasPeriod = await c.one(`SELECT 1 AS v FROM schedule_entries se WHERE se.teaching_assignment_id = ? AND se.period_no = ? AND se.day_of_week = ? AND EXISTS (SELECT 1 FROM timetable_entry_spans sp WHERE sp.entry_id = se.id AND sp.valid_from <= ? AND (sp.valid_until IS NULL OR ? < sp.valid_until))`, t, s.period_no, isoDow(s.slot_date), s.slot_date, s.slot_date);
       if (!hasPeriod || (mine && mine.busy)) { skipped += s.n; continue; }
       const topics = await c.all<{ topic_id: string; position: number }>(`SELECT topic_id, position FROM teaching_plan_slot_topics WHERE slot_id = ? ORDER BY position`, s.id);
       const slotId = mine?.id ?? crypto.randomUUID();

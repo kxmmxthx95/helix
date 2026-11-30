@@ -55,8 +55,8 @@ export function StudentPeriodAttendanceSection({
 
   const { data: classroom } = useMyClassroom(student.id, academicYear);
   const { data: entries = [], isLoading: loadingEntries } =
-    useClassroomSchedule(classroom?.id ?? null, academicYear, term);
-  const { data: periods = [] } = useAllDepartmentPeriods(deptId);
+    useClassroomSchedule(classroom?.id ?? null, academicYear, term, { at: date });
+  const { data: periods = [] } = useAllDepartmentPeriods(deptId, { at: date });
   const { data: events = [] } = useAcademicEvents();
   const { data: subjects = [] } = useSubjectsByIds(
     [...new Set(entries.map((e) => e.teaching_assignment.subject_id))].sort(),

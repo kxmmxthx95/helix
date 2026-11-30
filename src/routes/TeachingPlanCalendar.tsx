@@ -15,7 +15,7 @@ import { useAcademicEvents, useAllAcademicTerms } from "@/hooks/useAcademicTerms
 import { useMyTeachingAssignments } from "@/hooks/useTeachingPlan";
 import { useSubjects } from "@/hooks/useCurriculum";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
-import { useDepartmentPeriods, usePeriodsForGrade } from "@/hooks/usePeriodDefinitions";
+import { useAllDepartmentPeriods, useDepartmentPeriods, usePeriodsForGrade } from "@/hooks/usePeriodDefinitions";
 import { useClassroomsByDepartment } from "@/hooks/useStatusManagement";
 import {
   groupByLesson,
@@ -77,6 +77,7 @@ export function TeachingPlanCalendar() {
   const { data: defaultPeriods = [] } = useDepartmentPeriods(departmentId);
   const { data: gradePeriods = [] } = usePeriodsForGrade(departmentId, found?.gradeLevelId ?? null);
   const periods = useMemo(() => mergePeriods(defaultPeriods, gradePeriods), [defaultPeriods, gradePeriods]);
+  const { data: allPeriods = [] } = useAllDepartmentPeriods(departmentId, { allVersions: true }); // times of every timetable version, for entries of past and future ones
   const { data: subjects = [] } = useSubjects({
     search: "",
     departmentId: departmentId ?? "",
@@ -139,8 +140,8 @@ export function TeachingPlanCalendar() {
     [events, departmentId, found?.gradeLevelId],
   );
   const cells = useMemo(
-    () => (range ? computeSlots(range, withTimes(entries, periods, found?.gradeLevelId ?? null), deptEvents) : []),
-    [range, entries, periods, deptEvents, found?.gradeLevelId],
+    () => (range ? computeSlots(range, withTimes(entries, allPeriods, found?.gradeLevelId ?? null), deptEvents) : []),
+    [range, entries, allPeriods, deptEvents, found?.gradeLevelId],
   );
   // Topics placed on a period that is no longer a lesson (a later holiday / replacing activity) — kept, but flagged for re-placing.
   const orphans = useMemo(() => {
@@ -170,7 +171,7 @@ export function TeachingPlanCalendar() {
       const m = myAssignments.find((a) => a.id === id);
       if (!m) continue;
       const entries = linkedEntries.filter((e) => e.teaching_assignment_id === id);
-      for (const c of computeSlots(range, withTimes(entries, periods, found?.gradeLevelId ?? null), deptEvents)) {
+      for (const c of computeSlots(range, withTimes(entries, allPeriods, found?.gradeLevelId ?? null), deptEvents)) {
         if (own.has(`${c.date}#${c.periodNo}`)) continue;
         const sl = linkedSlots.find((s) => s.teaching_assignment_id === id && s.slot_date === c.date && s.period_no === c.periodNo);
         out.set(c.date, [
@@ -190,7 +191,7 @@ export function TeachingPlanCalendar() {
       }
     }
     return out;
-  }, [range, linkedIds, linkedEntries, linkedSlots, cells, deptEvents, myAssignments, topics, label, periods, found?.gradeLevelId]);
+  }, [range, linkedIds, linkedEntries, linkedSlots, cells, deptEvents, myAssignments, topics, label, allPeriods, found?.gradeLevelId]);
 
   if (isLoading) {
     return (

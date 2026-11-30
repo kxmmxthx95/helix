@@ -1,79 +1,103 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo } from "react";
+import { currentVersionId, fetchTimetableVersions, useTimetableVersions } from "@/hooks/useTimetableVersions";
 import type { Room, ScheduleEntry, TeachingAssignment } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
+import { inForce, versionAt } from "@/lib/timetableVersion";
+import { todayIso } from "@/lib/utils";
 
 // ------------------------------------------------------------- schedule_entries
-// Weekly recurring placement of a teaching_assignment into a day+period slot
-// (see migration 0019). Fetched per classroom or per teacher, joined with the
-// assignment for display — the DB trigger (not this hook) enforces
-// conflicts, period validity, and term locks.
+// A schedule_entries row is a slot (assignment + day + period) that keeps its identity; a timetable version lists the slots it uses and the
+// room it gives each (timetable_version_entries). Reads return the rows of the version in force on `at` (default today) — or of one pinned
+// `versionId` (a draft being edited) — flattened so callers still see "an entry with its room". Writes go through the timetable RPCs
+// (one transaction each); the DB triggers (not these hooks) enforce conflicts, period validity and term locks inside a version.
 
 export type ScheduleEntryRow = ScheduleEntry & {
+  /** The version this row was read from. */
+  version_id: string;
   teaching_assignment: Pick<
     TeachingAssignment,
     "teacher_id" | "subject_id" | "classroom_id" | "periods_per_week" | "group_id"
   >;
 };
 
+export type VersionOpts = { at?: string; versionId?: string };
+
+const ENTRY = "entry:schedule_entries!inner(*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id))";
+
 function mapRow(row: unknown): ScheduleEntryRow {
-  const r = row as ScheduleEntry & { teaching_assignments: ScheduleEntryRow["teaching_assignment"] };
-  const { teaching_assignments, ...rest } = r;
-  return { ...rest, teaching_assignment: teaching_assignments };
+  const r = row as { version_id: string; room_id: string | null; entry: ScheduleEntry & { teaching_assignments: ScheduleEntryRow["teaching_assignment"] } };
+  const { teaching_assignments, ...entry } = r.entry;
+  return { ...entry, room_id: r.room_id, version_id: r.version_id, teaching_assignment: teaching_assignments };
 }
 
-export function useClassroomSchedule(classroomId: string | null, academicYear: number, term: number | null) {
-  return useQuery({
+/** Rows of the version in force (versions load once and are shared by every schedule hook). */
+function useInForce<Q extends { data: ScheduleEntryRow[] | undefined; isLoading: boolean; isPending: boolean }>(q: Q, opts?: VersionOpts) {
+  const v = useTimetableVersions();
+  const data = useMemo(
+    () => (q.data && v.data ? inForce(q.data, v.data, opts?.at ?? todayIso(), opts?.versionId) : undefined),
+    [q.data, v.data, opts?.at, opts?.versionId],
+  );
+  return { ...q, data, isLoading: q.isLoading || v.isLoading, isPending: q.isPending || v.isPending };
+}
+
+export function useClassroomSchedule(classroomId: string | null, academicYear: number, term: number | null, opts?: VersionOpts) {
+  const q = useQuery({
     queryKey: ["schedule_entries", "by_classroom", classroomId, academicYear, term],
     enabled: !!classroomId,
     queryFn: async (): Promise<ScheduleEntryRow[]> => {
       let q = supabase
-        .from("schedule_entries")
-        .select("*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id)")
-        .eq("teaching_assignments.classroom_id", classroomId!)
-        .eq("teaching_assignments.academic_year", academicYear);
-      q = term === null ? q.is("teaching_assignments.term", null) : q.eq("teaching_assignments.term", term);
+        .from("timetable_version_entries")
+        .select(`version_id, room_id, ${ENTRY}`)
+        .eq("entry.teaching_assignments.classroom_id", classroomId!)
+        .eq("entry.teaching_assignments.academic_year", academicYear);
+      q = term === null ? q.is("entry.teaching_assignments.term", null) : q.eq("entry.teaching_assignments.term", term);
       const { data, error } = await q;
       if (error) throw error;
       return (data ?? []).map(mapRow);
     },
   });
+  return useInForce(q, opts);
 }
 
-export function useTeacherSchedule(teacherId: string | null, academicYear: number, term: number | null) {
-  return useQuery({
+export function useTeacherSchedule(teacherId: string | null, academicYear: number, term: number | null, opts?: VersionOpts) {
+  const q = useQuery({
     queryKey: ["schedule_entries", "by_teacher", teacherId, academicYear, term],
     enabled: !!teacherId,
     queryFn: async (): Promise<ScheduleEntryRow[]> => {
       let q = supabase
-        .from("schedule_entries")
-        .select("*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id)")
-        .eq("teaching_assignments.teacher_id", teacherId!)
-        .eq("teaching_assignments.academic_year", academicYear);
-      q = term === null ? q.is("teaching_assignments.term", null) : q.eq("teaching_assignments.term", term);
+        .from("timetable_version_entries")
+        .select(`version_id, room_id, ${ENTRY}`)
+        .eq("entry.teaching_assignments.teacher_id", teacherId!)
+        .eq("entry.teaching_assignments.academic_year", academicYear);
+      q = term === null ? q.is("entry.teaching_assignments.term", null) : q.eq("entry.teaching_assignments.term", term);
       const { data, error } = await q;
       if (error) throw error;
       return (data ?? []).map(mapRow);
     },
   });
+  return useInForce(q, opts);
 }
 
-/** Every placed entry of a department for one year/term. Also called directly to explain a conflict with fresh data. */
+/** Every placed entry of a department for one year/term, in every version (filter with inForce). Also called directly to explain a conflict with fresh data. */
 export async function fetchDepartmentSchedule(
   departmentId: string,
   academicYear: number,
   term: number | null,
+  opts?: VersionOpts,
 ): Promise<ScheduleEntryRow[]> {
   let q = supabase
-    .from("schedule_entries")
+    .from("timetable_version_entries")
     .select(
-      "*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id,academic_year,term,classroom:classrooms!inner(grade_level:grade_levels!inner(department_id)))",
+      "version_id, room_id, entry:schedule_entries!inner(*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id,academic_year,term,classroom:classrooms!inner(grade_level:grade_levels!inner(department_id))))",
     )
-    .eq("teaching_assignments.academic_year", academicYear)
-    .eq("teaching_assignments.classroom.grade_level.department_id", departmentId);
-  q = term === null ? q.is("teaching_assignments.term", null) : q.eq("teaching_assignments.term", term);
+    .eq("entry.teaching_assignments.academic_year", academicYear)
+    .eq("entry.teaching_assignments.classroom.grade_level.department_id", departmentId);
+  q = term === null ? q.is("entry.teaching_assignments.term", null) : q.eq("entry.teaching_assignments.term", term);
   const { data, error } = await q;
   if (error) throw error;
-  return (data ?? []).map(mapRow);
+  const rows = (data ?? []).map(mapRow);
+  return inForce(rows, await fetchTimetableVersions(departmentId), opts?.at ?? todayIso(), opts?.versionId);
 }
 
 /** The faint "other teachers" layer. Off until `enabled`. */
@@ -82,58 +106,103 @@ export function useDepartmentSchedule(
   academicYear: number,
   term: number | null,
   enabled: boolean,
+  opts?: VersionOpts,
 ) {
   return useQuery({
-    queryKey: ["schedule_entries", "by_department", departmentId, academicYear, term],
+    queryKey: ["schedule_entries", "by_department", departmentId, academicYear, term, opts?.at ?? null, opts?.versionId ?? null],
     enabled: enabled && !!departmentId,
-    queryFn: () => fetchDepartmentSchedule(departmentId!, academicYear, term),
+    queryFn: () => fetchDepartmentSchedule(departmentId!, academicYear, term, opts),
   });
 }
 
 export type ScheduleEntryDraft = Pick<ScheduleEntry, "teaching_assignment_id" | "day_of_week" | "period_no"> & {
   room_id?: string | null;
+  /** Default: the version in force today for the assignment's department. */
+  version_id?: string;
 };
+
+/** The version a write without an explicit version goes to: the one in force today for the assignment's department. */
+async function versionOfAssignment(assignmentId: string): Promise<string> {
+  const { data, error } = await supabase
+    .from("teaching_assignments")
+    .select("classroom:classrooms!inner(grade_level:grade_levels!inner(department_id))")
+    .eq("id", assignmentId)
+    .single();
+  if (error) throw error;
+  const dept = (data as unknown as { classroom: { grade_level: { department_id: string } } }).classroom.grade_level.department_id;
+  return currentVersionId(dept);
+}
+
+/** Same for an existing slot: the version in force today among the ones that list it. */
+async function versionOfEntry(entryId: string): Promise<string> {
+  const { data, error } = await supabase.from("timetable_version_entries").select("version_id").eq("entry_id", entryId);
+  if (error) throw error;
+  const mine = new Set((data ?? []).map((r) => r.version_id));
+  const versions = await fetchTimetableVersions();
+  const today = todayIso();
+  const current = [...new Set(versions.map((v) => v.department_id))].map((d) => versionAt(versions, d, today)?.id).find((id) => id && mine.has(id));
+  const id = current ?? [...mine][0];
+  if (!id) throw new Error("ไม่พบคาบนี้ในตารางสอน");
+  return id;
+}
 
 export function useCreateScheduleEntry() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (draft: ScheduleEntryDraft) => {
-      const { error } = await supabase.from("schedule_entries").insert(draft);
+      const { error } = await supabase.rpc("place_timetable_slot", {
+        p_version_id: draft.version_id ?? (await versionOfAssignment(draft.teaching_assignment_id)),
+        p_assignment_id: draft.teaching_assignment_id,
+        p_day_of_week: draft.day_of_week,
+        p_period_no: draft.period_no,
+        p_room_id: draft.room_id ?? null,
+      });
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["schedule_entries"] }),
   });
 }
 
-/** Drag-move: same assignment, new slot. The DB trigger re-checks period type, conflicts and term lock. */
+/** Drag-move: same assignment, new slot, in one version (the others keep the old slot). The DB trigger re-checks period type, conflicts and term lock. */
 export function useMoveScheduleEntry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, day_of_week, period_no }: { id: string; day_of_week: number; period_no: number }) => {
-      const { error } = await supabase.from("schedule_entries").update({ day_of_week, period_no }).eq("id", id);
+    mutationFn: async ({ id, day_of_week, period_no, version_id }: { id: string; day_of_week: number; period_no: number; version_id?: string }) => {
+      const { error } = await supabase.rpc("move_timetable_slot", {
+        p_version_id: version_id ?? (await versionOfEntry(id)),
+        p_entry_id: id,
+        p_day_of_week: day_of_week,
+        p_period_no: period_no,
+      });
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["schedule_entries"] }),
   });
 }
 
+/** Take a slot out of one version; the slot row itself stays while attendance or a cover still points at it. */
 export function useDeleteScheduleEntry() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("schedule_entries").delete().eq("id", id);
+    mutationFn: async (arg: string | { id: string; version_id?: string }) => {
+      const { id, version_id } = typeof arg === "string" ? { id: arg, version_id: undefined } : arg;
+      const { error } = await supabase.rpc("remove_timetable_slot", { p_version_id: version_id ?? (await versionOfEntry(id)), p_entry_id: id });
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["schedule_entries"] }),
   });
 }
 
-/** Set or clear the physical room of a placed entry. The DB trigger rejects a double-booked room. */
+/** Set or clear the physical room of a placed entry in one version. The DB trigger rejects a double-booked room. */
 export function useSetEntryRoom() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, room_id }: { id: string; room_id: string | null }) => {
-      const { error } = await supabase.from("schedule_entries").update({ room_id }).eq("id", id);
+    mutationFn: async ({ id, room_id, version_id }: { id: string; room_id: string | null; version_id?: string }) => {
+      const { error } = await supabase.rpc("set_timetable_slot_room", {
+        p_version_id: version_id ?? (await versionOfEntry(id)),
+        p_entry_id: id,
+        p_room_id: room_id,
+      });
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["schedule_entries"] }),

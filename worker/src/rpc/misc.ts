@@ -123,7 +123,7 @@ export const misc: Record<string, Rpc> = {
        UNION ALL
        SELECT NULL, se.id, 'คาบ ' || se.period_no || ' ' || gl.name || '/' || c.name, se.period_no
        FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id
-       WHERE ta.teacher_id = ?1 AND se.day_of_week = CAST(strftime('%u', ?2) AS INTEGER) AND ta.academic_year = (SELECT MAX(y.academic_year) FROM teaching_assignments y WHERE y.teacher_id = ?1)`, profile, date);
+       WHERE ta.teacher_id = ?1 AND se.day_of_week = CAST(strftime('%u', ?2) AS INTEGER) AND EXISTS (SELECT 1 FROM timetable_entry_spans sp WHERE sp.entry_id = se.id AND sp.valid_from <= ?2 AND (sp.valid_until IS NULL OR ?2 < sp.valid_until)) AND ta.academic_year = (SELECT MAX(y.academic_year) FROM teaching_assignments y WHERE y.teacher_id = ?1)`, profile, date);
   },
 
   /** Cover duties the caller took over from colleagues on leave. */
