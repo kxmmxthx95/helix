@@ -28,8 +28,11 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm ci --prefix worker
-      - name: Tests (app, then worker)
-        run: npm test && npm test --prefix worker
+      - name: Tests (app)
+        run: npm test
+      - name: Tests (worker)
+        run: npx vitest run
+        working-directory: worker
       - name: Deploy the API worker (helix-files)
         run: npx wrangler deploy
         working-directory: worker
