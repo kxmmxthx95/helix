@@ -1,4 +1,5 @@
-# Nightly backup of the Supabase project (free plan has no backups, and pauses after 7 idle days).
+# Nightly backup of the production database (Cloudflare D1 `helix`): full SQL export, age-encrypted, kept in R2 (bucket helix-backup).
+# D1 Time Travel (30 days, point in time) is the first line of recovery; this is the copy that lives outside the Cloudflare database itself.
 # Setup + restore steps: docs/BACKUP.md
 name: backup
 
@@ -16,77 +17,48 @@ concurrency: backup
 jobs:
   backup:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
     env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
       RCLONE_CONFIG_R2_TYPE: s3
       RCLONE_CONFIG_R2_PROVIDER: Cloudflare
       RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
       RCLONE_CONFIG_R2_ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
       RCLONE_CONFIG_R2_NO_CHECK_BUCKET: "true"
-      RCLONE_CONFIG_SB_TYPE: s3
-      RCLONE_CONFIG_SB_PROVIDER: Other
-      RCLONE_CONFIG_SB_ACCESS_KEY_ID: ${{ secrets.SB_S3_ACCESS_KEY_ID }}
-      RCLONE_CONFIG_SB_SECRET_ACCESS_KEY: ${{ secrets.SB_S3_SECRET_ACCESS_KEY }}
-      RCLONE_CONFIG_SB_ENDPOINT: ${{ secrets.SUPABASE_URL }}/storage/v1/s3
-      RCLONE_CONFIG_SB_REGION: ap-southeast-1
       BUCKET: ${{ secrets.R2_BUCKET }}
     steps:
-      - name: Tools (pg_dump 17 to match the server, age, rclone)
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: worker/package-lock.json }
+      - name: Tools (age, rclone, wrangler)
         run: |
-          sudo install -d /usr/share/postgresql-common/pgdg
-          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client-17 age rclone
-          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH" # the Ubuntu wrapper in /usr/bin picks v16
+          sudo apt-get install -y -qq age rclone
+          npm ci --prefix worker
           echo "DATE=$(TZ=Asia/Bangkok date +%F)" >> "$GITHUB_ENV"
 
-      - name: Keep-alive (a direct DB query counts as activity; anon has no table grants since migration 0194)
-        run: psql "${{ secrets.SUPABASE_DB_URL }}" -Atc "select 1"
-
-      - name: Dump database (public + auth + storage metadata)
+      - name: Export D1 (schema, triggers, data)
         run: |
-          pg_dump "${{ secrets.SUPABASE_DB_URL }}" -Fc --no-owner --no-privileges -n public -n auth -n storage -f db.dump
-          # Integrity: the archive must be readable and not tiny.
-          pg_restore -l db.dump > /dev/null
-          test "$(stat -c %s db.dump)" -gt 100000
-          age -r "${{ secrets.AGE_PUBLIC_KEY }}" -o "db-$DATE.dump.age" db.dump
-          rm db.dump
+          npx wrangler d1 export helix --remote --output "$RUNNER_TEMP/db.sql"
+          # Integrity: not tiny, and the main tables are in it.
+          test "$(stat -c %s "$RUNNER_TEMP/db.sql")" -gt 1000000
+          grep -q "CREATE TABLE profiles" "$RUNNER_TEMP/db.sql"
+          grep -q "CREATE TABLE audit_logs" "$RUNNER_TEMP/db.sql"
+          age -r "${{ secrets.AGE_PUBLIC_KEY }}" -o "db-$DATE.sql.age" "$RUNNER_TEMP/db.sql"
+          rm "$RUNNER_TEMP/db.sql"
+        working-directory: worker
 
-      - name: Upload dump + rotate (daily 14d, weekly 8w, monthly 12m)
+      - name: Upload + rotate (daily 14d, weekly 8w, monthly 12m)
         run: |
-          rclone copyto "db-$DATE.dump.age" "r2:$BUCKET/db/daily/db-$DATE.dump.age"
-          [ "$(date -d "$DATE" +%u)" = 7 ] && rclone copyto "db-$DATE.dump.age" "r2:$BUCKET/db/weekly/db-$DATE.dump.age"
-          [ "$(date -d "$DATE" +%d)" = 01 ] && rclone copyto "db-$DATE.dump.age" "r2:$BUCKET/db/monthly/db-$DATE.dump.age"
-          rclone delete "r2:$BUCKET/db/daily" --min-age 14d
-          rclone delete "r2:$BUCKET/db/weekly" --min-age 56d
-          rclone delete "r2:$BUCKET/db/monthly" --min-age 365d
+          rclone copyto "worker/db-$DATE.sql.age" "r2:$BUCKET/d1/daily/db-$DATE.sql.age"
+          [ "$(date -d "$DATE" +%u)" = 7 ] && rclone copyto "worker/db-$DATE.sql.age" "r2:$BUCKET/d1/weekly/db-$DATE.sql.age"
+          [ "$(date -d "$DATE" +%d)" = 01 ] && rclone copyto "worker/db-$DATE.sql.age" "r2:$BUCKET/d1/monthly/db-$DATE.sql.age"
+          rclone delete "r2:$BUCKET/d1/daily" --min-age 14d
+          rclone delete "r2:$BUCKET/d1/weekly" --min-age 56d
+          rclone delete "r2:$BUCKET/d1/monthly" --min-age 365d
           true
-
-      - name: Sync Storage buckets (deleted/overwritten files kept 30 days)
-        run: |
-          rclone sync sb: "r2:$BUCKET/storage" --backup-dir "r2:$BUCKET/storage-old/$DATE" --transfers 8
-          rclone delete "r2:$BUCKET/storage-old" --min-age 30d
-          rclone rmdirs "r2:$BUCKET/storage-old" --leave-root
-
-      - name: Usage check (free plan 500 MB db / 1 GB storage; warn at 80%)
-        run: |
-          db=$(psql "${{ secrets.SUPABASE_DB_URL }}" -Atc "select pg_database_size(current_database())")
-          st=$(psql "${{ secrets.SUPABASE_DB_URL }}" -Atc "select coalesce(sum((metadata->>'size')::bigint),0) from storage.objects")
-          echo "db=$((db/1048576)) MB storage=$((st/1048576)) MB"
-          msg=""
-          [ "$db" -gt $((400*1048576)) ] && msg="ฐานข้อมูล $((db/1048576)) MB เกิน 80% ของ 500 MB (แพลนฟรี) — ตัดสินใจ archive หรืออัปเกรด Pro"
-          [ "$st" -gt $((800*1048576)) ] && msg="$msg Storage $((st/1048576)) MB เกิน 80% ของ 1 GB (แพลนฟรี)"
-          echo "WARN=$msg" >> "$GITHUB_ENV"
-
-      - name: LINE warning (near the free-plan limit)
-        if: env.WARN != ''
-        continue-on-error: true # a spent LINE quota must not fail a backup that already succeeded
-        run: |
-          curl -fsS -X POST https://api.line.me/v2/bot/message/push \
-            -H "Authorization: Bearer ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}" -H "Content-Type: application/json" \
-            -d "$(jq -nc --arg to "${{ secrets.LINE_USER_ID }}" --arg t "Helix: $WARN" '{to:$to,messages:[{type:"text",text:$t}]}')"
 
       - name: Open a GitHub issue (backup failed)
         if: failure()
