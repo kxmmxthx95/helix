@@ -16,7 +16,7 @@ const yes = async (c: Ctx, name: string, ...args: unknown[]) => {
 };
 
 /** can_manage() and the version belongs to the caller's department (or the caller is school-wide) */
-async function mayEditVersion(c: Ctx, version: string) {
+export async function mayEditVersion(c: Ctx, version: string) {
   if (!(await yes(c, "can_manage"))) return false;
   const dept = c.helper("auth_department"), org = c.helper("is_org_wide");
   return !!(await c.one(`SELECT 1 AS v FROM timetable_versions v WHERE v.id = ? AND (${org.sql} OR v.department_id = ${dept.sql})`, version, ...org.params, ...dept.params));

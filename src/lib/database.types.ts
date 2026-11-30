@@ -1258,6 +1258,18 @@ export type TimetableVersion = {
   created_at: string;
 };
 
+/** What switching to a draft timetable from a date changes (preview_timetable_activation / activate_timetable). */
+export type TimetableActivationSummary = {
+  assignments: number;
+  moved: number;
+  dropped_slots: number;
+  dropped_topics: number;
+  skipped: number;
+  covers_cancelled: number;
+  confirmed_covers_on_removed_slots: number;
+  teachers: number;
+};
+
 /** One slot of a timetable version, with the room that version gives it. The slot (schedule_entries) itself never changes identity. */
 export type TimetableVersionEntry = {
   version_id: string;
@@ -2101,6 +2113,18 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      preview_timetable_activation: {
+        Args: { p_version_id: string; p_effective_from: string };
+        Returns: TimetableActivationSummary;
+      };
+      activate_timetable: {
+        Args: { p_version_id: string; p_effective_from: string };
+        Returns: TimetableActivationSummary & { activation_id: string };
+      };
+      undo_timetable_activation: {
+        Args: { p_version_id: string };
+        Returns: void;
+      };
       place_timetable_slot: {
         Args: { p_version_id: string; p_assignment_id: string; p_day_of_week: number; p_period_no: number; p_room_id?: string | null };
         Returns: string;

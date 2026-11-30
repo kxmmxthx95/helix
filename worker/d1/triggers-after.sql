@@ -241,25 +241,7 @@ CREATE TRIGGER vt_teaching_plan_slot_topics_check2_delete BEFORE DELETE ON teach
 END;
 -- mirror_slot_topic (insert): the same topic goes into every linked class's slot for that date/period, unless that slot is taught, already has other topics, or the topic does not fit there (those mates are skipped, as Postgres swallows the error)
 -- mirror_slot_topic (delete): the topic leaves the linked classes' slots; a slot left without topics goes too
-CREATE TRIGGER at_teaching_plan_slot_topics_mirror_del AFTER DELETE ON teaching_plan_slot_topics FOR EACH ROW BEGIN
-  DELETE FROM teaching_plan_slot_topics WHERE topic_id = OLD.topic_id AND slot_id IN (
-    SELECT y.id FROM teaching_plan_slots s JOIN teaching_assignments a ON a.id = s.teaching_assignment_id JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id
-      JOIN teaching_plan_slots y ON y.teaching_assignment_id = m.id AND y.slot_date = s.slot_date AND y.period_no = s.period_no
-    WHERE s.id = OLD.slot_id AND a.plan_group_id IS NOT NULL AND y.completed_at IS NULL AND NOT (SELECT COUNT(*) FROM academic_terms t WHERE t.department_id = (SELECT gl.department_id FROM teaching_assignments ta JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id WHERE ta.id = m.id) AND t.academic_year = (SELECT academic_year FROM teaching_assignments WHERE id = m.id) AND ((SELECT term FROM teaching_assignments WHERE id = m.id) IS NULL OR t.term_type = CASE (SELECT term FROM teaching_assignments WHERE id = m.id) WHEN 1 THEN 'term1' ELSE 'term2' END) AND t.status IN ('locked', 'archived')) > 0);
-  DELETE FROM teaching_plan_slots WHERE id IN (
-    SELECT y.id FROM teaching_plan_slots s JOIN teaching_assignments a ON a.id = s.teaching_assignment_id JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id
-      JOIN teaching_plan_slots y ON y.teaching_assignment_id = m.id AND y.slot_date = s.slot_date AND y.period_no = s.period_no
-    WHERE s.id = OLD.slot_id AND a.plan_group_id IS NOT NULL AND y.completed_at IS NULL AND NOT (SELECT COUNT(*) FROM academic_terms t WHERE t.department_id = (SELECT gl.department_id FROM teaching_assignments ta JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id WHERE ta.id = m.id) AND t.academic_year = (SELECT academic_year FROM teaching_assignments WHERE id = m.id) AND ((SELECT term FROM teaching_assignments WHERE id = m.id) IS NULL OR t.term_type = CASE (SELECT term FROM teaching_assignments WHERE id = m.id) WHEN 1 THEN 'term1' ELSE 'term2' END) AND t.status IN ('locked', 'archived')) > 0)
-    AND NOT EXISTS (SELECT 1 FROM teaching_plan_slot_topics x WHERE x.slot_id = teaching_plan_slots.id);
-END;
 -- mirror_slot_clear: deleting a slot clears the linked classes' slots of that date/period whose topics are all among its topics (and are not taught)
-CREATE TRIGGER at_teaching_plan_slots_mirror_clear BEFORE DELETE ON teaching_plan_slots FOR EACH ROW BEGIN
-  DELETE FROM teaching_plan_slots WHERE id IN (
-    SELECT y.id FROM teaching_assignments a JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id
-      JOIN teaching_plan_slots y ON y.teaching_assignment_id = m.id AND y.slot_date = OLD.slot_date AND y.period_no = OLD.period_no
-    WHERE a.id = OLD.teaching_assignment_id AND a.plan_group_id IS NOT NULL AND y.completed_at IS NULL AND NOT (SELECT COUNT(*) FROM academic_terms t WHERE t.department_id = (SELECT gl.department_id FROM teaching_assignments ta JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id WHERE ta.id = m.id) AND t.academic_year = (SELECT academic_year FROM teaching_assignments WHERE id = m.id) AND ((SELECT term FROM teaching_assignments WHERE id = m.id) IS NULL OR t.term_type = CASE (SELECT term FROM teaching_assignments WHERE id = m.id) WHEN 1 THEN 'term1' ELSE 'term2' END) AND t.status IN ('locked', 'archived')) > 0
-      AND NOT EXISTS (SELECT 1 FROM teaching_plan_slot_topics x WHERE x.slot_id = y.id AND x.topic_id NOT IN (SELECT topic_id FROM teaching_plan_slot_topics WHERE slot_id = OLD.id)));
-END;
 
 -- ===== batch 7: notification triggers (they only queue rows in line_notifications; sending is the line-notify worker's job) =====
 CREATE TRIGGER at_attendance_covers_notify_ins AFTER INSERT ON attendance_covers FOR EACH ROW BEGIN

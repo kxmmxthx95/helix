@@ -14,6 +14,7 @@ import { plan } from "./plan";
 import { pos } from "./pos";
 import { seating } from "./seating";
 import { timetable } from "./timetable";
+import { timetableActivation } from "./timetable-activation";
 
 /**
  * Ports of the Postgres functions the client calls with supabase.rpc(). Each handler does what the plpgsql did, as the caller
@@ -51,7 +52,7 @@ export function helper(name: string, who: Caller, args: unknown[]): Sql {
   return { sql, params };
 }
 
-export const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...pos, ...card, ...plan, ...timetable };
+export const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...pos, ...card, ...plan, ...timetable, ...timetableActivation };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");

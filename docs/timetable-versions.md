@@ -9,13 +9,21 @@ Why: the timetable used to be one weekly template per department, so changing it
 * Clash, period-type, room and term-lock checks run inside one version (`worker/d1/triggers-timetable.sql`). Triggers and queries that ask "what is scheduled on date D" use the spans (plan slots, daily-leave sync, event replacement, cover duties, `copy_plan_to_group`).
 * Edits go through RPCs (`worker/src/rpc/timetable.ts`): `place_timetable_slot`, `move_timetable_slot`, `remove_timetable_slot`, `set_timetable_slot_room`. A slot in no version is deleted unless attendance or a cover points at it.
 
-## Applying `0001_timetable_versions.sql` to production
+## Switching to a new timetable from a date (`worker/src/rpc/timetable-activation.ts`, migration `0002_timetable_activation.sql`)
+A manager builds a draft version (slots via the RPCs above), then:
+* `preview_timetable_activation(p_version_id, p_effective_from)` returns what would change, changing nothing;
+* `activate_timetable(...)` does it in one batch: untaught plan slots from D move to the new timetable's periods of the same assignment, in order (topics and notes with them; periods taken by a taught slot or a noted slot are skipped; holidays and replacing events have no period); topics with no period left are dropped; pending period covers from D whose slot is not in the new timetable are cancelled (confirmed ones are only counted in the preview); every teacher is queued a LINE message (affected ones with their counts); the draft becomes active from D. D must be tomorrow or later (Thailand time) and after the running timetable's start. Assignments whose term is locked or has no dates are skipped and counted.
+* `undo_timetable_activation(p_version_id)` until D: slots return to their cells, dropped topics are re-created, cancelled covers go back to pending, the version is a draft again, teachers are told. It refuses when a moved slot was taught or edited, or a new plan slot sits on an old cell.
+What moved is kept in `timetable_activation_moves / _dropped / _covers` (children of `timetable_activations`). The plan-mirroring triggers stand down during both calls (`_ctx.fixing`, raised again before each statement because the ported "set" triggers switch it off): each assignment moves by its own grid.
+
+## Applying the migrations to production
+`0001_timetable_versions.sql` then `0002_timetable_activation.sql` (apply together, they only add tables and triggers).
 `schedule_entries` is not rebuilt: `period_attendance_records` references it `ON DELETE RESTRICT` and D1 cannot switch foreign keys off.
 1. Rehearse on a copy of production (export → local D1/sqlite): row counts and hashes of `schedule_entries`, `period_attendance_records`, `attendance_covers`, `period_definitions` equal before and after; every `period_definitions` row has a version; one membership row per slot. (The same rehearsal passed on synthetic data on 2026-12-01; run it on real data before the real run.)
 2. Back up (nightly export or `wrangler d1 export`) and note the D1 Time Travel bookmark.
-3. `npx wrangler d1 migrations apply helix --remote` from `worker/`, immediately followed by the worker and app deploy: the previous app writes `period_definitions` without `version_id` and `schedule_entries` without a version, which the new triggers refuse.
+3. `npx wrangler d1 migrations apply helix --remote` from `worker/` (applies both), immediately followed by the worker and app deploy: the previous app writes `period_definitions` without `version_id` and `schedule_entries` without a version, which the new triggers refuse.
 4. `schedule_entries.room_id` is a leftover (the version row is the source of truth); drop it in a later migration once nothing reads it (SQLite cannot drop a column that has a foreign key, so it needs a rebuild: not urgent).
 
 ## Not built yet
-* Draft → "start from D" activation (shift untaught plan slots to the new timetable, cancel pending covers, notify, undo until D) and the screens for it.
+* The screens: create a draft (copy of the running timetable), edit it, preview, start from D, undo.
 * A guard that stops editing an *active* version's past: today the editor changes the version in force, as before.

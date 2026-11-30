@@ -246,6 +246,7 @@
   "tuition_term_amounts"
  ],
  "rpc": [
+  "activate_timetable",
   "add_exam_session_room",
   "add_exam_special_seat",
   "approve_exam_takeover",
@@ -299,6 +300,7 @@
   "pos_topup_cash",
   "pos_void",
   "practice_check",
+  "preview_timetable_activation",
   "remove_timetable_slot",
   "review_doc_file",
   "review_doc_task_file",
@@ -319,6 +321,7 @@
   "submit_exam_topic_set",
   "submit_no_exam_set",
   "submit_practice_attempt",
+  "undo_timetable_activation",
   "unlock_exam_code",
   "verify_exam_code"
  ],

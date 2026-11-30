@@ -24,6 +24,48 @@ CREATE TABLE timetable_version_entries (
   FOREIGN KEY (entry_id) REFERENCES schedule_entries(id) ON DELETE CASCADE,
   FOREIGN KEY (room_id) REFERENCES rooms(id) ON DELETE RESTRICT
 );
+CREATE TABLE timetable_activations (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  version_id TEXT NOT NULL,
+  department_id TEXT NOT NULL,
+  effective_from TEXT NOT NULL,
+  activated_by TEXT NOT NULL,
+  activated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  summary TEXT NOT NULL,
+  undone_at TEXT,
+  undone_by TEXT,
+  PRIMARY KEY (id),
+  FOREIGN KEY (version_id) REFERENCES timetable_versions(id) ON DELETE CASCADE,
+  FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT
+);
+CREATE TABLE timetable_activation_moves (
+  activation_id TEXT NOT NULL,
+  slot_id TEXT NOT NULL,
+  old_date TEXT NOT NULL,
+  old_period INTEGER NOT NULL,
+  new_date TEXT NOT NULL,
+  new_period INTEGER NOT NULL,
+  PRIMARY KEY (activation_id, slot_id),
+  FOREIGN KEY (activation_id) REFERENCES timetable_activations(id) ON DELETE CASCADE
+);
+CREATE TABLE timetable_activation_dropped (
+  activation_id TEXT NOT NULL,
+  slot_id TEXT NOT NULL,
+  teaching_assignment_id TEXT NOT NULL,
+  slot_date TEXT NOT NULL,
+  period_no INTEGER NOT NULL,
+  note TEXT,
+  created_at TEXT NOT NULL,
+  topics TEXT NOT NULL,
+  PRIMARY KEY (activation_id, slot_id),
+  FOREIGN KEY (activation_id) REFERENCES timetable_activations(id) ON DELETE CASCADE
+);
+CREATE TABLE timetable_activation_covers (
+  activation_id TEXT NOT NULL,
+  cover_id TEXT NOT NULL,
+  PRIMARY KEY (activation_id, cover_id),
+  FOREIGN KEY (activation_id) REFERENCES timetable_activations(id) ON DELETE CASCADE
+);
 CREATE INDEX sessions_user_idx ON sessions (user_id);
 
 CREATE TABLE academic_event_departments (
@@ -1985,6 +2027,7 @@ CREATE INDEX timetable_version_entries_entry_idx ON timetable_version_entries (e
 CREATE UNIQUE INDEX period_definitions_unique_default ON period_definitions (version_id, day_of_week, period_no) WHERE (grade_level_id IS NULL);
 CREATE UNIQUE INDEX period_definitions_unique_grade ON period_definitions (version_id, grade_level_id, day_of_week, period_no) WHERE (grade_level_id IS NOT NULL);
 CREATE INDEX period_definitions_version_idx ON period_definitions (version_id);
+CREATE UNIQUE INDEX timetable_activations_open ON timetable_activations (version_id) WHERE (undone_at IS NULL);
 
 CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assignment_id, s.id AS student_id, COALESCE(gs.status, (SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = ta.id AND si.kind = 'collect' AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = s.id) AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = s.id)) THEN 'ร' END FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = ta.id AND par.student_id = s.id) m)) AS status, (gs.status IS NOT NULL) AS is_manual, sce.id AS enrollment_id FROM teaching_assignments ta JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year JOIN students s ON s.id = sce.student_id LEFT JOIN student_grade_status gs ON gs.teaching_assignment_id = ta.id AND gs.student_id = s.id WHERE COALESCE(gs.status, (SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = ta.id AND si.kind = 'collect' AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = s.id) AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = s.id)) THEN 'ร' END FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate FROM period_attendance_records par JOIN schedule_entries se ON se.id = par.schedule_entry_id WHERE se.teaching_assignment_id = ta.id AND par.student_id = s.id) m)) IS NOT NULL;
 CREATE VIEW exam_questions_for_attempt AS SELECT * FROM exam_questions;

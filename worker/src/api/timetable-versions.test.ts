@@ -44,6 +44,11 @@ describe("timetable versions", () => {
     expect(m).toContain(readFileSync(new URL("../../d1/triggers-timetable.sql", import.meta.url), "utf8"));
   });
 
+  it("migration 0002 carries the activation trigger file verbatim", () => {
+    const m = readFileSync(new URL("../../d1/migrations/0002_timetable_activation.sql", import.meta.url), "utf8");
+    expect(m).toContain(readFileSync(new URL("../../d1/triggers-activation.sql", import.meta.url), "utf8"));
+  });
+
   it("a new department gets its base version", () => {
     expect(get("SELECT status, effective_from FROM timetable_versions WHERE department_id = 'd'")).toEqual({ status: "active", effective_from: "0001-01-01" });
   });
