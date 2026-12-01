@@ -107,4 +107,48 @@ describe("timetable slot RPCs", () => {
     expect(await rpc("place_timetable_slot", "other", args)).toMatchObject({ ok: false });
     expect(rows("SELECT count(*) n FROM schedule_entries")[0]!.n).toBe(0);
   });
+
+  it("a draft is a copy of the running timetable (grid and slots); slots of a locked term stay behind", async () => {
+    ins("academic_terms", { id: "t2", department_id: "d", academic_year: 2568, term_type: "term2", status: "upcoming" });
+    ins("teaching_assignments", { id: "old", teacher_id: "teacher", classroom_id: "c2", subject_id: "sb", academic_year: 2568, term: 2 });
+    await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1, p_room_id: "r1" });
+    await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "old", p_day_of_week: 1, p_period_no: 2 });
+    run("UPDATE academic_terms SET status = 'locked' WHERE id = 't2'");
+    const r = await rpc("create_timetable_draft", "boss", { p_department_id: "d", p_name: "ตารางเทอม 2" });
+    expect(r.ok).toBe(true);
+    expect(rows("SELECT name, status, effective_from FROM timetable_versions WHERE id = ?", r.data)[0]).toEqual({ name: "ตารางเทอม 2", status: "draft", effective_from: null });
+    expect(members(r.data)).toEqual([{ d: 1, p: 1, r: "r1" }]);
+    expect(rows("SELECT count(*) n FROM period_definitions WHERE version_id = ?", r.data)[0]!.n).toBe(2);
+    expect((await rpc("create_timetable_draft", "teacher", { p_department_id: "d" })).ok).toBe(false);
+    expect((await rpc("create_timetable_draft", "other", { p_department_id: "d" })).ok).toBe(false);
+  });
+
+  it("deleting a draft removes its slots unless another timetable or history uses them", async () => {
+    const e1 = (await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 })).data;
+    await rpc("place_timetable_slot", "boss", { p_version_id: "v2", p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 });
+    const e2 = (await rpc("place_timetable_slot", "boss", { p_version_id: "v2", p_assignment_id: "a2", p_day_of_week: 1, p_period_no: 2 })).data;
+    expect((await rpc("delete_timetable_draft", "boss", { p_version_id: "v2" })).ok).toBe(true);
+    expect(rows("SELECT id FROM schedule_entries").map((x) => x.id)).toEqual([e1]); // e2 was only in the draft
+    expect(rows("SELECT count(*) n FROM timetable_versions WHERE id = 'v2'")[0]!.n).toBe(0);
+    expect(rows("SELECT count(*) n FROM period_definitions WHERE version_id = 'v2'")[0]!.n).toBe(0);
+    expect(e2).toBeTruthy();
+    expect((await rpc("delete_timetable_draft", "boss", { p_version_id: base() })).ok).toBe(false); // a running timetable is not a draft
+  });
+
+  it("a timetable that is set to start later, or has been replaced, is not edited; one that is running keeps its history", async () => {
+    const e = (await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 })).data;
+    ins("students", { id: "s1", student_code: "1", first_name: "F", last_name: "L", department_id: "d" });
+    const e2 = (await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a2", p_day_of_week: 1, p_period_no: 2 })).data;
+    ins("period_attendance_records", { id: "pa", schedule_entry_id: e, student_id: "s1", date: "2026-11-23", status: "present" });
+    // running: a slot with attendance is protected, one without is free
+    expect(await rpc("remove_timetable_slot", "boss", { p_version_id: base(), p_entry_id: e })).toMatchObject({ ok: false, message: expect.stringMatching(/มีประวัติ/) });
+    expect(await rpc("move_timetable_slot", "boss", { p_version_id: base(), p_entry_id: e, p_day_of_week: 1, p_period_no: 2 })).toMatchObject({ ok: false });
+    expect((await rpc("remove_timetable_slot", "boss", { p_version_id: base(), p_entry_id: e2 })).ok).toBe(true);
+    // scheduled for the future: closed
+    run("UPDATE timetable_versions SET status = 'active', effective_from = '2999-01-01' WHERE id = 'v2'");
+    expect(await rpc("place_timetable_slot", "boss", { p_version_id: "v2", p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 })).toMatchObject({ ok: false, message: expect.stringMatching(/ยกเลิกการสลับ/) });
+    // replaced: closed
+    run("UPDATE timetable_versions SET effective_from = '2000-01-01' WHERE id = 'v2'");
+    expect(await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 2 })).toMatchObject({ ok: false, message: expect.stringMatching(/แทนที่/) });
+  });
 });

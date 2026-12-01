@@ -2,7 +2,7 @@ import type { Sql } from "../api/compile";
 import { computeSlots, eventApplies, type GridEntry, type PlanEvent, type Scoped } from "../../../src/lib/planGrid";
 import { NOW, fail } from "./common";
 import type { Ctx, Rpc } from "./index";
-import { mayEditVersion } from "./timetable";
+import { bkkToday, mayEditVersion } from "./timetable";
 
 /**
  * Switching a department to a draft timetable from a date D (docs/timetable-versions.md). One transaction:
@@ -16,7 +16,6 @@ import { mayEditVersion } from "./timetable";
  */
 
 const s = (c: Ctx, k: string) => String(c.args[k] ?? "");
-const bkkToday = () => new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
 const thaiDate = (d: string) => `${Number(d.slice(8, 10))}/${Number(d.slice(5, 7))}/${Number(d.slice(0, 4)) + 543}`;
 function chunks<T>(list: T[], n: number): T[][] {
   const out: T[][] = [];

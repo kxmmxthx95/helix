@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { currentVersionId, useVersionIdAt } from "@/hooks/useTimetableVersions";
+import { currentVersionId, usePinnedVersion, useVersionIdAt } from "@/hooks/useTimetableVersions";
 import type { PeriodDefinition } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 
@@ -15,7 +15,8 @@ type At = { at?: string; versionId?: string; /** every version's rows (to time e
 /** The version whose grid to read. */
 function useGridVersion(departmentId: string | null, opts?: At) {
   const cur = useVersionIdAt(departmentId, opts?.at);
-  return opts?.versionId ?? cur.versionId;
+  const pinned = usePinnedVersion();
+  return opts?.versionId ?? pinned ?? cur.versionId;
 }
 
 export function useDepartmentPeriods(departmentId: string | null, opts?: At) {
@@ -90,11 +91,12 @@ export type PeriodDefinitionDraft = Pick<
 
 export function useSavePeriodDefinition() {
   const qc = useQueryClient();
+  const pinned = usePinnedVersion();
   return useMutation({
     mutationFn: async ({ id, ...draft }: PeriodDefinitionDraft & { id?: string }) => {
       const { error } = id
         ? await supabase.from("period_definitions").update(draft).eq("id", id)
-        : await supabase.from("period_definitions").insert({ ...draft, version_id: draft.version_id ?? (await currentVersionId(draft.department_id)) });
+        : await supabase.from("period_definitions").insert({ ...draft, version_id: draft.version_id ?? pinned ?? (await currentVersionId(draft.department_id)) });
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["period_definitions"] }),
@@ -115,6 +117,7 @@ export function useDeletePeriodDefinition() {
 /** Quick-setup wizard: replace a scope's rows for the given days, then insert the generated set. */
 export function useGeneratePeriods() {
   const qc = useQueryClient();
+  const pinned = usePinnedVersion();
   return useMutation({
     mutationFn: async ({
       departmentId,
@@ -129,7 +132,7 @@ export function useGeneratePeriods() {
       rows: PeriodDefinitionDraft[];
       versionId?: string;
     }) => {
-      const version = versionId ?? (await currentVersionId(departmentId));
+      const version = versionId ?? pinned ?? (await currentVersionId(departmentId));
       let del = supabase.from("period_definitions").delete().eq("version_id", version).in("day_of_week", days);
       del = gradeLevelId ? del.eq("grade_level_id", gradeLevelId) : del.is("grade_level_id", null);
       const { error: delError } = await del;

@@ -16,6 +16,9 @@ A manager builds a draft version (slots via the RPCs above), then:
 * `undo_timetable_activation(p_version_id)` until D: slots return to their cells, dropped topics are re-created, cancelled covers go back to pending, the version is a draft again, teachers are told. It refuses when a moved slot was taught or edited, or a new plan slot sits on an old cell.
 What moved is kept in `timetable_activation_moves / _dropped / _covers` (children of `timetable_activations`). The plan-mirroring triggers stand down during both calls (`_ctx.fixing`, raised again before each statement because the ported "set" triggers switch it off): each assignment moves by its own grid.
 
+## The screen (Timetable page → "สลับตารางสอน")
+`src/components/TimetableVersionsSheet.tsx`: the running timetable, ones set to start (undo), drafts (open, start from a date after a preview, delete), earlier ones (view). "สร้างร่างจากตารางที่ใช้อยู่" = `create_timetable_draft` (copy of the grid and of the slots of terms not locked). Opening a version pins the editor to it (`PinnedVersionContext` in `src/hooks/useTimetableVersions.ts`; every schedule / period hook and mutation falls back to it, so the editor's call sites did not change). A draft is edited freely; one set to start or already replaced is read-only in the UI and refused by the RPCs; the running one keeps its history (a slot with attendance, a pending/confirmed cover or a taught plan slot cannot be moved or removed: the RPCs say to make a draft instead).
+
 ## Applying the migrations to production
 `0001_timetable_versions.sql` then `0002_timetable_activation.sql` (apply together, they only add tables and triggers).
 `schedule_entries` is not rebuilt: `period_attendance_records` references it `ON DELETE RESTRICT` and D1 cannot switch foreign keys off.
@@ -25,5 +28,5 @@ What moved is kept in `timetable_activation_moves / _dropped / _covers` (childre
 4. `schedule_entries.room_id` is a leftover (the version row is the source of truth); drop it in a later migration once nothing reads it (SQLite cannot drop a column that has a foreign key, so it needs a rebuild: not urgent).
 
 ## Not built yet
-* The screens: create a draft (copy of the running timetable), edit it, preview, start from D, undo.
-* A guard that stops editing an *active* version's past: today the editor changes the version in force, as before.
+* Direct writes to `period_definitions` of a started timetable are not refused by the database (the screen hides them; slot edits are guarded by the RPCs).
+* Not tried in a browser against real data yet (the migrations are not applied anywhere).

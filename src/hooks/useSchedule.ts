@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
-import { currentVersionId, fetchTimetableVersions, useTimetableVersions } from "@/hooks/useTimetableVersions";
+import { currentVersionId, fetchTimetableVersions, usePinnedVersion, useTimetableVersions } from "@/hooks/useTimetableVersions";
 import type { Room, ScheduleEntry, TeachingAssignment } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import { inForce, versionAt } from "@/lib/timetableVersion";
@@ -34,9 +34,11 @@ function mapRow(row: unknown): ScheduleEntryRow {
 /** Rows of the version in force (versions load once and are shared by every schedule hook). */
 function useInForce<Q extends { data: ScheduleEntryRow[] | undefined; isLoading: boolean; isPending: boolean }>(q: Q, opts?: VersionOpts) {
   const v = useTimetableVersions();
+  const pinned = usePinnedVersion();
+  const versionId = opts?.versionId ?? pinned;
   const data = useMemo(
-    () => (q.data && v.data ? inForce(q.data, v.data, opts?.at ?? todayIso(), opts?.versionId) : undefined),
-    [q.data, v.data, opts?.at, opts?.versionId],
+    () => (q.data && v.data ? inForce(q.data, v.data, opts?.at ?? todayIso(), versionId) : undefined),
+    [q.data, v.data, opts?.at, versionId],
   );
   return { ...q, data, isLoading: q.isLoading || v.isLoading, isPending: q.isPending || v.isPending };
 }
@@ -108,10 +110,12 @@ export function useDepartmentSchedule(
   enabled: boolean,
   opts?: VersionOpts,
 ) {
+  const pinned = usePinnedVersion();
+  const o = { ...opts, versionId: opts?.versionId ?? pinned };
   return useQuery({
-    queryKey: ["schedule_entries", "by_department", departmentId, academicYear, term, opts?.at ?? null, opts?.versionId ?? null],
+    queryKey: ["schedule_entries", "by_department", departmentId, academicYear, term, o.at ?? null, o.versionId ?? null],
     enabled: enabled && !!departmentId,
-    queryFn: () => fetchDepartmentSchedule(departmentId!, academicYear, term, opts),
+    queryFn: () => fetchDepartmentSchedule(departmentId!, academicYear, term, o),
   });
 }
 
@@ -148,10 +152,11 @@ async function versionOfEntry(entryId: string): Promise<string> {
 
 export function useCreateScheduleEntry() {
   const qc = useQueryClient();
+  const pinned = usePinnedVersion();
   return useMutation({
     mutationFn: async (draft: ScheduleEntryDraft) => {
       const { error } = await supabase.rpc("place_timetable_slot", {
-        p_version_id: draft.version_id ?? (await versionOfAssignment(draft.teaching_assignment_id)),
+        p_version_id: draft.version_id ?? pinned ?? (await versionOfAssignment(draft.teaching_assignment_id)),
         p_assignment_id: draft.teaching_assignment_id,
         p_day_of_week: draft.day_of_week,
         p_period_no: draft.period_no,
@@ -166,10 +171,11 @@ export function useCreateScheduleEntry() {
 /** Drag-move: same assignment, new slot, in one version (the others keep the old slot). The DB trigger re-checks period type, conflicts and term lock. */
 export function useMoveScheduleEntry() {
   const qc = useQueryClient();
+  const pinned = usePinnedVersion();
   return useMutation({
     mutationFn: async ({ id, day_of_week, period_no, version_id }: { id: string; day_of_week: number; period_no: number; version_id?: string }) => {
       const { error } = await supabase.rpc("move_timetable_slot", {
-        p_version_id: version_id ?? (await versionOfEntry(id)),
+        p_version_id: version_id ?? pinned ?? (await versionOfEntry(id)),
         p_entry_id: id,
         p_day_of_week: day_of_week,
         p_period_no: period_no,
@@ -183,10 +189,11 @@ export function useMoveScheduleEntry() {
 /** Take a slot out of one version; the slot row itself stays while attendance or a cover still points at it. */
 export function useDeleteScheduleEntry() {
   const qc = useQueryClient();
+  const pinned = usePinnedVersion();
   return useMutation({
     mutationFn: async (arg: string | { id: string; version_id?: string }) => {
       const { id, version_id } = typeof arg === "string" ? { id: arg, version_id: undefined } : arg;
-      const { error } = await supabase.rpc("remove_timetable_slot", { p_version_id: version_id ?? (await versionOfEntry(id)), p_entry_id: id });
+      const { error } = await supabase.rpc("remove_timetable_slot", { p_version_id: version_id ?? pinned ?? (await versionOfEntry(id)), p_entry_id: id });
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["schedule_entries"] }),
@@ -196,10 +203,11 @@ export function useDeleteScheduleEntry() {
 /** Set or clear the physical room of a placed entry in one version. The DB trigger rejects a double-booked room. */
 export function useSetEntryRoom() {
   const qc = useQueryClient();
+  const pinned = usePinnedVersion();
   return useMutation({
     mutationFn: async ({ id, room_id, version_id }: { id: string; room_id: string | null; version_id?: string }) => {
       const { error } = await supabase.rpc("set_timetable_slot_room", {
-        p_version_id: version_id ?? (await versionOfEntry(id)),
+        p_version_id: version_id ?? pinned ?? (await versionOfEntry(id)),
         p_entry_id: id,
         p_room_id: room_id,
       });

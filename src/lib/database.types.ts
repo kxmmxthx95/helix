@@ -2113,6 +2113,14 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      create_timetable_draft: {
+        Args: { p_department_id: string; p_name?: string };
+        Returns: string;
+      };
+      delete_timetable_draft: {
+        Args: { p_version_id: string };
+        Returns: void;
+      };
       preview_timetable_activation: {
         Args: { p_version_id: string; p_effective_from: string };
         Returns: TimetableActivationSummary;
