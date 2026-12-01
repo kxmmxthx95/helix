@@ -47,10 +47,10 @@ const SUBJECT_TYPE_ORDER: Record<SubjectType, number> = {
   activity: 2,
 };
 
-const SUBJECT_TYPE_DOT: Record<SubjectType, string> = {
-  basic: "bg-blue-500",
-  additional: "bg-pink-500",
-  activity: "bg-violet-500",
+const SUBJECT_TYPE_BADGE: Record<SubjectType, string> = {
+  basic: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+  additional: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
+  activity: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
 };
 
 /** ตัดเกรดปกติ vs ผ่าน/ไม่ผ่าน — settable per subject, defaults by subject_type. See migration 0023. */
@@ -145,6 +145,8 @@ export function Subjects() {
     filters.subjectType,
     filters.includeInactive ? "1" : "",
   ].filter(Boolean).length;
+  // No search text and no filter picked → show nothing yet (the list is only for filtered views).
+  const filtered = activeFilterCount > 0 || filters.search.trim() !== "";
 
   return (
     <div className="page-fill">
@@ -193,7 +195,7 @@ export function Subjects() {
         </div>
       </div>
 
-      {isLoading && (
+      {filtered && isLoading && (
         <div className="flex min-h-0 flex-1 flex-col gap-2" role="status" aria-label="กำลังโหลด">
           <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto lg:hidden">
             {[0, 1, 2].map((i) => (
@@ -248,13 +250,19 @@ export function Subjects() {
         </div>
       )}
 
-      {departmentId && rows && rows.length === 0 && (
+      {departmentId && !filtered && (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState title="ค้นหาหรือเลือกตัวกรอง" description="พิมพ์รหัสหรือชื่อวิชา หรือเลือกตัวกรองเพื่อดูรายวิชา" />
+        </div>
+      )}
+
+      {departmentId && filtered && rows && rows.length === 0 && (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="ไม่พบข้อมูล" description="ไม่พบรายวิชาตามเงื่อนไขที่เลือก" />
         </div>
       )}
 
-      {departmentId && rows && rows.length > 0 && (
+      {departmentId && filtered && rows && rows.length > 0 && (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
           <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto lg:hidden">
             {sortedRows.map((row) => (
@@ -280,8 +288,7 @@ export function Subjects() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="text-xs tabular-nums text-muted-foreground">{row.code}</span>
-                        <span className="flex items-center gap-1 text-xs">
-                          <span className={`size-2 rounded-full ${SUBJECT_TYPE_DOT[row.subject_type]}`} />
+                        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${SUBJECT_TYPE_BADGE[row.subject_type]}`}>
                           {SUBJECT_TYPE_LABEL[row.subject_type]}
                         </span>
                         {!row.is_active && (
@@ -378,9 +385,8 @@ export function Subjects() {
                       <td className="px-3 py-0">{row.credits}</td>
                       <td className="px-3 py-0">{row.hours_per_week}</td>
                       <td className="px-3 py-0">
-                        <span className="flex items-center gap-1.5">
-                          <span className={`size-2 rounded-full ${SUBJECT_TYPE_DOT[row.subject_type]}`} />
-                          <span className="text-xs">{SUBJECT_TYPE_LABEL[row.subject_type]}</span>
+                        <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${SUBJECT_TYPE_BADGE[row.subject_type]}`}>
+                          {SUBJECT_TYPE_LABEL[row.subject_type]}
                         </span>
                       </td>
                       {mayEdit && (

@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import {
   BookIcon,
   CalendarIcon,
   CheckboxIcon,
+  ChevronBack,
   ChevronForward,
   LinkIcon,
   Plus,
@@ -56,7 +57,7 @@ import {
   useUpdateTeachingAssignmentPeriods,
 } from "@/hooks/useTeachingLoad";
 import { profileFullName, type Classroom, type GradeLevel, type Subject, type TeachingAssignment } from "@/lib/database.types";
-import { gradeShortLabel } from "@/lib/gradeLevels";
+import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
 import { canManage, canManageAcademic, isDeptHead, isOrgWide } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -127,17 +128,17 @@ export function TeachingLoad() {
         )}
 
         {splitsByTerm ? (
-          <div className="inline-flex h-8 gap-1 rounded-lg border border-border p-0.5">
+          <div role="tablist" aria-label="ภาคเรียน" className="flex shrink-0 rounded-lg bg-muted p-0.5">
             {[1, 2].map((t) => (
               <button
                 key={t}
                 type="button"
+                role="tab"
+                aria-selected={term === t}
                 onClick={() => setTerm(t as 1 | 2)}
                 className={cn(
-                  "inline-flex h-full shrink-0 items-center justify-center rounded-md px-3 text-xs font-medium transition-colors",
-                  term === t
-                    ? "bg-foreground/10 text-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                  "flex h-9 items-center justify-center rounded-md px-3.5 text-[13px] font-medium transition-colors md:h-7",
+                  term === t ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {TERM_LABEL[t]}/{academicYear}
@@ -189,6 +190,23 @@ function loadStatus(
   return "ok";
 }
 
+/** Load vs the department's min/max rule: fill = periods, tick = minimum. Hidden when the department sets no rule. */
+function LoadMeter({ value, min, max, className }: { value: number; min: number | null; max: number | null; className?: string }) {
+  if (min === null && max === null) return null;
+  const cap = Math.max(max ?? 0, min ?? 0, value, 1);
+  const pct = (n: number) => `${Math.min(100, (n / cap) * 100)}%`;
+  const state = loadStatus(value, min, max);
+  return (
+    <div role="img" aria-label={`${value} คาบ/สัปดาห์`} className={cn("relative h-1.5 overflow-hidden rounded-full bg-border", className)}>
+      <div
+        className={cn("h-full rounded-full", state === "ok" ? "bg-success" : state === "low" ? "bg-warning" : "bg-destructive")}
+        style={{ width: pct(value) }}
+      />
+      {min !== null && <span className="absolute inset-y-0 w-px bg-foreground/40" style={{ left: pct(min) }} />}
+    </div>
+  );
+}
+
 type TeacherSortKey = "name" | "code" | "load";
 
 function TeachingLoadBoard({
@@ -235,6 +253,7 @@ function TeachingLoadBoard({
   const toast = useToast();
   const { data: learningAreas = [] } = useLearningAreas();
   const [search, setSearch] = useState("");
+  const [listOpen, setListOpen] = useState(true);
   const [sortKey, setSortKey] = useState<TeacherSortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
@@ -364,22 +383,59 @@ function TeachingLoadBoard({
   const classroomCount = new Set(rows.map((a) => a.classroom_id)).size;
   // no min/max for activities without a teacher or for ครูพิเศษ (paid by the hour, not by the school's load rule)
   const loadState = noTeacher || selectedExternal ? "ok" : loadStatus(totalPeriods, minPeriods, maxPeriods);
+  // Teacher picker for activities gets its own column so every row keeps one height.
+  const showTeacherCol =
+    academic && mayEdit && rows.some((a) => allSubjects.find((x) => x.id === a.subject_id)?.subject_type === "activity");
   const extQ = search.trim().toLowerCase();
   const visibleExternals = extQ ? externals.filter((x) => x.name.toLowerCase().includes(extQ)) : externals;
 
   return (
-    <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-stretch">
-      <div className="table-panel">
+    <div className={cn("grid min-h-0 flex-1 gap-4 lg:items-stretch", listOpen ? "lg:grid-cols-[22rem_minmax(0,1fr)]" : "lg:grid-cols-[4rem_minmax(0,1fr)]")}>
+      {!listOpen && (
+        <div className="table-panel hidden items-center gap-2 py-3 lg:flex">
+          <Button variant="ghost" size="icon" aria-label="แสดงรายชื่อครู" title="แสดงรายชื่อครู" onClick={() => setListOpen(true)}>
+            <ChevronForward className="h-3.5 w-3.5" />
+          </Button>
+          <ul className="table-panel-scroll scrollbar-hidden flex flex-col items-center gap-1.5 px-1">
+            {[
+              ...((academic || teacherlessCount > 0)
+                ? [{ key: NO_TEACHER, name: NO_TEACHER_LABEL, node: <span className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground"><Users className="h-4 w-4" /></span> }]
+                : []),
+              ...[...leaversShown, ...visibleTeachers].map((t) => ({ key: t.id, name: profileFullName(t), node: <Avatar name={profileFullName(t)} src={avatarUrl(t)} className="h-9 w-9" /> })),
+              ...visibleExternals.map((x) => ({ key: EXT + x.id, name: x.name, node: <Avatar name={x.name} className="h-9 w-9" /> })),
+            ].map((x) => (
+              <li key={x.key}>
+                <button
+                  type="button"
+                  title={x.name}
+                  aria-label={x.name}
+                  aria-current={selectedTeacherId === x.key}
+                  onClick={() => onSelectTeacher(x.key)}
+                  className={cn("rounded-full p-0.5 ring-2 transition-colors", selectedTeacherId === x.key ? "ring-accent" : "ring-transparent hover:ring-border")}
+                >
+                  {x.node}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className={cn("table-panel", !listOpen && "lg:hidden")}>
         <div className="shrink-0 space-y-3 border-b border-border p-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              className="pl-9"
-              placeholder="ค้นหาชื่อครู..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="ค้นหาครู"
-            />
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                className="pl-9"
+                placeholder="ค้นหาชื่อครู..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                aria-label="ค้นหาครู"
+              />
+            </div>
+            <Button variant="outline" size="icon" className="hidden shrink-0 lg:inline-flex" aria-label="ซ่อนรายชื่อครู" title="ซ่อนรายชื่อครู" onClick={() => setListOpen(false)}>
+              <ChevronBack className="h-3 w-3" />
+            </Button>
           </div>
           <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
             <span>ครูทั้งหมด {teachers.length} คน</span>
@@ -458,6 +514,7 @@ function TeachingLoadBoard({
                     <span className="block truncate text-xs text-muted-foreground">
                       {areaName(t)}
                     </span>
+                    <LoadMeter className="mt-1.5" value={totalByTeacher.get(t.id) ?? 0} min={minPeriods} max={maxPeriods} />
                   </span>
                   <span
                     title={`${totalByTeacher.get(t.id) ?? 0} คาบ/สัปดาห์`}
@@ -538,7 +595,7 @@ function TeachingLoadBoard({
       </div>
 
       {noTeacher || selectedTeacher || selectedExternal ? (
-        <div className="flex min-h-0 flex-col gap-4 scrollbar-hidden overflow-auto">
+        <div className="flex min-h-0 flex-col gap-4 scrollbar-hidden overflow-auto p-px">
           <Card className="shrink-0 space-y-4">
             <div className="flex flex-wrap items-center gap-4">
               {selectedTeacher ? (
@@ -602,17 +659,9 @@ function TeachingLoadBoard({
               />
             )}
 
-            <div className="grid gap-3 sm:grid-cols-3">
+            <div className="grid grid-cols-3 divide-x divide-border rounded-xl bg-muted/50">
+              <StatTile label="รายวิชาที่รับผิดชอบ" value={rows.length} unit="รายวิชา" />
               <StatTile
-                icon={BookIcon}
-                tone="bg-accent/10 text-accent"
-                label="รายวิชาที่รับผิดชอบ"
-                value={rows.length}
-                unit="รายวิชา"
-              />
-              <StatTile
-                icon={Users}
-                tone="bg-success/15 text-success"
                 label="รวมคาบสอน"
                 value={totalPeriods}
                 unit="คาบ/สัปดาห์"
@@ -623,14 +672,10 @@ function TeachingLoadBoard({
                       : `เกิน ${maxPeriods}`
                     : undefined
                 }
-              />
-              <StatTile
-                icon={CalendarIcon}
-                tone="bg-purple-500/10 text-purple-500"
-                label="ห้องเรียนที่สอน"
-                value={classroomCount}
-                unit="ห้องเรียน"
-              />
+              >
+                {!noTeacher && !selectedExternal && <LoadMeter className="mt-2" value={totalPeriods} min={minPeriods} max={maxPeriods} />}
+              </StatTile>
+              <StatTile label="ห้องเรียนที่สอน" value={classroomCount} unit="ห้องเรียน" />
             </div>
           </Card>
 
@@ -647,20 +692,17 @@ function TeachingLoadBoard({
               </div>
             ) : (
               <div className="table-panel-scroll scrollbar-hidden">
-                <table className="w-full text-xs">
-                  <thead className="sticky top-0 bg-muted text-left text-xs text-muted-foreground">
+                <table className="w-full text-[13px]">
+                  <thead className="sticky top-0 z-10 text-left text-xs">
                     <tr>
-                      <th className="px-3 py-2 font-medium">#</th>
-                      <th className="px-3 py-2 font-medium">รายวิชา</th>
-                      <th className="px-3 py-2 font-medium">รหัสวิชา</th>
-                      <th className="px-3 py-2 font-medium">ระดับชั้น</th>
-                      <th className="px-3 py-2 font-medium">ห้องเรียน</th>
-                      <th className="px-3 py-2 text-center font-medium">
-                        คาบ/สัปดาห์
-                      </th>
-                      {mayEdit && (
-                        <th className="w-px px-3 py-2 font-medium">จัดการ</th>
-                      )}
+                      <th className="w-12 px-4 py-3">#</th>
+                      <th className="px-4 py-3">รายวิชา</th>
+                      {showTeacherCol && <th className="px-4 py-3">ครูผู้สอน</th>}
+                      <th className="px-4 py-3">รหัสวิชา</th>
+                      <th className="px-4 py-3">ระดับชั้น</th>
+                      <th className="px-4 py-3">ห้องเรียน</th>
+                      <th className="px-4 py-3 text-center">คาบ/สัปดาห์</th>
+                      {mayEdit && <th className="w-24 px-4 py-3" />}
                     </tr>
                   </thead>
                   <tbody>
@@ -674,16 +716,17 @@ function TeachingLoadBoard({
                         departmentId={departmentId}
                         mayEdit={mayEdit}
                         academic={academic}
+                        showTeacherCol={showTeacherCol}
                         onDelete={() => del.mutate(a.id, { onError: (err) => toast(err instanceof Error ? err.message : "ลบไม่สำเร็จ", "error") })}
                       />
                     ))}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t border-border bg-muted font-semibold">
-                      <td className="px-3 py-2.5" colSpan={5}>
+                    <tr className="border-t border-border bg-muted/50 font-semibold">
+                      <td className="px-4 py-3" colSpan={showTeacherCol ? 6 : 5}>
                         รวม
                       </td>
-                      <td className="px-3 py-2.5 text-center">
+                      <td className="px-4 py-3 text-center tabular-nums">
                         {totalPeriods}
                       </td>
                       {mayEdit && <td />}
@@ -706,42 +749,26 @@ function TeachingLoadBoard({
 }
 
 function StatTile({
-  icon: Icon,
-  tone,
   label,
   value,
   unit,
   warn,
+  children,
 }: {
-  icon: ComponentType<{ className?: string }>;
-  tone: string;
   label: string;
   value: number;
   unit: string;
   warn?: string;
+  children?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-3 rounded-xl bg-muted/60 p-3">
-      <div
-        className={cn(
-          "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
-          tone,
-        )}
-      >
-        <Icon className="h-5 w-5" />
-      </div>
-      <div className="min-w-0">
-        <p className="truncate text-xs text-muted-foreground">{label}</p>
-        <p className="text-2xl font-semibold leading-tight">{value}</p>
-        <p
-          className={cn(
-            "truncate text-xs",
-            warn ? "text-warning" : "text-muted-foreground",
-          )}
-        >
-          {warn ? `${unit} · ${warn}` : unit}
-        </p>
-      </div>
+    <div className="min-w-0 px-4 py-3">
+      <p className="truncate text-xs text-muted-foreground">{label}</p>
+      <p className="mt-1 flex items-baseline gap-1.5">
+        <span className="font-heading text-2xl font-semibold leading-none tabular-nums">{value}</span>
+        <span className={cn("truncate text-xs", warn ? "text-warning" : "text-muted-foreground")}>{warn ? `${unit} · ${warn}` : unit}</span>
+      </p>
+      {children}
     </div>
   );
 }
@@ -754,6 +781,7 @@ function AssignmentRow({
   departmentId,
   mayEdit: mayEditLoad,
   academic,
+  showTeacherCol,
   onDelete,
 }: {
   index: number;
@@ -763,6 +791,7 @@ function AssignmentRow({
   departmentId: string;
   mayEdit: boolean;
   academic: boolean;
+  showTeacherCol: boolean;
   onDelete: () => void;
 }) {
   // A teacherless activity is the academic group's call (matches teaching_assignments_write, 0084).
@@ -829,58 +858,68 @@ function AssignmentRow({
   }
 
   return (
-    <tr className="border-t border-border">
-      <td className="px-3 py-2.5 text-muted-foreground">{index}</td>
-      <td className="px-3 py-2.5">
-        <span className="block font-medium">{subject?.name_th ?? "—"}</span>
-        {mayEdit && subject?.subject_type === "activity" && academic && (
-          <Select
-            className="mt-1 h-7 w-auto min-w-[9rem] text-xs"
-            value={teacherKey(assignment) === NO_TEACHER ? "" : teacherKey(assignment)}
-            aria-label="ครูผู้สอนกิจกรรม"
-            disabled={updateTeacher.isPending}
-            onChange={(e) =>
-              updateTeacher.mutate(
-                {
-                  id: assignment.id,
-                  teacher_id: e.target.value && !e.target.value.startsWith(EXT) ? e.target.value : null,
-                  external_teacher_id: e.target.value.startsWith(EXT) ? e.target.value.slice(EXT.length) : null,
-                },
-                { onError: (err) => toast(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ", "error") },
-              )
-            }
-          >
-            <option value="">{NO_TEACHER_LABEL}</option>
-            {teachers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {profileFullName(t)}
-              </option>
-            ))}
-            {externals.length > 0 && (
-              <optgroup label="ครูพิเศษ (ภายนอก)">
-                {externals.map((x) => (
-                  <option key={x.id} value={EXT + x.id}>
-                    {x.name}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </Select>
-        )}
+    <tr className="h-14 border-t border-border first:border-t-0">
+      <td className="px-4 py-0 tabular-nums text-muted-foreground">{index}</td>
+      <td className="px-4 py-0">
+        <span className="block text-sm font-medium">{subject?.name_th ?? "—"}</span>
         {groupMates.length > 0 && (
-          <span className="mt-0.5 block text-[10px] text-accent">
+          <span className="block text-[10px] text-accent">
             เรียนรวม/แบ่งคาบกับ {groupMates.map(label).join(", ")}
           </span>
         )}
       </td>
-      <td className="px-3 py-2.5 text-muted-foreground">
+      {showTeacherCol && (
+        <td className="px-4 py-0">
+          {mayEdit && subject?.subject_type === "activity" && academic && (
+            <Select
+              className="h-8 w-auto min-w-[9rem] text-xs"
+              value={teacherKey(assignment) === NO_TEACHER ? "" : teacherKey(assignment)}
+              aria-label="ครูผู้สอนกิจกรรม"
+              disabled={updateTeacher.isPending}
+              onChange={(e) =>
+                updateTeacher.mutate(
+                  {
+                    id: assignment.id,
+                    teacher_id: e.target.value && !e.target.value.startsWith(EXT) ? e.target.value : null,
+                    external_teacher_id: e.target.value.startsWith(EXT) ? e.target.value.slice(EXT.length) : null,
+                  },
+                  { onError: (err) => toast(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ", "error") },
+                )
+              }
+            >
+              <option value="">{NO_TEACHER_LABEL}</option>
+              {teachers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {profileFullName(t)}
+                </option>
+              ))}
+              {externals.length > 0 && (
+                <optgroup label="ครูพิเศษ (ภายนอก)">
+                  {externals.map((x) => (
+                    <option key={x.id} value={EXT + x.id}>
+                      {x.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </Select>
+          )}
+        </td>
+      )}
+      <td className="px-4 py-0 font-mono text-xs tabular-nums text-muted-foreground">
         {subject?.code ?? "—"}
       </td>
-      <td className="px-3 py-2.5">{gradeLabel ?? "—"}</td>
-      <td className="px-3 py-2.5">
+      <td className="px-4 py-0">
+        {gradeLabel ? (
+          <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${levelTone(gradeLabel)}`}>{gradeLabel}</span>
+        ) : (
+          "—"
+        )}
+      </td>
+      <td className="px-4 py-0">
         {classroom ? `${gradeLabel ?? "—"}/${classroom.name}` : "—"}
       </td>
-      <td className="px-3 py-2.5 text-center">
+      <td className="px-4 py-0 text-center tabular-nums">
         {mayEdit ? (
           <Input
             type="number"
@@ -898,7 +937,7 @@ function AssignmentRow({
         )}
       </td>
       {mayEdit && (
-        <td className="px-3 py-2.5">
+        <td className="px-4 py-0">
           <div className="flex shrink-0 items-center justify-end gap-1.5">
             {assignment.group_id ? (
               <Button
