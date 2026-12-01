@@ -1,7 +1,7 @@
 import { useToast } from "@/components/Toast";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronForward, Plus, Search } from "@/components/icons";
+import { Plus, Search } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { Button, Card, EmptyState, Field, Input, Pagination, Select, Spinner, Switch } from "@/components/ui";
 import { useActiveAcademicYear } from "@/hooks/useAcademicTerms";
@@ -34,6 +34,7 @@ import {
 import { profileFullName, type StudentStatus } from "@/lib/database.types";
 import { canManage, isOrgWide } from "@/lib/roles";
 import { cn } from "@/lib/utils";
+import { gradeShortLabel } from "@/lib/gradeLevels";
 
 const STATUS_LABEL: Record<StudentStatus, string> = {
   studying: "กำลังศึกษา",
@@ -70,44 +71,58 @@ export function StatusManagement() {
   const [pickedGrade, setPickedGrade] = useState("");
   const { data: gradeLevels = [] } = useGradeLevels(pickedDept || null);
 
-  useEffect(() => setPickedGrade(""), [pickedDept, subTab]);
+  // Switching task keeps the picked grade (same class, different job); only a new department resets it.
+  useEffect(() => setPickedGrade(""), [pickedDept]);
 
   if (!me || !mayManage) {
     return <Card className="text-sm text-muted-foreground">ไม่มีสิทธิ์เข้าถึงเมนูนี้</Card>;
   }
 
+  const activeTab = SUB_TABS.find((t) => t.key === subTab)!;
+
   return (
-    <div className="page-fill page-flush !pb-0">
-      <div className="toolbar shrink-0">
-        {departments.length > 0 && (
+    <div className="page-fill page-flush pb-4">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <Select
+          className="min-w-0 sm:w-56"
+          value={subTab}
+          onChange={(e) => setSubTab(e.target.value as SubTab)}
+          aria-label="งานจัดการสถานภาพ"
+        >
+          {SUB_TABS.map((t) => (
+            <option key={t.key} value={t.key}>
+              {t.label}
+            </option>
+          ))}
+        </Select>
+
+        {orgWide && departments.length > 0 && (
           <Select
-            className="min-w-0 sm:w-56"
+            className="min-w-0 sm:w-48"
             value={pickedDept}
             onChange={(e) => setPickedDept(e.target.value)}
             aria-label="แผนก"
             placeholder="เลือกแผนก"
           >
-            {departments
-              .filter((d) => orgWide || d.id === me.department_id)
-              .map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name}
-                </option>
-              ))}
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
           </Select>
         )}
-        {subTab && (
+
+        {pickedDept && gradeLevels.length > 0 && (
           <Select
-            className="min-w-0 sm:w-44"
+            className="min-w-0 sm:w-36"
             value={pickedGrade}
             onChange={(e) => setPickedGrade(e.target.value)}
             aria-label="ชั้น"
             placeholder="เลือกชั้น"
-            disabled={!pickedDept || gradeLevels.length === 0}
           >
             {gradeLevels.map((g) => (
               <option key={g.id} value={g.id}>
-                {g.name}
+                {gradeShortLabel(g.code)}
               </option>
             ))}
           </Select>
@@ -119,9 +134,9 @@ export function StatusManagement() {
           <EmptyState title="เลือกแผนก" description="เลือกแผนกด้านบนเพื่อจัดการสถานภาพ" />
         </div>
       )}
-      {pickedDept && subTab && subTab !== "transfer" && !pickedGrade && (
+      {pickedDept && subTab !== "transfer" && !pickedGrade && (
         <div className="flex flex-1 items-center justify-center">
-          <EmptyState title="เลือกชั้น" description="เลือกชั้นด้านบนเพื่อดำเนินการต่อ" />
+          <EmptyState title={`${activeTab.label}: เลือกชั้น`} description={`${activeTab.hint} — เลือกชั้นด้านบนเพื่อเริ่ม`} />
         </div>
       )}
 
@@ -140,31 +155,6 @@ export function StatusManagement() {
       )}
       {pickedDept && subTab === "transfer" && (
         <TransferIntakePanel departmentId={pickedDept} gradeLevelId={pickedGrade} />
-      )}
-      {pickedDept && (
-        <nav
-          aria-label="เมนูจัดการสถานภาพ"
-          className="sticky bottom-0 z-10 -mx-3 mt-auto grid gap-3 bg-background px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 sm:grid-cols-2"
-        >
-          {SUB_TABS.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              aria-current={subTab === t.key ? "page" : undefined}
-              onClick={() => setSubTab(t.key)}
-              className={cn(
-                "tappable flex min-w-0 items-center gap-3 rounded-xl bg-card p-4 text-left shadow-card transition-shadow hover:shadow-float focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
-                subTab === t.key && "ring-2 ring-foreground",
-              )}
-            >
-              <div className="min-w-0 flex-1">
-                <div className="text-[15px] font-semibold">{t.label}</div>
-                <div className="mt-0.5 text-[13px] leading-snug text-muted-foreground">{t.hint}</div>
-              </div>
-              <ChevronForward className="h-4 w-4 shrink-0 text-accent" />
-            </button>
-          ))}
-        </nav>
       )}
     </div>
   );
