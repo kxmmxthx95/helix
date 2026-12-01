@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useProfilesByIds } from "@/hooks/usePractice";
-import { BuildingIcon, Search, ChevronDown, DocumentTextIcon, DownloadIcon, FunnelIcon, InfoIcon, PersonIcon } from "@/components/icons";
+import { BuildingIcon, Search, ChevronDown, DownloadIcon, FunnelIcon, PersonIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Avatar, Button, Input, Select, Spinner, Switch } from "@/components/ui";
@@ -265,27 +265,15 @@ function ExportBody({
       onOpenChange={onOpenChange}
       title="ส่งออกตารางเป็น PDF"
       description="กระดาษ A4 แนวนอน หน้าละ 1 ตาราง"
-      icon={<DocumentTextIcon className="h-5 w-5" />}
       closable
       footer={
-        <div className="space-y-3">
-          <div className="flex items-start gap-2.5 rounded-xl bg-accent/10 p-3 text-xs">
-            <InfoIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
-            <div>
-              <p className="font-semibold text-accent">รูปแบบไฟล์ PDF</p>
-              <p className="text-muted-foreground">
-                กระดาษ A4 แนวนอน • หน้าละ 1 ตาราง • แสดงข้อมูล{kind === "classroom" ? "ห้องเรียน" : "ครู"}และคาบทั้งหมดที่เลือก
-              </p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
-              <Switch checked={colorful} onChange={setColorful} />
-              <span className="min-w-0 leading-tight">
-                <span className="block text-sm font-semibold">พิมพ์สี{colorful ? " (แนะนำ)" : ""}</span>
-                <span className="block text-[11px] text-muted-foreground">ถ้าไม่เลือก จะพิมพ์ขาวดำ</span>
-              </span>
-            </label>
+        <div className="flex items-center gap-3">
+          <label className="flex cursor-pointer items-center gap-2 text-xs">
+            <Switch size="xs" checked={colorful} onChange={setColorful} />
+            <span className="font-medium">พิมพ์สี</span>
+            <span className="text-muted-foreground">{colorful ? "" : "· ขาวดำ"}</span>
+          </label>
+          <div className="ml-auto flex gap-2">
             <Button variant="outline" onClick={() => onOpenChange(false)}>
               ยกเลิก
             </Button>
