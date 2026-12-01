@@ -135,31 +135,36 @@ export const timetable: Record<string, Rpc> = {
     return null;
   },
 
-  /** A draft timetable: a copy of the one in force today (its period grid and its slots; slots of locked terms stay behind). Returns the draft's id. */
+  /** A draft timetable: a copy of the one in force today (its period grid and its slots; slots of locked terms stay behind), or empty when p_blank is set or none is in force yet. Returns the draft's id. */
   async create_timetable_draft(c) {
     const dept = s(c, "p_department_id");
     if (!(await yes(c, "can_manage"))) fail("ไม่มีสิทธิ์แก้ตารางสอนนี้");
     const d = c.helper("auth_department"), org = c.helper("is_org_wide");
     if (!(await c.one(`SELECT 1 AS v FROM departments WHERE id = ?1 AND (${org.sql} OR id = ${d.sql})`, dept, ...org.params, ...d.params))) fail("ไม่มีสิทธิ์แก้ตารางสอนนี้");
-    const source = await c.one<{ id: string }>(`SELECT id FROM timetable_versions WHERE department_id = ? AND status = 'active' AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1`, dept, bkkToday());
-    if (!source) fail("ยังไม่มีตารางสอนที่ใช้อยู่สำหรับแผนกนี้");
+    const source = c.args.p_blank
+      ? null
+      : await c.one<{ id: string }>(`SELECT id FROM timetable_versions WHERE department_id = ? AND status = 'active' AND effective_from <= ? ORDER BY effective_from DESC LIMIT 1`, dept, bkkToday());
     const id = crypto.randomUUID();
     const name = s(c, "p_name").trim() || `ตารางร่าง ${bkkToday()}`;
-    await c.write([
-      { sql: `INSERT INTO timetable_versions (id, department_id, name, status) VALUES (?, ?, ?, 'draft')`, params: [id, dept, name] },
-      {
-        sql: `INSERT INTO period_definitions (department_id, day_of_week, period_no, period_type, label, start_time, end_time, grade_level_id, version_id)
-              SELECT department_id, day_of_week, period_no, period_type, label, start_time, end_time, grade_level_id, ? FROM period_definitions WHERE version_id = ?`,
-        params: [id, source!.id],
-      },
-      {
-        sql: `INSERT INTO timetable_version_entries (version_id, entry_id, room_id)
-              SELECT ?1, m.entry_id, m.room_id FROM timetable_version_entries m JOIN schedule_entry_ctx x ON x.entry_id = m.entry_id
-               WHERE m.version_id = ?2 AND NOT EXISTS (SELECT 1 FROM academic_terms t WHERE t.department_id = x.department_id AND t.academic_year = x.academic_year
-                       AND (x.term IS NULL OR t.term_type = CASE x.term WHEN 1 THEN 'term1' ELSE 'term2' END) AND t.status IN ('locked', 'archived'))`,
-        params: [id, source!.id],
-      },
-    ]);
+    const insert: Sql = { sql: `INSERT INTO timetable_versions (id, department_id, name, status) VALUES (?, ?, ?, 'draft')`, params: [id, dept, name] };
+    // blank was asked for, or no timetable is in force yet: the draft starts empty
+    if (!source) await c.write([insert]);
+    else
+      await c.write([
+        insert,
+        {
+          sql: `INSERT INTO period_definitions (department_id, day_of_week, period_no, period_type, label, start_time, end_time, grade_level_id, version_id)
+                SELECT department_id, day_of_week, period_no, period_type, label, start_time, end_time, grade_level_id, ? FROM period_definitions WHERE version_id = ?`,
+          params: [id, source.id],
+        },
+        {
+          sql: `INSERT INTO timetable_version_entries (version_id, entry_id, room_id)
+                SELECT ?1, m.entry_id, m.room_id FROM timetable_version_entries m JOIN schedule_entry_ctx x ON x.entry_id = m.entry_id
+                 WHERE m.version_id = ?2 AND NOT EXISTS (SELECT 1 FROM academic_terms t WHERE t.department_id = x.department_id AND t.academic_year = x.academic_year
+                         AND (x.term IS NULL OR t.term_type = CASE x.term WHEN 1 THEN 'term1' ELSE 'term2' END) AND t.status IN ('locked', 'archived'))`,
+          params: [id, source.id],
+        },
+      ]);
     return id;
   },
 

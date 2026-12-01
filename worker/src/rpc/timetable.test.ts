@@ -123,6 +123,22 @@ describe("timetable slot RPCs", () => {
     expect((await rpc("create_timetable_draft", "other", { p_department_id: "d" })).ok).toBe(false);
   });
 
+  it("a draft can be created when no timetable is in force: it starts empty", async () => {
+    run("DELETE FROM timetable_versions WHERE status = 'active'");
+    const r = await rpc("create_timetable_draft", "boss", { p_department_id: "d", p_name: "แรก" });
+    expect(r.ok).toBe(true);
+    expect(members(r.data)).toEqual([]);
+    expect(rows("SELECT count(*) n FROM period_definitions WHERE version_id = ?", r.data)[0]!.n).toBe(0);
+  });
+
+  it("p_blank gives an empty draft even when a timetable is in force", async () => {
+    await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 });
+    const r = await rpc("create_timetable_draft", "boss", { p_department_id: "d", p_blank: true });
+    expect(r.ok).toBe(true);
+    expect(members(r.data)).toEqual([]);
+    expect(rows("SELECT count(*) n FROM period_definitions WHERE version_id = ?", r.data)[0]!.n).toBe(0);
+  });
+
   it("deleting a draft removes its slots unless another timetable or history uses them", async () => {
     const e1 = (await rpc("place_timetable_slot", "boss", { p_version_id: base(), p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 })).data;
     await rpc("place_timetable_slot", "boss", { p_version_id: "v2", p_assignment_id: "a1", p_day_of_week: 1, p_period_no: 1 });
