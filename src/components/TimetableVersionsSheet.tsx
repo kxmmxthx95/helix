@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Plus } from "@/components/icons";
+import { CalendarIcon, ChevronDown, Plus, TrashIcon } from "@/components/icons";
+import { Collapse } from "@/components/Collapse";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, Input, Spinner } from "@/components/ui";
@@ -31,10 +32,30 @@ export function activationLines(x: TimetableActivationSummary): { text: string; 
   return out;
 }
 
+
+/** whole days from today to an ISO date (Bangkok dates are plain YYYY-MM-DD, so UTC maths is exact) */
+const daysUntil = (iso: string, today: string) => Math.round((Date.parse(iso) - Date.parse(today)) / 86_400_000);
+
+/** A section heading: label left, count right. */
+const Heading = ({ children, count }: { children: React.ReactNode; count?: number }) => (
+  <h3 className="mb-2 flex items-baseline justify-between px-1 text-[13px] font-medium text-muted-foreground">
+    <span>{children}</span>
+    {count != null && <span className="tabular-nums">{count}</span>}
+  </h3>
+);
+
+/** Status as colour AND a word (DESIGN.md): green dot "ใช้อยู่", blue "ตั้งเวลาแล้ว", grey "ร่าง". */
+const Status = ({ tone, children }: { tone: "success" | "accent" | "muted"; children: React.ReactNode }) => (
+  <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", tone === "success" && "text-success", tone === "accent" && "text-accent", tone === "muted" && "text-muted-foreground")}>
+    <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />
+    {children}
+  </span>
+);
+
 /**
- * Timetable versions of a department: the one in force, the ones set to start, drafts, and the ones that ran before.
- * Make a draft (a copy of today's timetable), open it in the editor, preview what starting it on a date would change, start it, or undo
- * the start until that date. `onOpen(id)` pins the editor to that version ("" = the one in force today).
+ * Timetable versions of a department, read top to bottom as a story: what runs now, what is queued to take over, drafts being prepared,
+ * then history. Make a draft (a copy of today's timetable, or blank), open it in the editor, preview what starting it on a date would
+ * change, start it, or undo the start until that date. `onOpen(id)` pins the editor to that version ("" = the one in force today).
  */
 export function TimetableVersionsSheet({
   open,
@@ -63,11 +84,12 @@ export function TimetableVersionsSheet({
   const [shown, setShown] = useState<{ versionId: string; from: string; summary: TimetableActivationSummary } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<TimetableVersion | null>(null);
   const [confirmUndo, setConfirmUndo] = useState<TimetableVersion | null>(null);
+  const [showPast, setShowPast] = useState(false);
 
   const running = versionAt(versions, departmentId, today);
   const { scheduled, drafts, past } = useMemo(
     () => ({
-      scheduled: versions.filter((v) => v.status === "active" && (v.effective_from as string) > today),
+      scheduled: versions.filter((v) => v.status === "active" && (v.effective_from as string) > today).sort((a, b) => (a.effective_from as string).localeCompare(b.effective_from as string)),
       drafts: versions.filter((v) => v.status === "draft"),
       past: versions.filter((v) => v.status === "active" && (v.effective_from as string) <= today && v.id !== running?.id).sort((a, b) => (b.effective_from as string).localeCompare(a.effective_from as string)),
     }),
@@ -84,24 +106,22 @@ export function TimetableVersionsSheet({
     setFrom(tomorrow);
   };
   const runPreview = (v: TimetableVersion) => preview.mutate({ versionId: v.id, from }, { onSuccess: (summary) => setShown({ versionId: v.id, from, summary }), onError: err });
-
-  const row = (v: TimetableVersion, note: string, actions: React.ReactNode) => (
-    <li key={v.id} className="rounded-xl border border-border bg-card p-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium">{v.name || "ตารางสอน"}</p>
-          <p className="text-xs text-muted-foreground">{note}</p>
-        </div>
-        {actions}
-      </div>
-    </li>
-  );
-
   const make = (blank: boolean) =>
     create.mutate(
       { departmentId, name: name.trim(), blank },
       { onSuccess: (id) => { setName(""); toast("สร้างตารางร่างแล้ว"); openEditor(id); }, onError: err },
     );
+
+  /** a plain row inside a grouped list: name + note left, actions right */
+  const line = (v: TimetableVersion, note: string, actions: React.ReactNode) => (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-3">
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-medium">{v.name || "ตารางสอน"}</p>
+        <p className="text-xs text-muted-foreground">{note}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-1.5">{actions}</div>
+    </div>
+  );
 
   return (
     <Sheet
@@ -109,136 +129,181 @@ export function TimetableVersionsSheet({
       onOpenChange={onOpenChange}
       title="สลับตารางสอน"
       description="เปลี่ยนตารางกลางเทอมโดยไม่กระทบข้อมูลเดิม: สร้างร่าง แก้ในร่าง ดูผลกระทบ แล้วเลือกวันที่เริ่มใช้ ก่อนถึงวันนั้นยกเลิกได้"
+      bodyClassName="space-y-6"
       footer={
         <form
-          className="flex flex-wrap gap-2"
+          className="space-y-2"
           onSubmit={(e) => {
             e.preventDefault();
-            make(false);
+            make(!running);
           }}
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ชื่อร่าง เช่น ตารางเทอม 2 ปรับใหม่" aria-label="ชื่อตารางร่าง" />
-          <Button type="submit" disabled={create.isPending}>
-            <Plus className="h-3.5 w-3.5" />
-            สร้างร่างจากตารางที่ใช้อยู่
-          </Button>
-          <Button type="button" variant="outline" disabled={create.isPending} onClick={() => make(true)}>
-            สร้างร่างเปล่า
-          </Button>
+          <div className={cn("grid gap-2", running && "grid-cols-2")}>
+            {running && (
+              <Button type="submit" disabled={create.isPending}>
+                <Plus className="h-3.5 w-3.5" />
+                สร้างร่างจากตารางที่ใช้อยู่
+              </Button>
+            )}
+            <Button type={running ? "button" : "submit"} variant={running ? "outline" : "default"} disabled={create.isPending} onClick={running ? () => make(true) : undefined}>
+              {!running && <Plus className="h-3.5 w-3.5" />}
+              สร้างร่างเปล่า
+            </Button>
+          </div>
         </form>
       }
     >
       {isLoading ? (
         <Spinner />
       ) : (
-        <div className="space-y-5">
-          <section className="space-y-2">
-            <h3 className="text-sm font-semibold">ตารางที่ใช้อยู่</h3>
-            <ul className="space-y-2">
-              {running ? (
-                row(
-                  running,
-                  running.effective_from === "0001-01-01" ? "ใช้มาตั้งแต่ต้น" : `ใช้ตั้งแต่ ${thaiDate(running.effective_from as string)}`,
-                  <Button size="sm" variant="outline" onClick={() => openEditor("")}>เปิดดู</Button>,
-                )
-              ) : (
-                <li className="text-sm text-muted-foreground">ยังไม่มีตารางที่ใช้อยู่</li>
-              )}
-            </ul>
-          </section>
-
-          {scheduled.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold">ตั้งเวลาเริ่มใช้แล้ว</h3>
-              <ul className="space-y-2">
-                {scheduled.map((v) =>
-                  row(
-                    v,
-                    `จะเริ่มใช้วันที่ ${thaiDate(v.effective_from as string)} ยกเลิกได้จนถึงก่อนวันนั้น`,
-                    <>
-                      <Button size="sm" variant="outline" onClick={() => openEditor(v.id)}>เปิดดู</Button>
-                      <Button size="sm" variant="outline" onClick={() => setConfirmUndo(v)}>ยกเลิกการสลับ</Button>
-                    </>,
-                  ),
-                )}
-              </ul>
-            </section>
-          )}
-
-          <section className="space-y-2">
-            <h3 className="text-sm font-semibold">ตารางร่าง</h3>
-            {drafts.length === 0 && <p className="text-sm text-muted-foreground">ยังไม่มีร่าง สร้างจากปุ่มด้านล่าง</p>}
-            <ul className="space-y-2">
-              {drafts.map((v) => (
-                <div key={v.id} className="space-y-2">
-                  {row(
-                    v,
-                    "ร่าง ยังไม่มีผลกับใคร",
-                    <>
-                      <Button size="sm" onClick={() => openEditor(v.id)}>เปิดแก้ไข</Button>
-                      <Button size="sm" variant="outline" onClick={() => startPanel(v)}>เริ่มใช้…</Button>
-                      <Button size="sm" variant="outline" aria-label="ลบร่าง" onClick={() => setConfirmDelete(v)}>ลบ</Button>
-                    </>,
-                  )}
-                  {starting === v.id && (
-                    <div className="space-y-3 rounded-xl border border-dashed border-border p-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="text-sm" htmlFor={`from-${v.id}`}>เริ่มใช้ตั้งแต่วันที่</label>
-                        <Input
-                          id={`from-${v.id}`}
-                          type="date"
-                          className="w-44"
-                          min={tomorrow}
-                          value={from}
-                          onChange={(e) => { setFrom(e.target.value); setShown(null); }}
-                        />
-                        <Button size="sm" variant="outline" disabled={!from || from < tomorrow || preview.isPending} onClick={() => runPreview(v)}>
-                          ดูผลกระทบ
-                        </Button>
-                      </div>
-                      {shown?.versionId === v.id && shown.from === from && (
-                        <div className="space-y-3">
-                          <ul className="space-y-1 text-sm">
-                            {activationLines(shown.summary).map((l) => (
-                              <li key={l.text} className={cn("rounded-lg px-2.5 py-1.5", l.warn ? "bg-destructive/10 text-destructive" : "bg-muted/60")}>{l.text}</li>
-                            ))}
-                          </ul>
-                          <Button
-                            className="w-full"
-                            disabled={activate.isPending}
-                            onClick={() =>
-                              activate.mutate(
-                                { versionId: v.id, from },
-                                { onSuccess: () => { toast(`ตั้งตารางใหม่เริ่มใช้วันที่ ${thaiDate(from)} แล้ว`); setStarting(null); setShown(null); }, onError: err },
-                              )
-                            }
-                          >
-                            ยืนยัน เริ่มใช้ตารางนี้ตั้งแต่ {thaiDate(from)}
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  )}
+        <>
+          {/* NOW: the timetable in force */}
+          <section>
+            <Heading>กำลังใช้</Heading>
+            {running ? (
+              <div className="rounded-xl bg-card shadow-card">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3.5">
+                  <div className="min-w-0 flex-1 space-y-0.5">
+                    <Status tone="success">ใช้อยู่</Status>
+                    <p className="truncate text-[17px] font-semibold leading-snug">{running.name || "ตารางสอน"}</p>
+                    <p className="text-xs text-muted-foreground">{running.effective_from === "0001-01-01" ? "ใช้มาตั้งแต่ต้น" : `ใช้ตั้งแต่ ${thaiDate(running.effective_from as string)}`}</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => openEditor("")}>เปิดดู</Button>
                 </div>
-              ))}
-            </ul>
+              </div>
+            ) : (
+              <p className="rounded-xl border border-dashed border-border px-3.5 py-3 text-sm text-muted-foreground">ยังไม่มีตารางที่ใช้อยู่ สร้างร่างแล้วตั้งวันเริ่มใช้ได้เลย</p>
+            )}
           </section>
 
-          {past.length > 0 && (
-            <section className="space-y-2">
-              <h3 className="text-sm font-semibold">ตารางก่อนหน้า</h3>
+          {/* NEXT: switches already set */}
+          {scheduled.length > 0 && (
+            <section>
+              <Heading count={scheduled.length}>ตั้งเวลาเริ่มใช้แล้ว</Heading>
               <ul className="space-y-2">
-                {past.map((v) =>
-                  row(
-                    v,
-                    v.effective_from === "0001-01-01" ? "ใช้มาตั้งแต่ต้นจนถึงตารางถัดไป" : `เริ่ม ${thaiDate(v.effective_from as string)}`,
-                    <Button size="sm" variant="outline" onClick={() => openEditor(v.id)}>เปิดดู</Button>,
-                  ),
-                )}
+                {scheduled.map((v) => {
+                  const days = daysUntil(v.effective_from as string, today);
+                  return (
+                    <li key={v.id} className="rounded-xl bg-accent-soft p-3.5">
+                      <div className="flex items-start gap-3">
+                        <CalendarIcon className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold">{v.name || "ตารางสอน"}</p>
+                          <p className="text-sm">
+                            เริ่มใช้ <span className="font-medium tabular-nums">{thaiDate(v.effective_from as string)}</span>
+                            <span className="text-muted-foreground"> · อีก <span className="tabular-nums">{days}</span> วัน</span>
+                          </p>
+                          <p className="mt-0.5 text-xs text-muted-foreground">ยกเลิกได้จนถึงก่อนวันนั้น</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex gap-2">
+                        <Button size="sm" variant="outline" className="flex-1" onClick={() => openEditor(v.id)}>เปิดดู</Button>
+                        <Button size="sm" variant="outline" className="flex-1" onClick={() => setConfirmUndo(v)}>ยกเลิกการสลับ</Button>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           )}
-        </div>
+
+          {/* DRAFTS */}
+          <section>
+            <Heading count={drafts.length}>ตารางร่าง</Heading>
+            {drafts.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-border px-4 py-5 text-center">
+                <p className="text-sm font-medium">ยังไม่มีร่าง</p>
+                <p className="mx-auto mt-1 max-w-[18rem] text-xs text-muted-foreground">สร้างร่างด้านล่าง แก้ในร่างได้อิสระ ยังไม่มีผลกับใครจนกว่าจะตั้งวันเริ่มใช้</p>
+              </div>
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-xl bg-muted">
+                {drafts.map((v) => (
+                  <li key={v.id}>
+                    {line(
+                      v,
+                      "ร่าง ยังไม่มีผลกับใคร",
+                      <>
+                        <Button size="sm" onClick={() => openEditor(v.id)}>เปิดแก้ไข</Button>
+                        <Button size="sm" variant={starting === v.id ? "secondary" : "outline"} aria-expanded={starting === v.id} onClick={() => startPanel(v)}>เริ่มใช้…</Button>
+                        <Button size="sm" variant="ghost" aria-label="ลบร่าง" className="text-destructive" onClick={() => setConfirmDelete(v)}>
+                          <TrashIcon className="h-3.5 w-3.5" />
+                        </Button>
+                      </>,
+                    )}
+                    <Collapse open={starting === v.id}>
+                      <div className="space-y-3 border-t border-border bg-card px-3.5 py-3">
+                        <div className="space-y-1.5">
+                          <label className="text-[13px] font-medium" htmlFor={`from-${v.id}`}><span className="tabular-nums">1</span> · เลือกวันที่เริ่มใช้</label>
+                          <div className="flex flex-wrap gap-2">
+                            <Input id={`from-${v.id}`} type="date" className="w-44" min={tomorrow} value={from} onChange={(e) => { setFrom(e.target.value); setShown(null); }} />
+                            <Button size="sm" variant="outline" disabled={!from || from < tomorrow || preview.isPending} onClick={() => runPreview(v)}>
+                              ดูผลกระทบ
+                            </Button>
+                          </div>
+                        </div>
+                        {shown?.versionId === v.id && shown.from === from && (
+                          <div className="space-y-2">
+                            <p className="text-[13px] font-medium"><span className="tabular-nums">2</span> · ตรวจผลกระทบ</p>
+                            <ul className="space-y-1 text-sm">
+                              {activationLines(shown.summary).map((l) => (
+                                <li key={l.text} className={cn("rounded-lg px-2.5 py-1.5", l.warn ? "bg-destructive/10 text-destructive" : "bg-muted")}>{l.text}</li>
+                              ))}
+                            </ul>
+                            <Button
+                              variant="accent"
+                              className="w-full"
+                              disabled={activate.isPending}
+                              onClick={() =>
+                                activate.mutate(
+                                  { versionId: v.id, from },
+                                  { onSuccess: () => { toast(`ตั้งตารางใหม่เริ่มใช้วันที่ ${thaiDate(from)} แล้ว`); setStarting(null); setShown(null); }, onError: err },
+                                )
+                              }
+                            >
+                              ยืนยัน เริ่มใช้ตารางนี้ตั้งแต่ {thaiDate(from)}
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    </Collapse>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* HISTORY: folded away, it is rarely needed */}
+          {past.length > 0 && (
+            <section>
+              <button
+                type="button"
+                aria-expanded={showPast}
+                onClick={() => setShowPast((v) => !v)}
+                className="mb-2 flex w-full items-center justify-between rounded-lg px-1 text-[13px] font-medium text-muted-foreground hover:text-foreground"
+              >
+                <span>ตารางก่อนหน้า</span>
+                <span className="flex items-center gap-1 tabular-nums">
+                  {past.length}
+                  <ChevronDown className={cn("h-3.5 w-3.5 transition-transform motion-reduce:transition-none", showPast && "rotate-180")} />
+                </span>
+              </button>
+              <Collapse open={showPast}>
+                <ul className="divide-y divide-border overflow-hidden rounded-xl bg-muted">
+                  {past.map((v) => (
+                    <li key={v.id}>
+                      {line(
+                        v,
+                        v.effective_from === "0001-01-01" ? "ใช้มาตั้งแต่ต้นจนถึงตารางถัดไป" : `เริ่ม ${thaiDate(v.effective_from as string)}`,
+                        <Button size="sm" variant="outline" onClick={() => openEditor(v.id)}>เปิดดู</Button>,
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </Collapse>
+            </section>
+          )}
+        </>
       )}
 
       <ConfirmDialog
