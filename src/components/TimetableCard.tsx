@@ -25,8 +25,8 @@ export function TimetableCard({
   name: string;
   /** Classroom pill (ม.5/1), tinted by grade level. */
   grade: { label: string; className: string };
-  /** Teacher name; left out in the teacher view, where the classroom pill is the answer. */
-  who?: string;
+  /** Teacher name(s), one line each (periods taught together list every teacher); left out in the teacher view, where the classroom pill is the answer. */
+  who?: string | string[];
   /** Subject-type pill: colour classes + the type's name (พื้นฐาน/เพิ่มเติม/กิจกรรม) as its tooltip. */
   badge: { className: string; title: string };
   /** Top-right control, e.g. the delete button. */
@@ -60,11 +60,12 @@ export function TimetableCard({
         {name}
       </p>
 
-      {who && (
-        <p title={who} className="truncate text-xs text-muted-foreground">
-          {who}
-        </p>
-      )}
+      {who &&
+        [who].flat().map((name) => (
+          <p key={name} title={name} className="truncate text-xs text-muted-foreground">
+            {name}
+          </p>
+        ))}
 
       {footer}
     </div>

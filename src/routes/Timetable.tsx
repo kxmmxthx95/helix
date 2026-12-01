@@ -28,6 +28,7 @@ import { Collapse } from "@/components/Collapse";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Modal } from "@/components/Modal";
 import { Sheet } from "@/components/Sheet";
+import { ViewToggle, defaultView } from "@/components/ViewToggle";
 import { TimetableVersionsSheet, thaiDate } from "@/components/TimetableVersionsSheet";
 import { TimetableCard } from "@/components/TimetableCard";
 import { useToast } from "@/components/Toast";
@@ -380,10 +381,42 @@ function ClassroomWorkspace({
   const { data: roomEntries = [] } = useClassroomSchedule(room?.id ?? null, academicYear, term);
   const { data: defaultPeriods = [] } = useDepartmentPeriods(departmentId);
   const { data: gradePeriods = [] } = usePeriodsForGrade(departmentId, room?.grade_level_id ?? null);
+  const [tab, setTab] = useState<"week" | "subjects">("week");
+  const { data: subjects = [] } = useSubjects({ search: "", departmentId, learningAreaId: "", gradeLevelId: "", term: "", subjectType: "", includeInactive: true });
+  const styling = useTimetableStyling(subjects, classrooms, gradeLevels);
+  const roomTeacherIds = useMemo(
+    () => [...new Set(assignments.filter((a) => a.classroom_id === room?.id && a.teacher_id).map((a) => a.teacher_id as string))].sort(),
+    [assignments, room?.id],
+  );
+  const { data: roomTeacherProfiles = [] } = useProfilesByIds(roomTeacherIds);
   if (!room) return <EmptyState title="ไม่พบข้อมูล" description="ยังไม่มีห้องเรียนในแผนกนี้" />;
 
   const mine = assignments.filter((a) => a.classroom_id === room.id);
   const students = studentCount.get(room.id) ?? 0;
+  // one row per subject; periods taught together (several teachers, same slot) count once
+  const bySubject = new Map<string, TeachingAssignment[]>();
+  for (const a of mine) bySubject.set(a.subject_id, [...(bySubject.get(a.subject_id) ?? []), a]);
+  const subjectRows: LoadRow[] = [...bySubject].map(([sid, list]) => {
+    const ids = new Set(list.map((a) => a.id));
+    const s = subjects.find((x) => x.id === sid);
+    const people = new Map<string, { name: string; src: string | null }>();
+    for (const a of list) {
+      const p = a.teacher_id ? (teachers.find((x) => x.id === a.teacher_id) ?? roomTeacherProfiles.find((x) => x.id === a.teacher_id)) : undefined;
+      const person = a.teacher_id ? { name: p ? `${p.first_name} ${p.last_name}` : "—", src: p ? avatarUrl(p) : null } : { name: NO_TEACHER_LABEL, src: null };
+      people.set(person.name, person);
+    }
+    const names = [...people.keys()];
+    return {
+      id: sid,
+      code: s?.code ?? "—",
+      name: s?.name_th ?? "—",
+      who: names.join(", "),
+      teachers: [...people.values()],
+      need: Math.max(...list.map((a) => a.periods_per_week)),
+      placed: countPlacedSlots(roomEntries.filter((e) => ids.has(e.teaching_assignment_id))),
+      tone: styling.color(sid, room.id),
+    };
+  });
   const roomTeachers = new Set(mine.flatMap((a) => (a.teacher_id ? [a.teacher_id] : [])));
   // Teachers of this room who are busy teaching another room at the same time.
   const ghostEntries = showOthers
@@ -455,18 +488,35 @@ function ClassroomWorkspace({
           </label>
         </div>
 
-        <ClassroomTimetable
-          key={room.id}
-          departmentId={departmentId}
-          classroomId={room.id}
-          academicYear={academicYear}
-          term={term}
-          mayEdit={mayEdit}
-          classrooms={classrooms}
-          gradeLevels={gradeLevels}
-          teachers={teachers}
-          ghostEntries={ghostEntries}
-        />
+        <div className="flex w-full border-b border-border" role="tablist">
+          {(
+            [
+              ["week", "ตารางเรียนรายสัปดาห์"],
+              ["subjects", "รายวิชาที่เรียน"],
+            ] as const
+          ).map(([key, label]) => (
+            <button key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => setTab(key)} className={lineTab(tab === key, true)}>
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === "week" ? (
+          <ClassroomTimetable
+            key={room.id}
+            departmentId={departmentId}
+            classroomId={room.id}
+            academicYear={academicYear}
+            term={term}
+            mayEdit={mayEdit}
+            classrooms={classrooms}
+            gradeLevels={gradeLevels}
+            teachers={teachers}
+            ghostEntries={ghostEntries}
+          />
+        ) : (
+          <SubjectLoad rows={subjectRows} by="teacher" />
+        )}
       </section>
     </div>
   );
@@ -949,46 +999,18 @@ function TeacherWorkspace({
             )}
 
             {tab === "subjects" && (
-              <div className="overflow-x-auto rounded-xl border border-border bg-card">
-                <table className="w-full min-w-[32rem] text-xs">
-                  <thead className="bg-muted text-left text-muted-foreground">
-                    <tr>
-                      <th className="px-3 py-2 font-medium">รหัส</th>
-                      <th className="px-3 py-2 font-medium">วิชา</th>
-                      <th className="px-3 py-2 font-medium">ห้อง</th>
-                      <th className="px-3 py-2 text-right font-medium">คาบ/สัปดาห์</th>
-                      <th className="px-3 py-2 text-right font-medium">จัดในตารางแล้ว</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(mine?.assignments ?? []).map((a) => {
-                      const placed = entries.filter((e) => e.teaching_assignment_id === a.id).length;
-                      return (
-                        <tr key={a.id} className="border-t border-border">
-                          <td className="px-3 py-2">
-                            <span className={cn("rounded-md px-1.5 py-0.5 font-semibold", styling.color(a.subject_id, a.classroom_id))}>
-                              {subjectById.get(a.subject_id)?.code ?? "—"}
-                            </span>
-                          </td>
-                          <td className="px-3 py-2">{subjectById.get(a.subject_id)?.name_th ?? "—"}</td>
-                          <td className="px-3 py-2">{classroomLabel(a.classroom_id)}</td>
-                          <td className="px-3 py-2 text-right">{a.periods_per_week}</td>
-                          <td className={cn("px-3 py-2 text-right", placed < a.periods_per_week && "text-warning")}>
-                            {placed}/{a.periods_per_week}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {(mine?.assignments.length ?? 0) === 0 && (
-                      <tr>
-                        <td colSpan={5} className="px-3 py-8 text-center text-muted-foreground">
-                          ยังไม่มีภาระงานสอน
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              <SubjectLoad
+                rows={(mine?.assignments ?? []).map((a) => ({
+                  id: a.id,
+                  code: subjectById.get(a.subject_id)?.code ?? "—",
+                  name: subjectById.get(a.subject_id)?.name_th ?? "—",
+                  who: classroomLabel(a.classroom_id),
+                  need: a.periods_per_week,
+                  placed: entries.filter((e) => e.teaching_assignment_id === a.id).length,
+                  tone: styling.color(a.subject_id, a.classroom_id),
+                }))}
+                by="room"
+              />
             )}
 
             {tab === "hours" && (
@@ -1013,6 +1035,143 @@ function TeacherWorkspace({
           </>
         )}
       </section>
+    </div>
+  );
+}
+
+type LoadRow = { id: string; code: string; name: string; who: string; /** the teachers behind `who`, with photos (room view) */ teachers?: { name: string; src: string | null }[]; need: number; placed: number; tone: string };
+
+/** Placed vs needed periods as colour AND a word: ครบ / ขาด n / เกิน n. */
+function placement({ placed, need }: LoadRow) {
+  if (placed === need) return { text: "ครบ", text_cls: "text-success", bar: "bg-success", pill: "bg-success/10 text-success" };
+  if (placed < need) return { text: `ขาด ${need - placed}`, text_cls: "text-warning", bar: "bg-warning", pill: "bg-warning/10 text-warning" };
+  return { text: `เกิน ${placed - need}`, text_cls: "text-destructive", bar: "bg-destructive", pill: "bg-destructive/10 text-destructive" };
+}
+
+function PlacementBar({ row, className }: { row: LoadRow; className?: string }) {
+  return (
+    <div className={cn("h-1.5 overflow-hidden rounded-full bg-fill-strong", className)} role="presentation">
+      <div className={cn("h-full rounded-full", placement(row).bar)} style={{ width: `${Math.min(1, row.placed / Math.max(1, row.need)) * 100}%` }} />
+    </div>
+  );
+}
+
+/** Teachers with their photo, one per line (periods taught together list every teacher). */
+function TeacherLines({ teachers, size = "h-5 w-5" }: { teachers: { name: string; src: string | null }[]; size?: string }) {
+  return (
+    <div className="space-y-1">
+      {teachers.map((p) => (
+        <div key={p.name} className="flex min-w-0 items-center gap-2">
+          {p.name !== NO_TEACHER_LABEL && <Avatar name={p.name} src={p.src} className={cn(size, "text-[9px]")} />}
+          <span className="truncate text-xs text-foreground">{p.name}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A teacher's subjects with how many of their weekly periods are on the timetable; cards on phones, a table on desktop, switchable. */
+function SubjectLoad({ rows: unsorted, by }: { rows: LoadRow[]; /** what `who` is: the room (teacher's list) or the teachers (room's list) */ by: "room" | "teacher" }) {
+  const [view, setView] = useState<"cards" | "table">(defaultView());
+  // by subject code, then room (ม.4/1 before ม.5/1)
+  const rows = useMemo(
+    () => [...unsorted].sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }) || a.who.localeCompare(b.who, "th", { numeric: true })),
+    [unsorted],
+  );
+  const total = rows.reduce((n, r) => n + r.need, 0);
+
+  if (rows.length === 0) {
+    return <p className="rounded-xl border border-border bg-card px-3 py-8 text-center text-sm text-muted-foreground">{by === "room" ? "ยังไม่มีภาระงานสอน" : "ยังไม่มีรายวิชาของห้องนี้"}</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium tabular-nums text-foreground">{rows.length}</span> วิชา · <span className="font-medium tabular-nums text-foreground">{total}</span> คาบ/สัปดาห์
+        </p>
+        <ViewToggle value={view} onChange={setView} className="ml-auto hidden lg:flex" />
+      </div>
+
+      {view === "table" ? (
+        /* same table as the student roster: no head fill, tall hairline rows, two-line first cell, tinted pills */
+        <div className="table-panel table-bare border-t border-border">
+          <div className="table-panel-scroll scrollbar-hidden">
+            <table className="w-full min-w-[36rem] text-xs">
+              <thead className="text-left text-[11px] text-foreground/70">
+                <tr>
+                  <th className="px-4 py-3">วิชา</th>
+                  <th className="px-4 py-3">{by === "room" ? "ห้อง" : "ครูผู้สอน"}</th>
+                  <th className="px-4 py-3 text-right">คาบ/สัปดาห์</th>
+                  <th className="px-4 py-3">จัดในตารางแล้ว</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => {
+                  const st = placement(r);
+                  return (
+                    <tr key={r.id} className="h-12 border-t border-border first:border-t-0">
+                      <td className="px-4 py-0">
+                        <div className="flex min-w-0 items-center gap-3">
+                          <span aria-hidden className={cn("h-8 w-1 shrink-0 rounded-full", r.tone)} />
+                          <div className="min-w-0">
+                            <p className="truncate text-[13px] font-medium">{r.name}</p>
+                            <p className="font-mono text-[11px] tabular-nums text-foreground/70">{r.code}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-0">
+                        {by === "room" ? (
+                          <span className={cn("inline-flex rounded-md px-2 py-0.5 text-[11px] font-medium", levelTone(r.who))}>{r.who}</span>
+                        ) : r.teachers ? (
+                          <TeacherLines teachers={r.teachers} />
+                        ) : (
+                          <span className="text-foreground">{r.who}</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-0 text-right tabular-nums">{r.need}</td>
+                      <td className="px-4 py-0">
+                        <span title={st.text} className={cn("inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-medium", st.pill)}>
+                          <span className="tabular-nums">
+                            {r.placed}/{r.need}
+                          </span>
+                          <span className="sr-only">{st.text}</span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {rows.map((r) => {
+            const st = placement(r);
+            return (
+              <li key={r.id} className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-card py-3 pl-4 pr-3 shadow-card">
+                <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", r.tone)} />
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium tabular-nums text-muted-foreground">{r.code}</span>
+                  {by === "room" && <span className="ml-auto rounded-md bg-muted px-1.5 py-px text-xs font-semibold">{r.who}</span>}
+                </div>
+                <p className="mt-1 line-clamp-2 text-[15px] font-semibold leading-snug">{r.name}</p>
+                {by === "teacher" && (r.teachers ? <div className="mt-1.5 text-xs"><TeacherLines teachers={r.teachers} /></div> : <p className="truncate text-xs text-muted-foreground">{r.who}</p>)}
+                <div className="mt-3 space-y-1.5">
+                  <PlacementBar row={r} />
+                  <p className="flex items-baseline justify-between text-xs">
+                    <span className="text-muted-foreground">
+                      จัดแล้ว <span className="font-medium tabular-nums text-foreground">{r.placed}</span>/<span className="tabular-nums">{r.need}</span> คาบ
+                    </span>
+                    <span className={cn("font-medium", st.text_cls)}>{st.text}</span>
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -1104,6 +1263,21 @@ const countPlacedSlots = (entries: { day_of_week: number; period_no: number }[])
 
 const countTeachingSlots = (periods: PeriodDefinition[]) => periods.filter((p) => p.period_type === "teaching").length;
 
+/**
+ * Periods taught together (เรียนรวม): the same subject for the same room in one slot is ONE card that names every teacher.
+ * Only in the room view; the teacher view lists one teacher's own periods, so nothing there repeats.
+ */
+function groupCoTaught(list: ScheduleEntryRow[], merge: boolean): ScheduleEntryRow[][] {
+  const keyOf = (e: ScheduleEntryRow) => `${e.teaching_assignment.subject_id}|${e.teaching_assignment.classroom_id}`;
+  const cards: ScheduleEntryRow[][] = [];
+  for (const e of list) {
+    const hit = merge ? cards.find((c) => keyOf(c[0]!) === keyOf(e)) : undefined;
+    if (hit) hit.push(e);
+    else cards.push([e]);
+  }
+  return cards;
+}
+
 function TimetableGrid({
   periods,
   entries,
@@ -1147,10 +1321,10 @@ function TimetableGrid({
     return { label, className: levelTone(label) };
   };
   const toast = useToast();
-  const [drag, setDrag] = useState<{ id: string; day: number; periodNo: number } | null>(null);
+  const [drag, setDrag] = useState<{ id: string; ids: string[]; day: number; periodNo: number } | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const [placing, setPlacing] = useState<{ day: number; periodNo: number } | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string[] | null>(null);
 
   const days = useMemo(() => [...new Set(periods.map((p) => p.day_of_week))].sort((a, b) => a - b), [periods]);
   const todayDow = new Date().getDay(); // 1 = Monday … 6 = Saturday, matches day_of_week
@@ -1332,7 +1506,8 @@ function TimetableGrid({
                     {cell.length === 0 ? (
                       <p className="flex min-h-[4.25rem] items-center rounded-xl bg-muted/40 px-3 text-xs text-muted-foreground">ว่าง</p>
                     ) : (
-                      cell.map((e) => {
+                      groupCoTaught(cell, mode === "classroom").map((group) => {
+                        const e = group[0]!;
                         const sid = e.teaching_assignment.subject_id;
                         return (
                           <TimetableCard
@@ -1341,7 +1516,7 @@ function TimetableGrid({
                             code={subjectLabel(sid)}
                             name={subjectName(sid)}
                             grade={gradePill(e.teaching_assignment.classroom_id)}
-                            who={mode === "classroom" ? teacherLabel(e.teaching_assignment.teacher_id) : undefined}
+                            who={mode === "classroom" ? [...new Set(group.map((x) => teacherLabel(x.teaching_assignment.teacher_id)))] : undefined}
                             badge={{ className: styling.typeBadge(sid), title: styling.typeLabel(sid) }}
                             footer={
                               venueName(e.room_id) && (
@@ -1398,7 +1573,7 @@ function TimetableGrid({
                     {slots.some((pd) => pd?.period_type === "teaching") ? displayNo(periodNo) : "—"}
                   </p>
                   {first && (
-                    <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    <p className="text-[11px] tabular-nums text-muted-foreground">
                       {hhmm(first.start_time)}–{hhmm(first.end_time)}
                     </p>
                   )}
@@ -1434,23 +1609,27 @@ function TimetableGrid({
                       onDrop={(ev) => {
                         ev.preventDefault();
                         if (!drag || !canDrop) return;
-                        const id = drag.id;
+                        const ids = drag.ids;
                         setDrag(null);
                         setOverKey(null);
-                        const moved = entries.find((x) => x.id === id)?.teaching_assignment;
-                        move.mutate(
-                          { id, day_of_week: day, period_no: periodNo },
-                          {
-                            onError: (err) =>
-                              void (moved ? explainFailure(err, moved, day, periodNo, id) : Promise.resolve(err.message)).then((msg) =>
-                                toast(`ย้ายคาบไม่ได้ — ${msg}`, "error", { durationMs: 8000 }),
-                              ),
-                          },
-                        );
+                        // a co-taught card moves all its teachers' periods together
+                        void (async () => {
+                          for (const id of ids) {
+                            try {
+                              await move.mutateAsync({ id, day_of_week: day, period_no: periodNo });
+                            } catch (err) {
+                              const moved = entries.find((x) => x.id === id)?.teaching_assignment;
+                              const msg = await (moved ? explainFailure(err, moved, day, periodNo, id) : Promise.resolve(err instanceof Error ? err.message : "ไม่สำเร็จ"));
+                              toast(`ย้ายคาบไม่ได้ — ${msg}`, "error", { durationMs: 8000 });
+                              return;
+                            }
+                          }
+                        })();
                       }}
                     >
                       <div className="flex h-full flex-col gap-0.5">
-                        {cellEntries.map((e) => {
+                        {groupCoTaught(cellEntries, mode === "classroom").map((group) => {
+                          const e = group[0]!;
                           const subjectId = e.teaching_assignment.subject_id;
                           return (
                             <TimetableCard
@@ -1459,7 +1638,7 @@ function TimetableGrid({
                               onDragStart={(ev) => {
                                 ev.dataTransfer.effectAllowed = "move";
                                 ev.dataTransfer.setData("text/plain", e.id);
-                                setDrag({ id: e.id, day, periodNo });
+                                setDrag({ id: e.id, ids: group.map((x) => x.id), day, periodNo });
                               }}
                               onDragEnd={() => {
                                 setDrag(null);
@@ -1471,14 +1650,14 @@ function TimetableGrid({
                               code={subjectLabel(subjectId)}
                               name={subjectName(subjectId)}
                               grade={gradePill(e.teaching_assignment.classroom_id)}
-                              who={mode === "classroom" ? teacherLabel(e.teaching_assignment.teacher_id) : undefined}
+                              who={mode === "classroom" ? [...new Set(group.map((x) => teacherLabel(x.teaching_assignment.teacher_id)))] : undefined}
                               badge={{ className: styling.typeBadge(subjectId), title: styling.typeLabel(subjectId) }}
                               action={
                                 mayEdit && (
                                   <button
                                     type="button"
                                     aria-label="ลบคาบนี้"
-                                    onClick={() => setDeleting(e.id)}
+                                    onClick={() => setDeleting(group.map((x) => x.id))}
                                     className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current"
                                   >
                                     <X className="h-3 w-3" />
@@ -1492,14 +1671,15 @@ function TimetableGrid({
                                     value={e.room_id ?? ""}
                                     onChange={(ev) => {
                                       const room_id = ev.target.value || null;
-                                      setRoom.mutate(
-                                        { id: e.id, room_id },
-                                        {
-                                          onError: (err) =>
-                                            void explainFailure(err, e.teaching_assignment, day, periodNo, e.id, room_id).then((msg) =>
-                                              toast(`ตั้งห้องไม่ได้ — ${msg}`, "error", { durationMs: 8000 }),
-                                            ),
-                                        },
+                                      // a co-taught card sets the room for every teacher's period
+                                      void Promise.all(
+                                        group.map((x) =>
+                                          setRoom.mutateAsync({ id: x.id, room_id }).catch((err) =>
+                                            explainFailure(err, x.teaching_assignment, day, periodNo, x.id, room_id).then((msg) => {
+                                              toast(`ตั้งห้องไม่ได้ — ${msg}`, "error", { durationMs: 8000 });
+                                            }),
+                                          ),
+                                        ),
                                       );
                                     }}
                                     className={cn("h-6 border-transparent bg-transparent px-1.5 text-xs text-muted-foreground hover:border-border md:text-xs", e.room_id && "text-foreground")}
@@ -1585,9 +1765,23 @@ function TimetableGrid({
     <ConfirmDialog
       open={deleting !== null}
       title="ลบคาบนี้ออกจากตาราง?"
+      description={deleting && deleting.length > 1 ? `คาบนี้สอนร่วมกัน ${deleting.length} คน จะลบของทุกคนออกพร้อมกัน` : undefined}
       pending={del.isPending}
       onCancel={() => setDeleting(null)}
-      onConfirm={() => deleting && del.mutate(deleting, { onError: (err) => toast(`ลบคาบไม่ได้ — ${err.message}`, "error", { durationMs: 8000 }), onSettled: () => setDeleting(null) })}
+      onConfirm={() => {
+        const ids = deleting ?? [];
+        void (async () => {
+          for (const id of ids) {
+            try {
+              await del.mutateAsync(id);
+            } catch (err) {
+              toast(`ลบคาบไม่ได้ — ${err instanceof Error ? err.message : "ไม่สำเร็จ"}`, "error", { durationMs: 8000 });
+              break;
+            }
+          }
+          setDeleting(null);
+        })();
+      }}
     />
     </div>
   );
