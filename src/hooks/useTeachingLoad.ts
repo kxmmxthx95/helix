@@ -97,7 +97,12 @@ export function useDeleteTeachingAssignment() {
   return useMutation({
     mutationFn: async (id: string) => {
       const { error } = await supabase.from("teaching_assignments").delete().eq("id", id);
-      if (error) throw error;
+      if (error) {
+        // 23503: period_attendance_records (on delete restrict) still point at this load's timetable slots
+        if ((error as { code?: string }).code === "23503")
+          throw new Error("ลบไม่ได้ — ภาระงานนี้มีข้อมูลเช็คชื่อรายคาบแล้ว");
+        throw error;
+      }
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["teaching_assignments"] }),
   });
