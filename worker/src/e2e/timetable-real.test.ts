@@ -3,7 +3,7 @@
 //   REAL_DB=/path/to/migrated-copy.sqlite npx vitest run worker/src/e2e/timetable-real.test.ts
 import { copyFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb } from "../../../src/lib/db";
 import { inForce } from "../../../src/lib/timetableVersion";
 import worker, { type Env } from "../index";
@@ -12,12 +12,14 @@ import { handleRpc } from "../rpc";
 
 const SRC = process.env.REAL_DB;
 describe.skipIf(!SRC)("timetable RPCs on a copy of real data", () => {
-  const file = `${SRC}.flow`;
-  if (SRC) copyFileSync(SRC, file);
-  const { d1, raw } = sqliteD1(file);
-  const env = { DB: d1, SUPABASE_URL: "x", SUPABASE_ANON_KEY: "x" } as never;
+  let d1: D1Database, raw: ReturnType<typeof sqliteD1>["raw"], env: never, admin = "";
+  beforeAll(() => {
+    copyFileSync(SRC!, `${SRC}.flow`); // the original stays untouched
+    ({ d1, raw } = sqliteD1(`${SRC}.flow`));
+    env = { DB: d1, SUPABASE_URL: "x", SUPABASE_ANON_KEY: "x" } as never;
+    admin = all("SELECT profile_id FROM profile_roles WHERE role = 'super_admin' LIMIT 1")[0]!.profile_id as string;
+  });
   const all = (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...(p as never[])) as Record<string, any>[];
-  const admin = SRC ? (all("SELECT profile_id FROM profile_roles WHERE role = 'super_admin' LIMIT 1")[0]!.profile_id as string) : "";
   let n = 0;
   async function rpc(name: string, args: object) {
     vi.stubGlobal("fetch", async () => Response.json({ id: admin }));
