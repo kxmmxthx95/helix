@@ -27,6 +27,7 @@ import {
   Select,
   Skeleton,
   Spinner,
+  Switch,
 } from "@/components/ui";
 import { avatarUrl } from "@/hooks/useAvatar";
 import { useExternalTeachers } from "@/hooks/useExternalTeachers";
@@ -1252,6 +1253,8 @@ function NewAssignmentForm({
   const [picked, setPicked] = useState<Record<string, string>>({});
   const [query, setQuery] = useState("");
   const [areaId, setAreaId] = useState("");
+  // วิชาพิเศษ: subjects the school adds on its own are not in the grade's curriculum (ผังหลักสูตร), so they are offered on request
+  const [showAll, setShowAll] = useState(false);
   const { data: learningAreas = [] } = useLearningAreas();
 
   const { data: classrooms = [] } = useClassroomsByDepartment(departmentId);
@@ -1319,9 +1322,14 @@ function NewAssignmentForm({
         learning_area_id: s.learning_area_id,
       });
     }
+    if (showAll)
+      for (const s of subjects) {
+        if (seen.has(s.id) || assignedSubjectIds.has(s.id) || (teacherId === null && externalTeacherId === null && s.subject_type !== "activity")) continue;
+        out.push({ id: s.id, code: s.code, name_th: s.name_th, hours_per_week: s.hours_per_week, learning_area_id: s.learning_area_id });
+      }
     out.sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }));
     return out;
-  }, [classroomId, termRows, assignedSubjectIds, subjectById, teacherId, externalTeacherId]);
+  }, [classroomId, termRows, assignedSubjectIds, subjectById, subjects, showAll, teacherId, externalTeacherId]);
 
   useEffect(() => {
     setClassroomId("");
@@ -1332,6 +1340,7 @@ function NewAssignmentForm({
     setPicked({});
     setQuery("");
     setAreaId("");
+    setShowAll(false);
   }, [classroomId]);
 
   function toggleSubject(id: string, hours: number) {
@@ -1449,6 +1458,15 @@ function NewAssignmentForm({
             </Select>
           </Field>
 
+          {classroomId && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-border px-3 py-2 text-sm">
+              <span>
+                รวมวิชานอกผังหลักสูตร (วิชาพิเศษ)
+                <span className="block text-xs text-muted-foreground">วิชาที่โรงเรียนเพิ่มเอง ไม่อยู่ในผังของระดับชั้นนี้</span>
+              </span>
+              <Switch size="sm" checked={showAll} onChange={setShowAll} label="รวมวิชานอกผังหลักสูตร" />
+            </div>
+          )}
           {!classroomId && (
             <p className="py-6 text-center text-sm text-muted-foreground">
               เลือกห้องเพื่อดูรายวิชา
