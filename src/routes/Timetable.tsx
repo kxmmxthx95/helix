@@ -326,12 +326,12 @@ export function Timetable() {
   );
 }
 
-/** Toolbar action: icon + label from xl up, icon only below (the label stays as tooltip and accessible name). */
+/** Toolbar action: icon + label from lg (desktop) up, icon only below (the label stays as tooltip and accessible name). */
 function ToolButton({ icon: Icon, label, onClick }: { icon: (props: { className?: string }) => React.JSX.Element; label: string; onClick: () => void }) {
   return (
-    <Button size="sm" variant="outline" className="h-8 w-10 shrink-0 px-0 md:w-8 xl:w-auto xl:px-2.5" aria-label={label} title={label} onClick={onClick}>
+    <Button size="sm" variant="outline" className="h-8 w-10 shrink-0 px-0 md:w-8 lg:w-auto lg:px-2.5" aria-label={label} title={label} onClick={onClick}>
       <Icon className="h-3.5 w-3.5" />
-      <span className="hidden xl:inline">{label}</span>
+      <span className="hidden lg:inline">{label}</span>
     </Button>
   );
 }
