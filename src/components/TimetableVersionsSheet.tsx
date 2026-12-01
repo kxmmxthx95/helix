@@ -97,6 +97,12 @@ export function TimetableVersionsSheet({
     </li>
   );
 
+  const make = (blank: boolean) =>
+    create.mutate(
+      { departmentId, name: name.trim(), blank },
+      { onSuccess: (id) => { setName(""); toast("สร้างตารางร่างแล้ว"); openEditor(id); }, onError: err },
+    );
+
   return (
     <Sheet
       open={open}
@@ -105,19 +111,19 @@ export function TimetableVersionsSheet({
       description="เปลี่ยนตารางกลางเทอมโดยไม่กระทบข้อมูลเดิม: สร้างร่าง แก้ในร่าง ดูผลกระทบ แล้วเลือกวันที่เริ่มใช้ ก่อนถึงวันนั้นยกเลิกได้"
       footer={
         <form
-          className="flex gap-2"
+          className="flex flex-wrap gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            create.mutate(
-              { departmentId, name: name.trim() },
-              { onSuccess: (id) => { setName(""); toast("สร้างตารางร่างแล้ว"); openEditor(id); }, onError: err },
-            );
+            make(false);
           }}
         >
           <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="ชื่อร่าง เช่น ตารางเทอม 2 ปรับใหม่" aria-label="ชื่อตารางร่าง" />
           <Button type="submit" disabled={create.isPending}>
             <Plus className="h-3.5 w-3.5" />
             สร้างร่างจากตารางที่ใช้อยู่
+          </Button>
+          <Button type="button" variant="outline" disabled={create.isPending} onClick={() => make(true)}>
+            สร้างร่างเปล่า
           </Button>
         </form>
       }

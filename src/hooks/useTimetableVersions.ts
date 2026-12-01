@@ -50,12 +50,12 @@ export const usePinnedVersion = () => useContext(PinnedVersionContext);
 const refresh = (qc: ReturnType<typeof useQueryClient>) =>
   Promise.all(["timetable_versions", "schedule_entries", "period_definitions", "teaching_plan_slots", "attendance_covers"].map((k) => qc.invalidateQueries({ queryKey: [k] })));
 
-/** A new draft: a copy of the timetable in force today. Resolves to the draft's id. */
+/** A new draft: a copy of the timetable in force today (empty if none yet). Resolves to the draft's id. */
 export function useCreateTimetableDraft() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { departmentId: string; name: string }): Promise<string> => {
-      const { data, error } = await supabase.rpc("create_timetable_draft", { p_department_id: v.departmentId, p_name: v.name });
+    mutationFn: async (v: { departmentId: string; name: string; blank?: boolean }): Promise<string> => {
+      const { data, error } = await supabase.rpc("create_timetable_draft", { p_department_id: v.departmentId, p_name: v.name, p_blank: v.blank ?? false });
       if (error) throw error;
       return data as string;
     },

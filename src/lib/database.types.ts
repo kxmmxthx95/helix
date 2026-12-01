@@ -2114,7 +2114,7 @@ export type Database = {
     Views: Record<string, never>;
     Functions: {
       create_timetable_draft: {
-        Args: { p_department_id: string; p_name?: string };
+        Args: { p_department_id: string; p_name?: string; p_blank?: boolean };
         Returns: string;
       };
       delete_timetable_draft: {
