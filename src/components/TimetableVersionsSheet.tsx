@@ -18,7 +18,7 @@ import { addDays } from "@/lib/planGrid";
 import { versionAt } from "@/lib/timetableVersion";
 import { cn, todayIso } from "@/lib/utils";
 
-const thaiDate = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}/${Number(iso.slice(0, 4)) + 543}`;
+export const thaiDate = (iso: string) => `${Number(iso.slice(8, 10))}/${Number(iso.slice(5, 7))}/${Number(iso.slice(0, 4)) + 543}`;
 
 /** The lines of a preview, worst first: what the manager must look at before saying yes. */
 export function activationLines(x: TimetableActivationSummary): { text: string; warn?: boolean }[] {

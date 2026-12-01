@@ -13,6 +13,7 @@ import {
   GraduationCap,
   InfoIcon,
   PencilIcon,
+  PersonIcon,
   Plus,
   RestaurantIcon,
   Search,
@@ -24,8 +25,9 @@ import {
   Users,
   X,
 } from "@/components/icons";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Sheet } from "@/components/Sheet";
-import { TimetableVersionsSheet } from "@/components/TimetableVersionsSheet";
+import { TimetableVersionsSheet, thaiDate } from "@/components/TimetableVersionsSheet";
 import { TimetableCard } from "@/components/TimetableCard";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch, Avatar } from "@/components/ui";
@@ -98,14 +100,15 @@ export function Timetable() {
   const isStudent = me ? isSelfScoped(me.roles) : false;
 
   const [pickedDept, setPickedDept] = useState("");
-  const [view, setView] = useState<View | "">("");
+  // staff who manage the timetable start on the rooms; everyone else (teachers) starts on their own timetable
+  const [view, setView] = useState<View>(() => (me && !canManage(me.roles) ? "teacher" : "classroom"));
   const [periodSettingsOpen, setPeriodSettingsOpen] = useState(false);
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [pinnedVersion, setPinnedVersion] = useState(""); // "" = the timetable in force today
 
-  const departmentId = orgWide ? pickedDept : (me?.department_id ?? "");
+  const departmentId = orgWide ? pickedDept || (departments[0]?.id ?? "") : (me?.department_id ?? "");
   const { data: versions = [] } = useTimetableVersions(departmentId || null);
   const pinned = versions.find((v) => v.id === pinnedVersion);
   const { data: currentTerm } = useCurrentTerm(departmentId || null);
@@ -125,9 +128,6 @@ export function Timetable() {
   // student path: locked to their own classroom, no picker (mirrors Attendance.tsx).
   const { data: myClassroom } = useMyClassroom(isStudent ? (myStudent?.id ?? null) : null, academicYear);
 
-  useEffect(() => {
-    if (isStudent) return;
-  }, [departmentId, isStudent]);
   // another department, or the draft was deleted / started: back to the timetable in force
   useEffect(() => {
     if (pinnedVersion && (!departmentId || (versions.length > 0 && !pinned))) setPinnedVersion("");
@@ -178,27 +178,29 @@ export function Timetable() {
     <PinnedVersionContext.Provider value={pinnedVersion || undefined}>
     <div className="page-fill shrink-0">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Select
-          className="h-8 w-auto min-w-[10rem] shrink-0"
-          value={view}
-          onChange={(e) => {
-            setView(e.target.value as View);
-          }}
-          aria-label="เลือกตาราง"
-          placeholder="เลือกตาราง"
-        >
-          <option value="classroom">ตารางเรียน</option>
-          <option value="teacher">ตารางสอน</option>
-        </Select>
+        <div role="tablist" aria-label="มุมมองตาราง" className="flex shrink-0 rounded-lg bg-muted p-0.5">
+          {(["classroom", "teacher"] as const).map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              onClick={() => setView(v)}
+              aria-label={v === "classroom" ? "รายห้อง" : "รายครู"}
+              title={v === "classroom" ? "รายห้อง" : "รายครู"}
+              className={cn(
+                "flex h-7 items-center justify-center gap-1.5 rounded-md px-3.5 text-[13px] font-medium transition-colors max-md:h-9 max-md:w-11 max-md:px-0",
+                view === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {v === "classroom" ? <Users className="h-4 w-4 md:hidden" /> : <PersonIcon className="h-4 w-4 md:hidden" />}
+              <span className="max-md:hidden">{v === "classroom" ? "รายห้อง" : "รายครู"}</span>
+            </button>
+          ))}
+        </div>
 
         {orgWide && departments.length > 0 && (
-          <Select
-            className="h-8 w-auto min-w-[10rem]"
-            value={pickedDept}
-            onChange={(e) => setPickedDept(e.target.value)}
-            aria-label="แผนก"
-            placeholder="เลือกแผนก"
-          >
+          <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 w-auto min-w-[10rem]" value={departmentId} onChange={(e) => setPickedDept(e.target.value)} aria-label="แผนก">
             {departments.map((d) => (
               <option key={d.id} value={d.id}>
                 {d.name}
@@ -208,12 +210,7 @@ export function Timetable() {
         )}
 
         {departmentId && splitsByTerm && (
-          <Select
-            className="ml-auto h-8 w-auto min-w-[10rem] shrink-0"
-            value={String(term)}
-            onChange={(e) => setTerm(Number(e.target.value) as 1 | 2)}
-            aria-label="ภาคเรียน"
-          >
+          <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 w-auto min-w-[9rem] shrink-0" value={String(term)} onChange={(e) => setTerm(Number(e.target.value) as 1 | 2)} aria-label="ภาคเรียน">
             {([1, 2] as const).map((t) => (
               <option key={t} value={t}>
                 {TERM_LABEL[t]}
@@ -222,54 +219,34 @@ export function Timetable() {
           </Select>
         )}
 
-        {departmentId && view && (
-          <Button
-            size="sm"
-            variant="outline"
-            className={cn("h-8 shrink-0", !splitsByTerm && "ml-auto")}
-            onClick={() => setExportOpen(true)}
-          >
-            <DownloadIcon className="h-3.5 w-3.5" />
-            ส่งออก PDF
-          </Button>
-        )}
-
-        {departmentId && mayEditHere && (
-          <Button
-            size="sm"
-            variant="outline"
-            className={cn("h-8 shrink-0", !view && !splitsByTerm && "ml-auto")}
-            onClick={() => setPeriodSettingsOpen(true)}
-          >
-            <SettingsIcon className="h-3.5 w-3.5" />
-            ตั้งค่าคาบเวลา
-          </Button>
-        )}
-
-        {departmentId && mayEdit && (
-          <Button size="sm" variant="outline" className="h-8 shrink-0" onClick={() => setRoomsOpen(true)}>
-            <BuildingIcon className="h-3.5 w-3.5" />
-            จัดการห้อง
-          </Button>
-        )}
-
-        {departmentId && mayEdit && (
-          <Button size="sm" variant="outline" className="h-8 shrink-0" onClick={() => setVersionsOpen(true)}>
-            <CalendarIcon className="h-3.5 w-3.5" />
-            สลับตารางสอน
-          </Button>
+        {departmentId && (
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <ToolButton icon={DownloadIcon} label="ส่งออก PDF" onClick={() => setExportOpen(true)} />
+            {mayEditHere && <ToolButton icon={SettingsIcon} label="ตั้งค่าคาบเวลา" onClick={() => setPeriodSettingsOpen(true)} />}
+            {mayEdit && (
+              <>
+                <ToolButton icon={BuildingIcon} label="จัดการห้อง" onClick={() => setRoomsOpen(true)} />
+                <ToolButton icon={CalendarIcon} label="สลับตารางสอน" onClick={() => setVersionsOpen(true)} />
+              </>
+            )}
+          </div>
         )}
       </div>
 
       {pinned && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl bg-warning/10 px-3 py-2 text-sm text-warning">
           <span className="min-w-0 flex-1">
             {pinned.status === "draft"
-              ? `กำลังแก้ตารางร่าง “${pinned.name || "ตารางสอน"}” ยังไม่มีผลกับใคร จนกว่าจะตั้งวันเริ่มใช้`
+              ? `กำลังแก้ร่าง “${pinned.name || "ตารางสอน"}” ยังไม่มีผลกับใครจนกว่าจะตั้งวันเริ่มใช้`
               : (pinned.effective_from as string) > todayIso()
-                ? `ตารางนี้จะเริ่มใช้วันที่ ${pinned.effective_from} (ดูอย่างเดียว ยกเลิกการสลับก่อนจึงจะแก้ได้)`
-                : `กำลังดูตารางที่ใช้ตั้งแต่ ${pinned.effective_from} (ดูอย่างเดียว)`}
+                ? `ตารางนี้จะเริ่มใช้วันที่ ${thaiDate(pinned.effective_from as string)} ดูได้อย่างเดียว ยกเลิกการสลับก่อนจึงจะแก้ได้`
+                : `ดูตารางที่ใช้ตั้งแต่ ${thaiDate(pinned.effective_from as string)} ดูได้อย่างเดียว`}
           </span>
+          {pinned.status === "draft" && mayEdit && (
+            <Button size="sm" variant="outline" className="h-7" onClick={() => setVersionsOpen(true)}>
+              ตั้งวันเริ่มใช้
+            </Button>
+          )}
           <Button size="sm" variant="outline" className="h-7" onClick={() => setPinnedVersion("")}>
             กลับไปตารางที่ใช้อยู่
           </Button>
@@ -280,7 +257,7 @@ export function Timetable() {
         <TimetableVersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} departmentId={departmentId} onOpen={setPinnedVersion} />
       )}
 
-      {departmentId && view && (
+      {departmentId && (
         <TimetableExportSheet
           open={exportOpen}
           onOpenChange={setExportOpen}
@@ -308,10 +285,6 @@ export function Timetable() {
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="เลือกแผนก" description="เลือกแผนกเพื่อดูตารางเรียน" icon={TimetableIcon} />
         </div>
-      ) : !view ? (
-        <div className="flex flex-1 items-center justify-center">
-          <EmptyState title="เลือกตาราง" description="เลือกตารางเรียนหรือตารางสอน" icon={TimetableIcon} />
-        </div>
       ) : (
         <>
           {view === "classroom" && (
@@ -335,12 +308,23 @@ export function Timetable() {
               classrooms={classrooms}
               gradeLevels={gradeLevels}
               teachers={teachers}
+              defaultTeacherId={me.id}
             />
           )}
         </>
       )}
     </div>
     </PinnedVersionContext.Provider>
+  );
+}
+
+/** Toolbar action: icon + label from xl up, icon only below (the label stays as tooltip and accessible name). */
+function ToolButton({ icon: Icon, label, onClick }: { icon: (props: { className?: string }) => React.JSX.Element; label: string; onClick: () => void }) {
+  return (
+    <Button size="sm" variant="outline" className="h-8 shrink-0 max-xl:w-8 max-xl:px-0 max-md:w-10" aria-label={label} title={label} onClick={onClick}>
+      <Icon className="h-3.5 w-3.5" />
+      <span className="max-xl:hidden">{label}</span>
+    </Button>
   );
 }
 
@@ -429,7 +413,7 @@ function ClassroomWorkspace({
                 return t ? `${t.first_name} ${t.last_name}` : "?";
               })()}
               src={homeroomOf(c.id)[0] ? avatarUrl(homeroomOf(c.id)[0]!) : undefined}
-              className="h-11 w-11 text-xs ring-2 ring-sky-200 dark:ring-sky-500/40"
+              className="h-10 w-10 text-xs"
             />
           ),
         }))}
@@ -443,25 +427,23 @@ function ClassroomWorkspace({
           <div className="min-w-0 flex-1 font-sarabun">
             <p className="truncate text-base font-semibold text-foreground">{label(room)}</p>
             <p className="truncate text-xs text-muted-foreground">
-              นักเรียน {students} คน{term ? ` | ภาคเรียนที่ ${term}` : ""} | ปีการศึกษา {academicYear}
+              {term ? `ภาคเรียนที่ ${term} · ` : ""}ปีการศึกษา {academicYear}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <StatChip
               icon={BookIcon}
-              tint="bg-sky-100 text-sky-600 dark:bg-sky-500/20"
               value={new Set(mine.map((a) => a.subject_id)).size}
               label="รายวิชา"
             />
             <StatChip
               icon={TimeIcon}
-              tint="bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20"
               value={`${countPlacedSlots(roomEntries)}/${countTeachingSlots(mergePeriods(defaultPeriods, gradePeriods))}`}
               label="คาบที่จัดแล้ว"
+              progress={countPlacedSlots(roomEntries) / Math.max(1, countTeachingSlots(mergePeriods(defaultPeriods, gradePeriods)))}
             />
             <StatChip
               icon={Users}
-              tint="bg-violet-100 text-violet-600 dark:bg-violet-500/20"
               value={students}
               label="นักเรียน"
             />
@@ -641,8 +623,6 @@ export function useTimetableStyling(
 type PickerItem = {
   id: string;
   name: string;
-  /** Shown instead of `name` as two lines (e.g. first name / last name); `name` still drives search and sort. */
-  nameLines?: [string, string];
   subtitle?: string;
   /** Subjects taught / scheduled — shown as the pill and used for the second sort. */
   subjects: number;
@@ -713,54 +693,56 @@ function PickerList({
               type="button"
               onClick={() => onSelect(i.id)}
               className={cn(
-                "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
-                i.id === selectedId ? "bg-muted" : "hover:bg-muted/60",
+                "flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors",
+                i.id === selectedId ? "bg-accent-soft" : "hover:bg-muted/60",
               )}
+              aria-current={i.id === selectedId || undefined}
             >
               {i.avatar}
               <div className="min-w-0 flex-1 font-sarabun leading-tight">
-                {i.nameLines ? (
-                  i.nameLines.map((line, k) => (
-                    <p key={k} className="truncate text-sm font-medium text-foreground">
-                      {line}
-                    </p>
-                  ))
-                ) : (
-                  <p className="truncate text-sm font-medium text-foreground">{i.name}</p>
-                )}
+                <p className="truncate text-sm font-medium text-foreground">{i.name}</p>
                 {i.subtitle && <p className="truncate text-xs text-muted-foreground">{i.subtitle}</p>}
               </div>
+              <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{i.subjects} วิชา</span>
             </button>
           </li>
         ))}
         {shown.length === 0 && <li className="py-6 text-center text-xs text-muted-foreground">ไม่พบรายการที่ค้นหา</li>}
       </ul>
-      <p className="shrink-0 border-t border-border px-4 py-3 text-xs text-muted-foreground">
-        แสดง {shown.length} จาก {items.length} {unit}
-      </p>
+      {search.trim() && (
+        <p className="shrink-0 border-t border-border px-4 py-3 text-xs text-muted-foreground">
+          พบ {shown.length} จาก {items.length} {unit}
+        </p>
+      )}
     </aside>
   );
 }
 
+/** One figure + label on a neutral chip (the only colour on the page is the accent). `progress` 0–1 adds a thin meter under the figure. */
 function StatChip({
   icon: Icon,
-  tint,
   value,
   label,
+  progress,
 }: {
   icon: (props: { className?: string }) => React.JSX.Element;
-  tint: string;
   value: string | number;
   label: string;
+  progress?: number;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-xl bg-muted/60 px-3 py-2">
-      <span className={cn("flex h-9 w-9 items-center justify-center rounded-full", tint)}>
+    <div className="flex items-center gap-2.5 rounded-xl bg-muted/60 px-3 py-2">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-card text-muted-foreground shadow-card">
         <Icon className="h-4 w-4" />
       </span>
-      <div className="leading-tight">
-        <p className="text-base font-semibold text-foreground">{value}</p>
+      <div className="min-w-0 leading-tight">
+        <p className="text-base font-semibold tabular-nums text-foreground">{value}</p>
         <p className="text-[11px] text-muted-foreground">{label}</p>
+        {progress != null && (
+          <div className="mt-1 h-1 w-16 overflow-hidden rounded-full bg-fill-strong" role="presentation">
+            <div className="h-full rounded-full bg-accent" style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -804,6 +786,7 @@ function TeacherWorkspace({
   classrooms,
   gradeLevels,
   teachers,
+  defaultTeacherId,
 }: {
   departmentId: string;
   academicYear: number;
@@ -812,6 +795,8 @@ function TeacherWorkspace({
   classrooms: Classroom[];
   gradeLevels: GradeLevel[];
   teachers: ProfileRow[];
+  /** Whose timetable opens first (the signed-in teacher), falling back to the first on the list. */
+  defaultTeacherId?: string;
 }) {
   const [pickedId, setPickedId] = useState("");
   const [tab, setTab] = useState<TeacherTab>("week");
@@ -850,7 +835,7 @@ function TeacherWorkspace({
     return map;
   }, [assignments]);
 
-  const teacher = teachers.find((t) => t.id === pickedId) ?? teachers[0];
+  const teacher = teachers.find((t) => t.id === pickedId) ?? teachers.find((t) => t.id === defaultTeacherId) ?? teachers[0];
   const teacherId = teacher?.id ?? "";
   const mine = summary.get(teacherId);
   const { data: entries = [] } = useTeacherSchedule(teacherId, academicYear, term);
@@ -877,14 +862,14 @@ function TeacherWorkspace({
   }
 
   const stats = [
-    { icon: CalendarIcon, tint: "bg-sky-100 text-sky-600 dark:bg-sky-500/20", value: mine?.subjects.size ?? 0, label: "รายวิชา" },
+    { icon: CalendarIcon, value: mine?.subjects.size ?? 0, label: "รายวิชา" },
     {
       icon: TimeIcon,
-      tint: "bg-emerald-100 text-emerald-600 dark:bg-emerald-500/20",
       value: `${countPlacedSlots(entries)}/${countTeachingSlots(deptPeriods)}`,
       label: "คาบที่จัดแล้ว",
+      progress: countPlacedSlots(entries) / Math.max(1, countTeachingSlots(deptPeriods)),
     },
-    { icon: GraduationCap, tint: "bg-violet-100 text-violet-600 dark:bg-violet-500/20", value: gradeRange, label: "ระดับที่สอน" },
+    { icon: GraduationCap, value: gradeRange, label: "ระดับที่สอน" },
   ];
 
   const perDay = [1, 2, 3, 4, 5, 6].map((d) => ({ day: d, count: entries.filter((e) => e.day_of_week === d).length }));
@@ -904,7 +889,6 @@ function TeacherWorkspace({
           return {
             id: t.id,
             name: profileFullName(t),
-            nameLines: [`${t.prefix ?? ""}${t.first_name}`, t.last_name],
             subtitle: (area?.parent_id ? areaById.get(area.parent_id) : area)?.name ?? "—",
             subjects: summary.get(t.id)?.subjects.size ?? 0,
             search: [profileFullName(t), t.teacher_code ?? ""].join(" "),
@@ -1165,8 +1149,10 @@ function TimetableGrid({
   const [drag, setDrag] = useState<{ id: string; day: number; periodNo: number } | null>(null);
   const [overKey, setOverKey] = useState<string | null>(null);
   const [placing, setPlacing] = useState<{ day: number; periodNo: number } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   const days = useMemo(() => [...new Set(periods.map((p) => p.day_of_week))].sort((a, b) => a - b), [periods]);
+  const todayDow = new Date().getDay(); // 1 = Monday … 6 = Saturday, matches day_of_week
   const maxPeriodNo = periods.reduce((m, p) => Math.max(m, p.period_no), 0);
 
   const ghostAt = useMemo(() => {
@@ -1374,12 +1360,13 @@ function TimetableGrid({
     )}
     <div className={cn("min-h-0 flex-1 overflow-x-auto rounded-xl border border-border bg-card", !mayEdit && "max-sm:hidden")}>
       <table className="h-full w-full min-w-[48rem] table-fixed border-collapse text-xs">
-        <thead className="bg-muted text-muted-foreground">
-          <tr className="h-12">
-            <th className="w-28 px-2 py-3 text-center font-medium">คาบ / เวลา</th>
+        <thead className="bg-muted/60 text-muted-foreground">
+          <tr className="h-11">
+            <th className="w-24 px-2 py-3 text-center font-medium">คาบ / เวลา</th>
             {days.map((d) => (
-              <th key={d} className="border-l border-border px-2 py-3 text-center font-medium">
+              <th key={d} className={cn("border-l border-border px-2 py-3 text-center font-medium", d === todayDow && "text-accent")}>
                 {DAY_LABEL[d] ?? d}
+                {d === todayDow && <span className="ml-1.5 rounded-full bg-accent-soft px-1.5 py-px text-[10px] font-semibold">วันนี้</span>}
               </th>
             ))}
           </tr>
@@ -1392,7 +1379,7 @@ function TimetableGrid({
 
             if (first && allBreak) {
               return (
-                <tr key={periodNo} className="h-10 border-t border-border bg-muted/60">
+                <tr key={periodNo} className="h-8 border-t border-border bg-muted/40">
                   <td colSpan={days.length + 1} className="px-2 py-2 text-center text-muted-foreground">
                     <span className="inline-flex items-center gap-2">
                       <RestaurantIcon className="h-3.5 w-3.5" />
@@ -1406,12 +1393,12 @@ function TimetableGrid({
             return (
               <tr key={periodNo} className="border-t border-border align-top">
                 <td className="bg-muted/40 px-2 py-2 text-center">
-                  <p className="text-base font-semibold text-foreground">
+                  <p className="text-lg font-semibold tabular-nums text-foreground">
                     {slots.some((pd) => pd?.period_type === "teaching") ? displayNo(periodNo) : "—"}
                   </p>
                   {first && (
-                    <p className="text-[11px] text-muted-foreground">
-                      {hhmm(first.start_time)} – {hhmm(first.end_time)}
+                    <p className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                      {hhmm(first.start_time)}–{hhmm(first.end_time)}
                     </p>
                   )}
                 </td>
@@ -1436,7 +1423,7 @@ function TimetableGrid({
                   return (
                     <td
                       key={day}
-                      className={cn("border-l border-border p-0.5 transition-colors", canDrop && overKey === cellKey && "bg-accent/15")}
+                      className={cn("group/cell border-l border-border p-0.5 transition-colors", day === todayDow && "bg-accent-soft/40", canDrop && overKey === cellKey && "bg-accent/15")}
                       onDragOver={(ev) => {
                         if (!canDrop) return;
                         ev.preventDefault();
@@ -1461,7 +1448,7 @@ function TimetableGrid({
                         );
                       }}
                     >
-                      <div className="flex flex-col gap-0.5">
+                      <div className="flex h-full flex-col gap-0.5">
                         {cellEntries.map((e) => {
                           const subjectId = e.teaching_assignment.subject_id;
                           return (
@@ -1490,9 +1477,7 @@ function TimetableGrid({
                                   <button
                                     type="button"
                                     aria-label="ลบคาบนี้"
-                                    onClick={() => {
-                                      if (confirm(`ลบคาบนี้ออกจากตาราง?`)) del.mutate(e.id);
-                                    }}
+                                    onClick={() => setDeleting(e.id)}
                                     className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-current"
                                   >
                                     <X className="h-3 w-3" />
@@ -1516,7 +1501,7 @@ function TimetableGrid({
                                         },
                                       );
                                     }}
-                                    className={cn("h-7 text-xs md:text-xs", !e.room_id && "text-muted-foreground")}
+                                    className={cn("h-6 border-transparent bg-transparent px-1.5 text-xs text-muted-foreground hover:border-border md:text-xs", e.room_id && "text-foreground")}
                                   >
                                     <option value="">ไม่ระบุห้อง</option>
                                     {venues
@@ -1549,8 +1534,15 @@ function TimetableGrid({
                         {mayEdit ? (
                           <button
                             type="button"
+                            aria-label="เพิ่มคาบ"
                             onClick={() => setPlacing({ day, periodNo })}
-                            className="flex w-full items-center justify-center rounded-lg border border-dashed border-border py-1 text-muted-foreground hover:bg-muted"
+                            className={cn(
+                              "flex w-full items-center justify-center rounded-lg text-muted-foreground transition-[opacity,background-color,color] hover:bg-accent-soft hover:text-accent focus-visible:opacity-100",
+                              // empty slot: a visible drop target; filled slot: a slim add row that only shows on hover
+                              cellEntries.length === 0 && !ghostAt.has(cellKey)
+                                ? "min-h-14 flex-1 border border-dashed border-border"
+                                : "h-5 opacity-0 group-hover/cell:opacity-100 [@media(hover:none)]:opacity-100",
+                            )}
                           >
                             <Plus className="h-3 w-3" />
                           </button>
@@ -1589,6 +1581,13 @@ function TimetableGrid({
       />
     </div>
     <TimetableLegend action={legendAction} />
+    <ConfirmDialog
+      open={deleting !== null}
+      title="ลบคาบนี้ออกจากตาราง?"
+      pending={del.isPending}
+      onCancel={() => setDeleting(null)}
+      onConfirm={() => deleting && del.mutate(deleting, { onError: (err) => toast(`ลบคาบไม่ได้ — ${err.message}`, "error", { durationMs: 8000 }), onSettled: () => setDeleting(null) })}
+    />
     </div>
   );
 }
@@ -2579,19 +2578,16 @@ function PeriodSettingsSheet({
               <div className="grid gap-2 sm:grid-cols-3">
                 <StatChip
                   icon={GraduationCap}
-                  tint="bg-sky-100 text-sky-600 dark:bg-sky-500/20"
                   value={formatDuration(sum(teaching))}
                   label={`เวลาเรียนรวม · ${teaching.length} คาบเรียน (ไม่รวมพัก)`}
                 />
                 <StatChip
                   icon={RestaurantIcon}
-                  tint="bg-orange-100 text-orange-600 dark:bg-orange-500/20"
                   value={formatDuration(sum(breaks))}
                   label={`เวลาพักรวม · ${breaks.length} ช่วงพัก`}
                 />
                 <StatChip
                   icon={TimeIcon}
-                  tint="bg-violet-100 text-violet-600 dark:bg-violet-500/20"
                   value={first && last ? formatDuration(toMin(last.end) - toMin(first.start)) : "—"}
                   label={first && last ? `เวลาทั้งหมดต่อวัน · ${first.start} - ${last.end}` : "เวลาทั้งหมดต่อวัน"}
                 />

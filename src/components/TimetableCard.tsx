@@ -39,20 +39,21 @@ export function TimetableCard({
     <div
       data-slot="timetable-card"
       className={cn(
-        "relative flex flex-1 flex-col gap-1.5 overflow-hidden rounded-lg border border-border bg-card py-2 pl-3.5 pr-2 leading-snug text-foreground shadow-sm",
+        "group/card relative flex flex-1 flex-col gap-1 overflow-hidden rounded-lg border border-border bg-card py-1.5 pl-3 pr-1.5 leading-snug text-foreground",
         dragging && "opacity-40",
         className,
       )}
       {...props}
     >
-      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1.5", tone)} />
+      <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", tone)} />
 
       <div className="flex items-center gap-1.5">
-        <span title={badge.title} className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold tabular-nums", badge.className)}>
+        <span title={badge.title} className={cn("rounded-md px-1.5 py-px text-[11px] font-semibold tabular-nums", badge.className)}>
           {code}
         </span>
-        <span className={cn("rounded-md px-1.5 py-0.5 text-xs font-semibold", grade.className)}>{grade.label}</span>
-        <span className="ml-auto flex items-center gap-1">{action}</span>
+        <span className={cn("rounded-md px-1.5 py-px text-[11px] font-semibold", grade.className)}>{grade.label}</span>
+        {/* the delete control shows on hover / keyboard focus; touch screens (no hover) always show it */}
+        <span className="ml-auto flex items-center gap-1 opacity-0 transition-opacity group-focus-within/card:opacity-100 group-hover/card:opacity-100 [@media(hover:none)]:opacity-100">{action}</span>
       </div>
 
       <p title={name} className="line-clamp-2 text-[13px] font-semibold">
