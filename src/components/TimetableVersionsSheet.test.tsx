@@ -6,7 +6,7 @@ import { expect, it, vi } from "vitest";
 const summary = { assignments: 2, moved: 4, dropped_slots: 1, dropped_topics: 1, skipped: 0, covers_cancelled: 0, confirmed_covers_on_removed_slots: 0, teachers: 3 };
 const calls: string[] = [];
 const idle = { isPending: false, mutate: vi.fn() };
-vi.mock("@/components/icons", () => ({ Plus: () => null, X: () => null, CloseIcon: () => null, ContractIcon: () => null, ExpandIcon: () => null }));
+vi.mock("@/components/icons", () => ({ Plus: () => null, CalendarIcon: () => null, ChevronDown: () => null, TrashIcon: () => null, X: () => null, CloseIcon: () => null, ContractIcon: () => null, ExpandIcon: () => null }));
 vi.mock("@/components/ConfirmDialog", () => ({ ConfirmDialog: () => null }));
 vi.mock("@/components/Toast", () => ({ useToast: () => (m: string) => calls.push(`toast:${m}`) }));
 vi.mock("@/hooks/useTimetableVersions", () => ({
