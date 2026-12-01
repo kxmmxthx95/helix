@@ -3,12 +3,12 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { clearSuspendedNotice, SignInBusyError, takeSuspendedNotice, useAuth } from "@/auth/AuthProvider";
 import { Button, BuddhistDateSelect, Field, Input, PasswordInput, Spinner } from "@/components/ui";
 
-const Beams = lazy(() => import("@/components/Beams/Beams"));
+const Iridescence = lazy(() => import("@/components/Iridescence/Iridescence"));
 
 type Mode = "signin" | "reset";
 
 const inputClass =
-  "border-white/20 bg-white/5 text-white shadow-inner placeholder:text-white/40 focus-visible:border-white/40";
+  "border-slate-600/20 bg-white/70 text-slate-700 shadow-inner placeholder:text-slate-500 focus-visible:border-slate-600/60";
 
 export function Login() {
   const { signIn, resetPassword } = useAuth();
@@ -70,19 +70,15 @@ export function Login() {
   }
 
   return (
-    // Login is always dark — Beams + glass; ignores app ThemeProvider.
-    <div className="dark fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-black shadow-[0_0_0_100vmax_#000]">
+    // Login is always light-on-iridescence (dark ink on a bright shader); ignores app ThemeProvider.
+    <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-black shadow-[0_0_0_100vmax_#000]">
       <div className="pointer-events-none absolute inset-0" aria-hidden>
         <Suspense fallback={null}>
-          <Beams
-            beamWidth={2.2}
-            beamHeight={18}
-            beamNumber={14}
-            lightColor="#ffffff"
-            speed={1.6}
-            noiseIntensity={1.6}
-            scale={0.18}
-            rotation={28}
+          <Iridescence
+            color="#8099cc"
+            brightness={1.5}
+            amplitude={0.1}
+            stir={0.5}
           />
         </Suspense>
       </div>
@@ -95,11 +91,27 @@ export function Login() {
           className="w-full max-w-sm"
         >
           <div className="mb-8 text-center">
-            <img src="/logo.webp" alt="Helix" className="mx-auto h-28 w-auto invert" />
-            <p className="mt-2 text-sm text-white/65">Piyamitwittaya School Management System</p>
+            <div
+              role="img"
+              aria-label="Helix"
+              className="mx-auto h-28 bg-[#4a5fb0] drop-shadow-[0_2px_8px_rgb(74_95_176/0.35)]"
+              style={{
+                aspectRatio: "1672 / 941",
+                // logo.webp as a stencil: its alpha shape filled with the button colour
+                maskImage: "url(/logo.webp)",
+                WebkitMaskImage: "url(/logo.webp)",
+                maskSize: "contain",
+                WebkitMaskSize: "contain",
+                maskRepeat: "no-repeat",
+                WebkitMaskRepeat: "no-repeat",
+                maskPosition: "center",
+                WebkitMaskPosition: "center",
+              }}
+            />
+            <p className="mt-2 text-sm font-medium text-slate-700">Piyamitwittaya School Management System</p>
           </div>
 
-          <div className="glass-panel space-y-4 rounded-2xl p-5 text-card-foreground">
+          <div className="glass-panel space-y-4 rounded-2xl !border-white/70 !bg-white/60 p-5 text-slate-700 !shadow-[0_8px_32px_rgb(15_23_42/0.18),inset_0_1px_0_rgb(255_255_255/0.8)]">
             <form onSubmit={submit} className="space-y-4">
               <Field label="รหัสประจำตัว / เบอร์โทร">
                 <Input
@@ -141,28 +153,33 @@ export function Login() {
                   required
                   minLength={mode === "reset" ? 8 : undefined}
                   className={inputClass}
-                  iconClassName="text-white/40 hover:text-white"
+                  iconClassName="text-slate-500 hover:text-slate-700"
                 />
               </Field>
 
               {error && <p className="text-xs text-destructive">{error}</p>}
               {notice && <p className="text-xs text-success">{notice}</p>}
 
-              <Button type="submit" size="lg" className="w-full" disabled={busy}>
+              <Button
+                type="submit"
+                size="lg"
+                className="w-full bg-[#4a5fb0] text-white shadow-[0_4px_14px_rgb(74_95_176/0.4)] hover:bg-[#3f529c] active:bg-[#364789]"
+                disabled={busy}
+              >
                 {busy ? <Spinner /> : mode === "signin" ? "เข้าสู่ระบบ" : "ตั้งรหัสผ่านใหม่"}
               </Button>
             </form>
 
             <button
               type="button"
-              className="tappable w-full text-center text-sm text-white/55 hover:text-white/80"
+              className="tappable w-full text-center text-sm font-medium text-slate-600 hover:text-slate-800 hover:underline"
               onClick={() => switchMode(mode === "signin" ? "reset" : "signin")}
             >
               {mode === "signin" ? "ลืมรหัสผ่าน?" : "กลับไปเข้าสู่ระบบ"}
             </button>
           </div>
 
-          <p className="mt-6 text-center text-xs text-white/45">
+          <p className="mt-6 text-center text-xs font-medium text-slate-600">
             Designed & Developed by Team Adah tech.
           </p>
         </motion.div>
