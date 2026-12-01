@@ -108,7 +108,7 @@ export function Login() {
                 WebkitMaskPosition: "center",
               }}
             />
-            <p className="mt-2 text-sm font-medium text-slate-700">Piyamitwittaya School Management System</p>
+            <p className="mt-2 text-sm font-medium text-[#3f529c]">Piyamitwittaya School Management System</p>
           </div>
 
           <div className="glass-panel space-y-4 rounded-2xl !border-white/70 !bg-white/60 p-5 text-slate-700 !shadow-[0_8px_32px_rgb(15_23_42/0.18),inset_0_1px_0_rgb(255_255_255/0.8)]">
@@ -172,14 +172,14 @@ export function Login() {
 
             <button
               type="button"
-              className="tappable w-full text-center text-sm font-medium text-slate-600 hover:text-slate-800 hover:underline"
+              className="tappable w-full text-center text-sm font-medium text-[#3f529c] hover:text-[#364789] hover:underline"
               onClick={() => switchMode(mode === "signin" ? "reset" : "signin")}
             >
               {mode === "signin" ? "ลืมรหัสผ่าน?" : "กลับไปเข้าสู่ระบบ"}
             </button>
           </div>
 
-          <p className="mt-6 text-center text-xs font-medium text-slate-600">
+          <p className="mt-6 text-center text-xs font-medium text-[#3f529c]">
             Designed & Developed by Team Adah tech.
           </p>
         </motion.div>
