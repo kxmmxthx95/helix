@@ -220,50 +220,67 @@ export function TimetableVersionsSheet({
               <ul className="divide-y divide-border overflow-hidden rounded-xl bg-muted">
                 {drafts.map((v) => (
                   <li key={v.id}>
-                    {line(
-                      v,
-                      "ร่าง ยังไม่มีผลกับใคร",
-                      <>
-                        <Button size="sm" onClick={() => openEditor(v.id)}>เปิดแก้ไข</Button>
-                        <Button size="sm" variant={starting === v.id ? "secondary" : "outline"} aria-expanded={starting === v.id} onClick={() => startPanel(v)}>เริ่มใช้…</Button>
-                        <Button size="sm" variant="ghost" aria-label="ลบร่าง" className="text-destructive" onClick={() => setConfirmDelete(v)}>
-                          <TrashIcon className="h-3.5 w-3.5" />
+                    <div className="px-3.5 pb-3 pt-3.5">
+                      <div className="flex items-start gap-3">
+                        <button
+                          type="button"
+                          aria-expanded={starting === v.id}
+                          onClick={() => startPanel(v)}
+                          className="flex min-w-0 flex-1 items-start gap-2 rounded-lg text-left"
+                        >
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-[15px] font-semibold leading-tight">{v.name || "ตารางสอน"}</span>
+                            <span className="mt-0.5 block text-xs text-muted-foreground">ร่าง · ยังไม่มีผลกับใคร</span>
+                          </span>
+                          <ChevronDown className={cn("mt-1 h-4 w-4 shrink-0 text-muted-foreground transition-transform", starting === v.id && "rotate-180")} />
+                        </button>
+                        <Button size="icon" variant="ghost" aria-label="ลบร่าง" className="-mr-1.5 -mt-1 text-destructive" onClick={() => setConfirmDelete(v)}>
+                          <TrashIcon className="h-4 w-4" />
                         </Button>
-                      </>,
-                    )}
+                      </div>
+                      <Button className="mt-3 h-10 w-full" onClick={() => openEditor(v.id)}>เปิดแก้ไข</Button>
+                    </div>
                     <Collapse open={starting === v.id}>
-                      <div className="space-y-3 border-t border-border bg-card px-3.5 py-3">
-                        <div className="space-y-1.5">
-                          <label className="text-[13px] font-medium" htmlFor={`from-${v.id}`}><span className="tabular-nums">1</span> · เลือกวันที่เริ่มใช้</label>
-                          <div className="flex flex-wrap gap-2">
-                            <Input id={`from-${v.id}`} type="date" className="w-44" min={tomorrow} value={from} onChange={(e) => { setFrom(e.target.value); setShown(null); }} />
-                            <Button size="sm" variant="outline" disabled={!from || from < tomorrow || preview.isPending} onClick={() => runPreview(v)}>
-                              ดูผลกระทบ
-                            </Button>
-                          </div>
-                        </div>
+                      <div className="border-t border-border bg-card px-3.5 py-4">
+                        <ol className="relative space-y-5 before:absolute before:bottom-2 before:left-[0.6rem] before:top-2 before:w-px before:bg-border">
+                          <li className="relative pl-8">
+                            <span aria-hidden className="absolute left-0 top-0 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] font-semibold tabular-nums text-accent-foreground">1</span>
+                            <label className="block text-sm font-medium" htmlFor={`from-${v.id}`}>เลือกวันที่เริ่มใช้</label>
+                            <div className="mt-2 grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                              <Input id={`from-${v.id}`} type="date" min={tomorrow} value={from} onChange={(e) => { setFrom(e.target.value); setShown(null); }} />
+                              <Button variant="outline" disabled={!from || from < tomorrow || preview.isPending} onClick={() => runPreview(v)}>
+                                ดูผลกระทบ
+                              </Button>
+                            </div>
+                          </li>
+                          {shown?.versionId === v.id && shown.from === from && (
+                            <li className="relative pl-8">
+                              <span aria-hidden className="absolute left-0 top-0 flex h-5 w-5 items-center justify-center rounded-full bg-accent text-[11px] font-semibold tabular-nums text-accent-foreground">2</span>
+                              <p className="text-sm font-medium">ตรวจผลกระทบ</p>
+                              <ul className="mt-2 space-y-1.5">
+                                {activationLines(shown.summary).map((l) => (
+                                  <li key={l.text} className={cn("rounded-xl px-3 py-2 text-[13px] leading-snug", l.warn ? "bg-destructive/10 text-destructive" : "bg-muted text-foreground")}>
+                                    {l.text}
+                                  </li>
+                                ))}
+                              </ul>
+                            </li>
+                          )}
+                        </ol>
                         {shown?.versionId === v.id && shown.from === from && (
-                          <div className="space-y-2">
-                            <p className="text-[13px] font-medium"><span className="tabular-nums">2</span> · ตรวจผลกระทบ</p>
-                            <ul className="space-y-1 text-sm">
-                              {activationLines(shown.summary).map((l) => (
-                                <li key={l.text} className={cn("rounded-lg px-2.5 py-1.5", l.warn ? "bg-destructive/10 text-destructive" : "bg-muted")}>{l.text}</li>
-                              ))}
-                            </ul>
-                            <Button
-                              variant="accent"
-                              className="w-full"
-                              disabled={activate.isPending}
-                              onClick={() =>
-                                activate.mutate(
-                                  { versionId: v.id, from },
-                                  { onSuccess: () => { toast(`ตั้งตารางใหม่เริ่มใช้วันที่ ${thaiDate(from)} แล้ว`); setStarting(null); setShown(null); }, onError: err },
-                                )
-                              }
-                            >
-                              ยืนยัน เริ่มใช้ตารางนี้ตั้งแต่ {thaiDate(from)}
-                            </Button>
-                          </div>
+                          <Button
+                            variant="accent"
+                            className="mt-5 h-11 w-full"
+                            disabled={activate.isPending}
+                            onClick={() =>
+                              activate.mutate(
+                                { versionId: v.id, from },
+                                { onSuccess: () => { toast(`ตั้งตารางใหม่เริ่มใช้วันที่ ${thaiDate(from)} แล้ว`); setStarting(null); setShown(null); }, onError: err },
+                              )
+                            }
+                          >
+                            ยืนยัน เริ่มใช้ตารางนี้ตั้งแต่ {thaiDate(from)}
+                          </Button>
                         )}
                       </div>
                     </Collapse>

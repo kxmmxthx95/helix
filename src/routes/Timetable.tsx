@@ -8,17 +8,19 @@ import {
   CalendarIcon,
   CheckboxIcon,
   ChevronBack,
+  ChevronDown,
   ChevronForward,
   CheckmarkCircleIcon,
   BuildingIcon,
   DownloadIcon,
+  DownloadOutlineIcon,
   GraduationCap,
   InfoIcon,
   PersonIcon,
   Plus,
   RestaurantIcon,
   Search,
-  SettingsIcon,
+  SettingsOutlineIcon,
   SquareIcon,
   TimeIcon,
   TimetableIcon,
@@ -183,7 +185,7 @@ export function Timetable() {
   return (
     <PinnedVersionContext.Provider value={pinnedVersion || undefined}>
     <div className="page-fill shrink-0">
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-4">
         <div role="tablist" aria-label="มุมมองตาราง" className="flex shrink-0 rounded-lg bg-muted p-0.5">
           {(["classroom", "teacher"] as const).map((v) => (
             <button
@@ -195,12 +197,12 @@ export function Timetable() {
               aria-label={v === "classroom" ? "รายห้อง" : "รายครู"}
               title={v === "classroom" ? "รายห้อง" : "รายครู"}
               className={cn(
-                "flex h-7 items-center justify-center gap-1.5 rounded-md px-3.5 text-[13px] font-medium transition-colors max-md:h-9 max-md:w-11 max-md:px-0",
+                "flex h-9 w-11 items-center justify-center gap-1.5 rounded-md px-0 text-[13px] font-medium transition-colors md:h-7 md:w-auto md:px-3.5",
                 view === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {v === "classroom" ? <Users className="h-4 w-4 md:hidden" /> : <PersonIcon className="h-4 w-4 md:hidden" />}
-              <span className="max-md:hidden">{v === "classroom" ? "รายห้อง" : "รายครู"}</span>
+              <span className="hidden md:inline">{v === "classroom" ? "รายห้อง" : "รายครู"}</span>
             </button>
           ))}
         </div>
@@ -216,7 +218,7 @@ export function Timetable() {
         )}
 
         {departmentId && splitsByTerm && (
-          <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 w-auto min-w-[9rem] shrink-0" value={String(term)} onChange={(e) => setTerm(Number(e.target.value) as 1 | 2)} aria-label="ภาคเรียน">
+          <Select className="ui-control-compact h-10 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 order-last w-full md:order-none md:w-auto md:min-w-[9rem] md:h-8 shrink-0" value={String(term)} onChange={(e) => setTerm(Number(e.target.value) as 1 | 2)} aria-label="ภาคเรียน">
             {([1, 2] as const).map((t) => (
               <option key={t} value={t}>
                 {TERM_LABEL[t]}
@@ -227,8 +229,8 @@ export function Timetable() {
 
         {departmentId && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <ToolButton icon={DownloadIcon} label="ส่งออก PDF" onClick={() => setExportOpen(true)} />
-            {mayEditHere && <ToolButton icon={SettingsIcon} label="ตั้งค่าคาบเวลา" onClick={() => setPeriodSettingsOpen(true)} />}
+            <ToolButton icon={DownloadOutlineIcon} label="ส่งออก PDF" onClick={() => setExportOpen(true)} />
+            {mayEditHere && <ToolButton icon={SettingsOutlineIcon} label="ตั้งค่าคาบเวลา" onClick={() => setPeriodSettingsOpen(true)} />}
             {mayEdit && (
               <>
                 <ToolButton icon={BuildingIcon} label="จัดการห้อง" onClick={() => setRoomsOpen(true)} />
@@ -327,12 +329,15 @@ export function Timetable() {
 /** Toolbar action: icon + label from xl up, icon only below (the label stays as tooltip and accessible name). */
 function ToolButton({ icon: Icon, label, onClick }: { icon: (props: { className?: string }) => React.JSX.Element; label: string; onClick: () => void }) {
   return (
-    <Button size="sm" variant="outline" className="h-8 shrink-0 max-xl:w-8 max-xl:px-0 max-md:w-10" aria-label={label} title={label} onClick={onClick}>
+    <Button size="sm" variant="outline" className="h-8 w-10 shrink-0 px-0 md:w-8 xl:w-auto xl:px-2.5" aria-label={label} title={label} onClick={onClick}>
       <Icon className="h-3.5 w-3.5" />
-      <span className="max-xl:hidden">{label}</span>
+      <span className="hidden xl:inline">{label}</span>
     </Button>
   );
 }
+
+/** Square 40px-on-phone toggle box shared by every collapse control (picker list, summary card). */
+const COLLAPSE_BOX = "ui-control-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-input bg-field text-muted-foreground transition-colors hover:border-muted-foreground";
 
 /** Master-detail: classroom list on the left, the picked room's schedule on the right. */
 function ClassroomWorkspace({
@@ -354,6 +359,7 @@ function ClassroomWorkspace({
 }) {
   const [pickedId, setPickedId] = useState("");
   const [showOthers, setShowOthers] = useShowOthers();
+  const [summaryOpen, setSummaryOpen] = useState(false); // phones start collapsed; md+ always shows the summary
   const { data: deptEntries = [] } = useDepartmentSchedule(departmentId, academicYear, term, showOthers);
   const { data: assignments = [] } = useDepartmentTeachingAssignments(departmentId, academicYear, term);
   const { data: enrollments = [] } = useCurrentClassroomEnrollmentsByDepartment(departmentId);
@@ -433,7 +439,7 @@ function ClassroomWorkspace({
     : [];
 
   return (
-    <div className="grid flex-1 items-start gap-3 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="grid flex-1 items-start gap-3 lg:grid-cols-[auto_minmax(0,1fr)]">
       <PickerList
         title="ห้องเรียน"
         unit="ห้อง"
@@ -464,13 +470,22 @@ function ClassroomWorkspace({
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-accent/15 text-accent">
             <Users className="h-6 w-6" />
           </span>
-          <div className="min-w-0 flex-1 font-sarabun">
-            <p className="truncate text-base font-semibold text-foreground">{label(room)}</p>
+          <div className="min-w-0 flex-1 font-sans">
+            <p className="truncate text-base font-medium text-foreground">{label(room)}</p>
             <p className="truncate text-xs text-muted-foreground">
               {term ? `ภาคเรียนที่ ${term} · ` : ""}ปีการศึกษา {academicYear}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => setSummaryOpen((o) => !o)}
+            aria-expanded={summaryOpen}
+            aria-label={summaryOpen ? "ซ่อนสรุปห้องเรียน" : "แสดงสรุปห้องเรียน"}
+            className={cn(COLLAPSE_BOX, "md:hidden")}
+          >
+            <ChevronDown className={cn("h-4 w-4 transition-transform", summaryOpen && "rotate-180")} />
+          </button>
+          <div className={cn("flex flex-wrap gap-2", !summaryOpen && "hidden md:flex")}>
             <StatChip
               icon={BookIcon}
               value={new Set(mine.map((a) => a.subject_id)).size}
@@ -488,7 +503,7 @@ function ClassroomWorkspace({
               label="นักเรียน"
             />
           </div>
-          <label className="flex w-full cursor-pointer items-center justify-end gap-2 border-t border-border pt-2 text-xs text-muted-foreground">
+          <label className={cn("w-full cursor-pointer items-center justify-end gap-2 border-t border-border pt-2 text-xs text-muted-foreground", summaryOpen ? "flex" : "hidden md:flex")}>
             <Switch checked={showOthers} onChange={setShowOthers} size="xs" />
             แสดงคาบครูคนอื่น (ครูของห้องนี้ที่ติดสอนห้องอื่น)
           </label>
@@ -595,6 +610,21 @@ function ClassroomTimetable({
     () => assignments.filter((a) => a.classroom_id === classroomId),
     [assignments, classroomId],
   );
+  // For the place sheet's "free teachers" tab: who is busy when, and everyone who could be asked to teach.
+  const { data: deptEntries = [] } = useDepartmentSchedule(departmentId, academicYear, term, mayEdit);
+  const freeSource = useMemo(
+    () => ({
+      entries: deptEntries,
+      roster: [
+        ...teachers.map((t) => ({ key: t.id, name: profileFullName(t) })),
+        ...[...new Set(assignments.flatMap((a) => a.external_teacher_id ?? []))].map((id) => ({
+          key: EXT + id,
+          name: externals.find((x) => x.id === id)?.name ?? "—",
+        })),
+      ],
+    }),
+    [deptEntries, teachers, assignments, externals],
+  );
   const styling = useTimetableStyling(subjects, classrooms, gradeLevels);
 
   return (
@@ -604,6 +634,7 @@ function ClassroomTimetable({
         periods={periods}
         entries={entries}
         candidates={candidates}
+        freeSource={freeSource}
         styling={styling}
         scope={{ departmentId, academicYear, term }}
         ghostEntries={ghostEntries}
@@ -685,6 +716,8 @@ type PickerItem = {
   subtitle?: string;
   /** Subjects taught / scheduled — shown as the pill and used for the second sort. */
   subjects: number;
+  /** Learning area; when any item has one the list can be sorted by it (items without one go last). */
+  group?: string;
   search: string;
   avatar?: React.ReactNode;
 };
@@ -706,29 +739,67 @@ function PickerList({
   unit: string;
 }) {
   const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<"name" | "subjects">("name");
+  const [sort, setSort] = useState<"name" | "subjects" | "group">("name");
+  // Phones (below lg, same breakpoint as AppShell) start with the list folded; desktop starts open.
+  const [collapsed, setCollapsed] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = q ? items.filter((i) => i.search.toLowerCase().includes(q)) : items;
-    return sort === "subjects"
-      ? [...list].sort((a, b) => b.subjects - a.subjects || a.name.localeCompare(b.name, "th", { numeric: true }))
-      : [...list].sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true }));
+    const byName = (a: PickerItem, b: PickerItem) => a.name.localeCompare(b.name, "th", { numeric: true });
+    if (sort === "subjects") return [...list].sort((a, b) => b.subjects - a.subjects || byName(a, b));
+    if (sort === "group")
+      return [...list].sort((a, b) => (a.group ? 0 : 1) - (b.group ? 0 : 1) || (a.group ?? "").localeCompare(b.group ?? "", "th") || byName(a, b));
+    return [...list].sort(byName);
   }, [items, search, sort]);
+  const hasGroups = items.some((i) => i.group);
+
+  if (collapsed)
+    return (
+      <button
+        type="button"
+        onClick={() => setCollapsed(false)}
+        aria-label={`แสดงรายการ${title}`}
+        aria-expanded={false}
+        className="flex w-full items-center gap-3 rounded-xl border border-border bg-card p-3 text-left text-sm text-muted-foreground transition-colors hover:bg-muted/60 lg:sticky lg:top-0 lg:h-10 lg:w-10 lg:justify-center lg:p-0"
+      >
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent lg:hidden">
+          <Users className="h-6 w-6" />
+        </span>
+        <span className="flex-1 font-sans text-sm font-medium text-foreground lg:hidden">แสดงรายการ{title}</span>
+        <span className={cn(COLLAPSE_BOX, "ml-auto lg:hidden")}>
+          <ChevronDown className="h-4 w-4" />
+        </span>
+        <span className="hidden lg:block">
+          <ChevronForward className="h-4 w-4" />
+        </span>
+      </button>
+    );
 
   return (
-    <aside className="flex max-h-[28rem] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-0 lg:max-h-[calc(100dvh-10rem)]">
+    <aside className="flex max-h-[28rem] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-0 lg:max-h-[calc(100dvh-10rem)] lg:w-72">
       <div className="shrink-0 space-y-3 border-b border-border p-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            className="pl-9"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={searchPlaceholder}
-            aria-label={searchPlaceholder}
-          />
+        <div className="flex items-center gap-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              type="search"
+              className="pl-9"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={searchPlaceholder}
+              aria-label={searchPlaceholder}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            aria-label={`ซ่อนรายการ${title}`}
+            aria-expanded
+            className={COLLAPSE_BOX}
+          >
+            <ChevronBack className="h-4 w-4" />
+          </button>
         </div>
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
@@ -737,11 +808,12 @@ function PickerList({
           <Select
             className="h-8 w-auto min-w-[8.5rem] text-xs"
             value={sort}
-            onChange={(e) => setSort(e.target.value as "name" | "subjects")}
+            onChange={(e) => setSort(e.target.value as "name" | "subjects" | "group")}
             aria-label="เรียงลำดับ"
           >
             <option value="name">เรียงตาม ชื่อ A-Z</option>
             <option value="subjects">เรียงตาม รายวิชา</option>
+            {hasGroups && <option value="group">เรียงตาม กลุ่มสาระ</option>}
           </Select>
         </div>
       </div>
@@ -943,7 +1015,7 @@ function TeacherWorkspace({
   const maxDay = Math.max(1, ...shownDays.map((x) => x.count));
 
   return (
-    <div className="grid flex-1 items-start gap-3 lg:grid-cols-[18rem_minmax(0,1fr)]">
+    <div className="grid flex-1 items-start gap-3 lg:grid-cols-[auto_minmax(0,1fr)]">
       <PickerList
         title="ครู"
         unit="คน"
@@ -957,6 +1029,7 @@ function TeacherWorkspace({
             id: t.id,
             name: profileFullName(t),
             subtitle: (area?.parent_id ? areaById.get(area.parent_id) : area)?.name ?? "—",
+            group: (area?.parent_id ? areaById.get(area.parent_id) : area)?.name,
             subjects: summary.get(t.id)?.subjects.size ?? 0,
             search: [profileFullName(t), t.teacher_code ?? ""].join(" "),
             avatar: (
@@ -1331,9 +1404,11 @@ function TimetableGrid({
   styling,
   scope,
   ghostEntries = [],
+  freeSource,
   legendAction,
 }: {
   legendAction?: ReactNode;
+  freeSource?: FreeSource;
   periods: PeriodDefinition[];
   entries: ScheduleEntryRow[];
   candidates: TeachingAssignment[];
@@ -1501,9 +1576,8 @@ function TimetableGrid({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-    {!mayEdit && (
-      <div className="sm:hidden">
-        <div className="scrollbar-hidden -mx-1 mb-3 flex gap-2 overflow-x-auto px-1" role="tablist">
+    <div className="sm:hidden">
+        <div className="mb-3 flex gap-2" role="tablist">
           {days.map((d) => (
             <button
               key={d}
@@ -1512,7 +1586,7 @@ function TimetableGrid({
               aria-selected={d === listDay}
               onClick={() => setPickedDay(d)}
               className={cn(
-                "h-9 shrink-0 rounded-full px-4 text-[13px] font-medium transition-colors",
+                "h-9 min-w-0 flex-1 truncate rounded-full px-2 text-[13px] font-medium transition-colors",
                 d === listDay ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
               )}
             >
@@ -1571,9 +1645,8 @@ function TimetableGrid({
               );
             })}
         </ul>
-      </div>
-    )}
-    <div className={cn("min-h-0 flex-1 overflow-x-auto rounded-xl border border-border bg-card", !mayEdit && "max-sm:hidden")}>
+    </div>
+    <div className="hidden min-h-0 flex-1 overflow-x-auto rounded-xl border border-border bg-card sm:block">
       <table className="h-full w-full min-w-[48rem] table-fixed border-collapse text-xs">
         <thead className="bg-muted/60 text-muted-foreground">
           <tr className="h-11">
@@ -1792,6 +1865,7 @@ function TimetableGrid({
         explainFailure={explainFailure}
         candidates={candidates}
         entries={entries}
+        freeSource={freeSource}
         mode={mode}
         subjectLabel={subjectLabel}
         teacherLabel={teacherLabel}
@@ -1831,7 +1905,9 @@ function TimetableLegend({ action }: { action?: ReactNode }) {
   return action ? <div className="flex justify-end">{action}</div> : null;
 }
 
-type PlaceFilter = "all" | "open" | "done";
+type PlaceFilter = "all" | "open" | "done" | "free";
+/** Classroom view only: every placed entry of the department and the people who could teach, for the "free teachers" tab. */
+type FreeSource = { entries: ScheduleEntryRow[]; roster: { key: string; name: string }[] };
 
 function PlaceSheet({
   open,
@@ -1840,6 +1916,7 @@ function PlaceSheet({
   periodLabel,
   candidates,
   entries,
+  freeSource,
   mode,
   subjectLabel,
   subjectName,
@@ -1850,6 +1927,7 @@ function PlaceSheet({
   explainFailure,
   onClose,
 }: {
+  freeSource?: FreeSource;
   open: boolean;
   day: number;
   periodNo: number;
@@ -1908,6 +1986,21 @@ function PlaceSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidates, entries, search, filter, sort]);
 
+  // Teachers with nothing in this slot, those who teach here first. Other departments' clashes are still caught by the server.
+  const freeGroups = useMemo(() => {
+    if (!freeSource) return [];
+    const busy = new Set(
+      freeSource.entries.filter((e) => e.day_of_week === day && e.period_no === periodNo).flatMap((e) => whoKey(e.teaching_assignment) ?? []),
+    );
+    const q = search.trim().toLowerCase();
+    return freeSource.roster
+      .filter((t) => !busy.has(t.key))
+      .map((t) => ({ ...t, items: candidates.filter((a) => whoKey(a) === t.key && !isDone(a)) }))
+      .filter((t) => !q || t.name.toLowerCase().includes(q) || t.items.some((a) => `${subjectLabel(a.subject_id)} ${subjectName(a.subject_id)}`.toLowerCase().includes(q)))
+      .sort((a, b) => Number(b.items.length > 0) - Number(a.items.length > 0) || a.name.localeCompare(b.name, "th"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freeSource, candidates, entries, day, periodNo, search]);
+
   function toggle(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -1940,10 +2033,62 @@ function PlaceSheet({
     setSelected(new Set(ids.filter((_, i) => results[i]!.status === "rejected")));
   }
 
+  const renderCard = (a: TeachingAssignment) => {
+            const count = countOf(a.id);
+            const full = count >= a.periods_per_week;
+            const checked = selected.has(a.id);
+            return (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => toggle(a.id)}
+                  aria-pressed={checked}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors",
+                    checked ? "border-accent/50 bg-accent/5" : "border-border hover:bg-muted/50",
+                  )}
+                >
+                  {checked ? (
+                    <CheckboxIcon className="h-5 w-5 shrink-0 text-accent" />
+                  ) : (
+                    <SquareIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", styling.color(a.subject_id, a.classroom_id))}>
+                    <BookIcon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1 font-sarabun leading-tight">
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {subjectLabel(a.subject_id)}
+                      <span className={cn("rounded-full px-1.5 py-px text-[10px]", styling.typeBadge(a.subject_id))}>
+                        {styling.typeLabel(a.subject_id)}
+                      </span>
+                    </p>
+                    <p className="truncate text-sm font-medium text-foreground">{subjectName(a.subject_id)}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {mode === "classroom" ? teacherLabel(a.teacher_id, a.external_teacher_id) : roomLabel(a.classroom_id)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-center leading-tight">
+                    <p
+                      className={cn(
+                        "rounded-lg px-3 py-1 text-sm font-semibold",
+                        full ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
+                      )}
+                    >
+                      {count}/{a.periods_per_week}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">วางแล้ว</p>
+                  </div>
+                </button>
+              </li>
+            );
+  };
+
   const tabs: [PlaceFilter, string, number][] = [
     ["all", "ทั้งหมด", candidates.length],
     ["open", "ยังไม่ครบ", candidates.length - doneCount],
     ["done", "ครบแล้ว", doneCount],
+    ...(freeSource ? ([["free", "ครูที่ว่าง", freeGroups.length]] as [PlaceFilter, string, number][]) : []),
   ];
 
   return (
@@ -2027,57 +2172,18 @@ function PlaceSheet({
         </div>
 
         <ul className="space-y-2">
-          {shown.map((a) => {
-            const count = countOf(a.id);
-            const full = count >= a.periods_per_week;
-            const checked = selected.has(a.id);
-            return (
-              <li key={a.id}>
-                <button
-                  type="button"
-                  onClick={() => toggle(a.id)}
-                  aria-pressed={checked}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors",
-                    checked ? "border-accent/50 bg-accent/5" : "border-border hover:bg-muted/50",
-                  )}
-                >
-                  {checked ? (
-                    <CheckboxIcon className="h-5 w-5 shrink-0 text-accent" />
-                  ) : (
-                    <SquareIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
-                  )}
-                  <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", styling.color(a.subject_id, a.classroom_id))}>
-                    <BookIcon className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1 font-sarabun leading-tight">
-                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      {subjectLabel(a.subject_id)}
-                      <span className={cn("rounded-full px-1.5 py-px text-[10px]", styling.typeBadge(a.subject_id))}>
-                        {styling.typeLabel(a.subject_id)}
-                      </span>
-                    </p>
-                    <p className="truncate text-sm font-medium text-foreground">{subjectName(a.subject_id)}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {mode === "classroom" ? teacherLabel(a.teacher_id, a.external_teacher_id) : roomLabel(a.classroom_id)}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-center leading-tight">
-                    <p
-                      className={cn(
-                        "rounded-lg px-3 py-1 text-sm font-semibold",
-                        full ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
-                      )}
-                    >
-                      {count}/{a.periods_per_week}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">วางแล้ว</p>
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-          {shown.length === 0 && (
+          {filter === "free"
+            ? freeGroups.map((t) => (
+                <li key={t.key} className="space-y-2">
+                  <p className={cn("px-1 pt-1 text-xs font-medium", t.items.length ? "text-foreground" : "text-muted-foreground/60")}>
+                    {t.name} <span className="font-normal text-success">ว่าง</span>
+                    {t.items.length === 0 && <span className="ml-1.5 font-normal">· ไม่มีภาระงานในห้องนี้</span>}
+                  </p>
+                  {t.items.length > 0 && <ul className="space-y-2">{t.items.map(renderCard)}</ul>}
+                </li>
+              ))
+            : shown.map(renderCard)}
+          {(filter === "free" ? freeGroups.length === 0 : shown.length === 0) && (
             <li className="py-8 text-center text-sm text-muted-foreground">
               {candidates.length === 0
                 ? "ยังไม่มีภาระงานสอนให้วาง — ไปมอบหมายที่หน้าภาระงานสอนก่อน"

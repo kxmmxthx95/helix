@@ -36,7 +36,7 @@ it("lists the running timetable and the draft; previewing then confirming starts
   expect(document.body.textContent).toContain("ใช้มาตั้งแต่ต้น");
   expect(document.body.textContent).toContain("เทอม 2 ปรับใหม่");
 
-  await act(async () => button("เริ่มใช้…").click());
+  await act(async () => button("เทอม 2 ปรับใหม่").click()); // the draft row itself toggles the start panel
   expect(button("ยืนยัน")).toBeUndefined(); // nothing to confirm before the preview
   await act(async () => button("ดูผลกระทบ").click());
   expect(calls.find((c) => c.startsWith("preview:dr:"))).toBeTruthy();
