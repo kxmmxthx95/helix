@@ -3895,5 +3895,77 @@
   "update_using": [],
   "update_check": [],
   "delete": []
+ },
+ "timetable_versions": {
+  "select": [
+   {
+    "policy": "timetable_versions_read",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h987 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id = (SELECT department_id FROM profiles AS profiles__h988 WHERE id = __UID__)))"
+   },
+   {
+    "policy": "timetable_versions_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "timetable_versions_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h992 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h993 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id = (SELECT department_id FROM profiles AS profiles__h994 WHERE id = __UID__))))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "timetable_versions_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "timetable_versions_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h992 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h993 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id = (SELECT department_id FROM profiles AS profiles__h994 WHERE id = __UID__))))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "timetable_versions_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
+   }
+  ]
+ },
+ "timetable_version_entries": {
+  "select": [
+   {
+    "policy": "timetable_version_entries_read",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h987 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h988 WHERE id = __UID__)))"
+   },
+   {
+    "policy": "timetable_version_entries_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "timetable_version_entries_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h992 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h993 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h994 WHERE id = __UID__))))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "timetable_version_entries_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "timetable_version_entries_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h992 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h993 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h994 WHERE id = __UID__))))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "timetable_version_entries_write",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
+   }
+  ]
  }
 }

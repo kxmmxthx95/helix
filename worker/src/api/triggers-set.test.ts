@@ -138,11 +138,12 @@ describe("sync / integrity triggers (batch 2)", () => {
     ins("profiles", { id: "tt", department_id: "d" });
     ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
     ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
-    ins("period_definitions", { id: "pd1", department_id: "d", day_of_week: 1, period_no: 1, period_type: "teaching", start_time: "08:00", end_time: "08:50" });
-    ins("period_definitions", { id: "pd2", department_id: "d", day_of_week: 1, period_no: 2, period_type: "teaching", start_time: "09:00", end_time: "09:50" });
+    ins("period_definitions", { id: "pd1", department_id: "d", version_id: get("SELECT id FROM timetable_versions WHERE department_id='d'").id, day_of_week: 1, period_no: 1, period_type: "teaching", start_time: "08:00", end_time: "08:50" });
+    ins("period_definitions", { id: "pd2", department_id: "d", version_id: get("SELECT id FROM timetable_versions WHERE department_id='d'").id, day_of_week: 1, period_no: 2, period_type: "teaching", start_time: "09:00", end_time: "09:50" });
     ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
     ins("schedule_entries", { id: "e1", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 });
     ins("schedule_entries", { id: "e2", teaching_assignment_id: "ta", day_of_week: 1, period_no: 2 });
+    for (const e of ["e1", "e2"]) ins("timetable_version_entries", { entry_id: e, version_id: get("SELECT id FROM timetable_versions WHERE department_id='d'").id });
     ins("period_attendance_records", { id: "p1", schedule_entry_id: "e1", student_id: "s1", date: "2026-11-23", status: "leave" });
     expect(get("SELECT count(*) n FROM attendance_records").n).toBe(0);
     ins("period_attendance_records", { id: "p2", schedule_entry_id: "e2", student_id: "s1", date: "2026-11-23", status: "leave" });
@@ -196,20 +197,15 @@ describe("doc_print_requests setter", () => {
 });
 
 describe("schedule entry rules", () => {
-  it("needs a teaching period + configured term; rejects teacher/classroom clash; frozen when term locked", () => {
+  it("needs a configured term and is frozen when the term is locked (slot clashes are checked per timetable version: timetable-versions.test.ts)", () => {
     ins("grade_levels", { id: "g2", department_id: "d" });
     ins("classrooms", { id: "c", grade_level_id: "g2" });
-    ins("classrooms", { id: "c2", grade_level_id: "g2", name: "other" });
     ins("profiles", { id: "tt", department_id: "d" });
     ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
     ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
-    ins("teaching_assignments", { id: "tb", classroom_id: "c2", academic_year: 2569, teacher_id: "tt", term: 1, subject_id: "sb" });
-    expect(() => ins("schedule_entries", { id: "e0", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 })).toThrow(/period_definitions/);
-    ins("period_definitions", { id: "pd", department_id: "d", day_of_week: 1, period_no: 1, period_type: "teaching", start_time: "08:00", end_time: "08:50" });
     expect(() => ins("schedule_entries", { id: "e0", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 })).toThrow(/academic_terms/);
     ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
     ins("schedule_entries", { id: "e1", teaching_assignment_id: "ta", day_of_week: 1, period_no: 1 });
-    expect(() => ins("schedule_entries", { id: "e2", teaching_assignment_id: "tb", day_of_week: 1, period_no: 1 })).toThrow(/conflict/);
     run("UPDATE academic_terms SET status = 'locked' WHERE id = 't'");
     expect(() => run("DELETE FROM schedule_entries WHERE id = 'e1'")).toThrow(/locked/);
   });

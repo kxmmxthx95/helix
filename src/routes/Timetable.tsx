@@ -25,6 +25,7 @@ import {
   X,
 } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
+import { TimetableVersionsSheet } from "@/components/TimetableVersionsSheet";
 import { TimetableCard } from "@/components/TimetableCard";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch, Avatar } from "@/components/ui";
@@ -39,6 +40,8 @@ import {
   usePeriodsForGrade,
 } from "@/hooks/usePeriodDefinitions";
 import { useLearningAreas, useSubjects } from "@/hooks/useCurriculum";
+import { PinnedVersionContext, useTimetableVersions } from "@/hooks/useTimetableVersions";
+import { versionAt } from "@/lib/timetableVersion";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
 import { useDepartments, useProfiles, type ProfileRow } from "@/hooks/useProfiles";
@@ -72,7 +75,7 @@ import {
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
 import { SUBJECT_TYPE_BADGE, SUBJECT_TYPE_LABEL } from "@/lib/subjectColor";
 import { canManage, isOrgWide, isSelfScoped } from "@/lib/roles";
-import { cn } from "@/lib/utils";
+import { cn, todayIso } from "@/lib/utils";
 
 const DAY_LABEL: Record<number, string> = {
   1: "จันทร์",
@@ -99,8 +102,12 @@ export function Timetable() {
   const [periodSettingsOpen, setPeriodSettingsOpen] = useState(false);
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [pinnedVersion, setPinnedVersion] = useState(""); // "" = the timetable in force today
 
   const departmentId = orgWide ? pickedDept : (me?.department_id ?? "");
+  const { data: versions = [] } = useTimetableVersions(departmentId || null);
+  const pinned = versions.find((v) => v.id === pinnedVersion);
   const { data: currentTerm } = useCurrentTerm(departmentId || null);
   const [pickedTerm, setTerm] = useState<1 | 2 | null>(null);
   const term = pickedTerm ?? currentTerm?.term ?? 1;
@@ -121,6 +128,13 @@ export function Timetable() {
   useEffect(() => {
     if (isStudent) return;
   }, [departmentId, isStudent]);
+  // another department, or the draft was deleted / started: back to the timetable in force
+  useEffect(() => {
+    if (pinnedVersion && (!departmentId || (versions.length > 0 && !pinned))) setPinnedVersion("");
+  }, [departmentId, pinnedVersion, pinned, versions.length]);
+  // a draft is free to edit; the running timetable is guarded by the database; one set to start or already replaced is read-only
+  const pinnedReadOnly = !!pinned && pinned.status === "active" && pinned.id !== versionAt(versions, departmentId, todayIso())?.id;
+  const mayEditHere = mayEdit && !pinnedReadOnly;
 
   if (!me) return null;
 
@@ -161,6 +175,7 @@ export function Timetable() {
   }
 
   return (
+    <PinnedVersionContext.Provider value={pinnedVersion || undefined}>
     <div className="page-fill shrink-0">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <Select
@@ -219,7 +234,7 @@ export function Timetable() {
           </Button>
         )}
 
-        {departmentId && mayEdit && (
+        {departmentId && mayEditHere && (
           <Button
             size="sm"
             variant="outline"
@@ -237,7 +252,33 @@ export function Timetable() {
             จัดการห้อง
           </Button>
         )}
+
+        {departmentId && mayEdit && (
+          <Button size="sm" variant="outline" className="h-8 shrink-0" onClick={() => setVersionsOpen(true)}>
+            <CalendarIcon className="h-3.5 w-3.5" />
+            สลับตารางสอน
+          </Button>
+        )}
       </div>
+
+      {pinned && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+          <span className="min-w-0 flex-1">
+            {pinned.status === "draft"
+              ? `กำลังแก้ตารางร่าง “${pinned.name || "ตารางสอน"}” ยังไม่มีผลกับใคร จนกว่าจะตั้งวันเริ่มใช้`
+              : (pinned.effective_from as string) > todayIso()
+                ? `ตารางนี้จะเริ่มใช้วันที่ ${pinned.effective_from} (ดูอย่างเดียว ยกเลิกการสลับก่อนจึงจะแก้ได้)`
+                : `กำลังดูตารางที่ใช้ตั้งแต่ ${pinned.effective_from} (ดูอย่างเดียว)`}
+          </span>
+          <Button size="sm" variant="outline" className="h-7" onClick={() => setPinnedVersion("")}>
+            กลับไปตารางที่ใช้อยู่
+          </Button>
+        </div>
+      )}
+
+      {departmentId && mayEdit && (
+        <TimetableVersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} departmentId={departmentId} onOpen={setPinnedVersion} />
+      )}
 
       {departmentId && view && (
         <TimetableExportSheet
@@ -278,7 +319,7 @@ export function Timetable() {
               departmentId={departmentId}
               academicYear={academicYear}
               term={scheduleTerm}
-              mayEdit={mayEdit}
+              mayEdit={mayEditHere}
               classrooms={classrooms}
               gradeLevels={gradeLevels}
               teachers={teachers}
@@ -290,7 +331,7 @@ export function Timetable() {
               departmentId={departmentId}
               academicYear={academicYear}
               term={scheduleTerm}
-              mayEdit={mayEdit}
+              mayEdit={mayEditHere}
               classrooms={classrooms}
               gradeLevels={gradeLevels}
               teachers={teachers}
@@ -299,6 +340,7 @@ export function Timetable() {
         </>
       )}
     </div>
+    </PinnedVersionContext.Provider>
   );
 }
 

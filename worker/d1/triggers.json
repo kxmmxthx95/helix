@@ -1214,6 +1214,39 @@
     "update"
    ],
    "status": "ported"
+  },
+  {
+   "table": "period_definitions",
+   "trigger": "period_definitions_version_check",
+   "function": "(D1 only) version belongs to the department",
+   "before": true,
+   "events": [
+    "insert",
+    "update"
+   ],
+   "status": "ported"
+  },
+  {
+   "table": "timetable_version_entries",
+   "trigger": "timetable_version_entries_check",
+   "function": "(D1 only) slot checks inside one version",
+   "before": true,
+   "events": [
+    "insert",
+    "update",
+    "delete"
+   ],
+   "status": "ported"
+  },
+  {
+   "table": "departments",
+   "trigger": "departments_seed_timetable_version",
+   "function": "(D1 only) base timetable version",
+   "before": false,
+   "events": [
+    "insert"
+   ],
+   "status": "ported"
   }
  ]
 }

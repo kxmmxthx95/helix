@@ -2548,6 +2548,10 @@
   {
    "col": "grade_level_id",
    "kind": "text"
+  },
+  {
+   "col": "version_id",
+   "kind": "text"
   }
  ],
  "plan_lesson_files": [
@@ -4722,6 +4726,50 @@
   },
   {
    "col": "phone",
+   "kind": "text"
+  }
+ ],
+ "timetable_versions": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "department_id",
+   "kind": "text"
+  },
+  {
+   "col": "name",
+   "kind": "text",
+   "default": "''"
+  },
+  {
+   "col": "status",
+   "kind": "text",
+   "default": "'draft'"
+  },
+  {
+   "col": "effective_from",
+   "kind": "date"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "timetable_version_entries": [
+  {
+   "col": "version_id",
+   "kind": "text"
+  },
+  {
+   "col": "entry_id",
+   "kind": "text"
+  },
+  {
+   "col": "room_id",
    "kind": "text"
   }
  ]

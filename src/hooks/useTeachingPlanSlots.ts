@@ -5,8 +5,10 @@ import type { ScheduleEntry, TeachingAssignment, TeachingPlanSlot } from "@/lib/
 import { computeSlots, eventApplies, termRange } from "@/lib/planSlots";
 import { withTimes } from "@/lib/periods";
 import { useAllDepartmentPeriods } from "@/hooks/usePeriodDefinitions";
+import { fetchTimetableVersions } from "@/hooks/useTimetableVersions";
 import { useClassroomsByDepartment } from "@/hooks/useStatusManagement";
 import { supabase } from "@/lib/supabase";
+import { spanOf } from "@/lib/timetableVersion";
 
 // แผนการสอนแบบปฏิทิน — see migration 0142. The slot grid itself is computed
 // (lib/planSlots); only placed/taught slots are rows here.
@@ -73,18 +75,29 @@ export function usePlanTopics(
   });
 }
 
+/** A slot of an assignment's timetable, with the dates it is in force (the span of its version): feed it to computeSlots / withTimes. */
+export type PlanEntry = Pick<ScheduleEntry, "day_of_week" | "period_no"> & { teaching_assignment_id: string; version_id: string; valid_from: string; valid_until: string | null };
+
+/** The slots of many assignments in every ACTIVE timetable version (drafts are in force nowhere), each with its span. */
+async function fetchPlanEntries(ids: string[]): Promise<PlanEntry[]> {
+  const { data, error } = await supabase
+    .from("timetable_version_entries")
+    .select("version_id, entry:schedule_entries!inner(teaching_assignment_id, day_of_week, period_no)")
+    .in("entry.teaching_assignment_id", ids);
+  if (error) throw error;
+  const versions = await fetchTimetableVersions();
+  return (data ?? []).flatMap((r) => {
+    const row = r as unknown as { version_id: string; entry: { teaching_assignment_id: string; day_of_week: number; period_no: number } };
+    const span = spanOf(versions, row.version_id);
+    return span ? [{ ...row.entry, version_id: row.version_id, ...span }] : [];
+  });
+}
+
 export function useAssignmentScheduleEntries(assignmentId: string | null) {
   return useQuery({
     queryKey: ["schedule_entries", "by_assignment", assignmentId],
     enabled: !!assignmentId,
-    queryFn: async (): Promise<Pick<ScheduleEntry, "day_of_week" | "period_no">[]> => {
-      const { data, error } = await supabase
-        .from("schedule_entries")
-        .select("day_of_week,period_no")
-        .eq("teaching_assignment_id", assignmentId!);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchPlanEntries([assignmentId!]),
   });
 }
 
@@ -210,14 +223,7 @@ export function useScheduleEntriesForAssignments(ids: string[]) {
   return useQuery({
     queryKey: ["schedule_entries", "by_assignments", [...ids].sort()],
     enabled: ids.length > 0,
-    queryFn: async (): Promise<(Pick<ScheduleEntry, "day_of_week" | "period_no"> & { teaching_assignment_id: string })[]> => {
-      const { data, error } = await supabase
-        .from("schedule_entries")
-        .select("teaching_assignment_id,day_of_week,period_no")
-        .in("teaching_assignment_id", ids);
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchPlanEntries(ids),
   });
 }
 
@@ -228,7 +234,7 @@ export function useAssignmentProgress(assignments: TeachingAssignment[], departm
   const { data: entries = [] } = useScheduleEntriesForAssignments(ids);
   const { data: terms = [] } = useAllAcademicTerms();
   const { data: events = [] } = useAcademicEvents();
-  const { data: periods = [] } = useAllDepartmentPeriods(departmentId);
+  const { data: periods = [] } = useAllDepartmentPeriods(departmentId, { allVersions: true });
   const { data: classrooms = [] } = useClassroomsByDepartment(departmentId);
   const progress = useMemo(() => {
     const today = new Date().toISOString().slice(0, 10);

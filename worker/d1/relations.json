@@ -2748,5 +2748,60 @@
   "refCols": [
    "id"
   ]
+ },
+ {
+  "name": "period_definitions_version_id_fkey",
+  "table": "period_definitions",
+  "cols": [
+   "version_id"
+  ],
+  "ref": "timetable_versions",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "timetable_versions_department_id_fkey",
+  "table": "timetable_versions",
+  "cols": [
+   "department_id"
+  ],
+  "ref": "departments",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "timetable_version_entries_version_id_fkey",
+  "table": "timetable_version_entries",
+  "cols": [
+   "version_id"
+  ],
+  "ref": "timetable_versions",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "timetable_version_entries_entry_id_fkey",
+  "table": "timetable_version_entries",
+  "cols": [
+   "entry_id"
+  ],
+  "ref": "schedule_entries",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "timetable_version_entries_room_id_fkey",
+  "table": "timetable_version_entries",
+  "cols": [
+   "room_id"
+  ],
+  "ref": "rooms",
+  "refCols": [
+   "id"
+  ]
  }
 ]

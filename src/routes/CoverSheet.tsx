@@ -11,9 +11,11 @@ import {
 } from "@/hooks/useAttendanceCovers";
 import { useMyLeaveRequests } from "@/hooks/useLeave";
 import { useProfiles } from "@/hooks/useProfiles";
+import { fetchTimetableVersions } from "@/hooks/useTimetableVersions";
 import { profileFullName, type AttendanceCover, type CoverStatus } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import { isEmployeeRole } from "@/lib/roles";
+import { inForce } from "@/lib/timetableVersion";
 import { cn, todayIso } from "@/lib/utils";
 
 export type CoverLeave = { id: string; profile_id: string; start_date: string; end_date: string };
@@ -50,13 +52,13 @@ function leaveDates(start: string, end: string): string[] {
 async function busyAt(teacherId: string, date: string, periodNo: number): Promise<boolean> {
   const dow = new Date(`${date}T00:00:00Z`).getUTCDay(); // 1..5 (Mon..Fri) matches schedule_entries.day_of_week
   const { data } = await supabase
-    .from("schedule_entries")
-    .select("id, teaching_assignment:teaching_assignments!inner(teacher_id)")
-    .eq("day_of_week", dow)
-    .eq("period_no", periodNo)
-    .eq("teaching_assignment.teacher_id", teacherId)
-    .limit(1);
-  return (data?.length ?? 0) > 0;
+    .from("timetable_version_entries")
+    .select("version_id, entry:schedule_entries!inner(id, teaching_assignments!inner(teacher_id))")
+    .eq("entry.day_of_week", dow)
+    .eq("entry.period_no", periodNo)
+    .eq("entry.teaching_assignments.teacher_id", teacherId);
+  const rows = (data ?? []).map((r) => ({ version_id: (r as unknown as { version_id: string }).version_id }));
+  return inForce(rows, await fetchTimetableVersions(), date).length > 0; // only the timetable in force on that date counts
 }
 
 /** มอบงานเช็คชื่อ (เข้าแถว/รายคาบ) ให้ครูแทนระหว่างลา — shared by the owner and managers. */
