@@ -523,7 +523,7 @@ function ScheduleCard({ session, defaultOpen = false }: { session: ExamSession; 
   }
 
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow
         icon={CalendarIcon}
         tone="setup"
@@ -885,7 +885,7 @@ function TeacherExams({ teacherId, canSeeAll }: { teacherId: string | null; canS
                       setSelected(s);
                     }
                   }}
-                  className="cursor-pointer rounded-xl border border-border bg-card p-3.5 text-xs hover:bg-muted active:bg-muted"
+                  className="cursor-pointer rounded-xl border border-card-border bg-card p-3.5 text-xs hover:bg-muted active:bg-muted"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <p className="min-w-0 truncate text-sm leading-6 text-muted-foreground">
@@ -1345,7 +1345,7 @@ function SessionDetail({ session, onBack, embedded = false }: { session: ExamSes
         <PageSpinner />
       ) : (
         <>
-      <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+      <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
         <div className="flex min-h-12 items-center justify-between gap-3 px-3.5 py-2">
           <span className="flex items-center gap-2 text-sm font-semibold">
             <span className={cn("size-2 rounded-full", status.dot)} />
@@ -1381,11 +1381,11 @@ function SessionDetail({ session, onBack, embedded = false }: { session: ExamSes
       <DetailGroup label="ผู้เข้าสอบ">
       <SecurityPanel session={session} attempts={attempts} />
       {rosterRows.length === 0 ? (
-        <div className="rounded-xl border border-border bg-card px-3 py-6">
+        <div className="rounded-xl border border-card-border bg-card px-3 py-6">
           <EmptyState title="ยังไม่มีนักเรียนในห้องนี้" description="ตรวจสอบการลงทะเบียนนักเรียนของห้องเรียน" />
         </div>
       ) : (
-        <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+        <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
               <DetailRow
             icon={PeopleIcon}
             tone="people"
@@ -1698,7 +1698,7 @@ function SessionTopicsCard({ session }: { session: ExamSession }) {
   const topics = [...new Map([...(topicsBySet?.values() ?? [])].flat().map((t) => [t.topic_id, t] as const)).values()];
   const lessons = [...Map.groupBy(topics, (t) => t.lesson)];
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow icon={ListIcon} tone="content" title="หัวข้อการสอบ" open={open} onClick={() => setOpen((v) => !v)} summary={`${topics.length} หัวข้อ`} alert={topics.length === 0} />
       <Collapse open={open}>
         <div className="space-y-3 border-t border-border bg-card p-3">
@@ -1813,7 +1813,7 @@ function ExamSettingsCard({ session }: { session: ExamSession }) {
   };
   const summary = [session.strict_mode ? "โหมดสอบจริง" : "โหมดปกติ", session.review_released ? "เปิดเฉลย" : null].filter(Boolean).join(" · ");
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow icon={SettingsIcon} tone="setup" title="ตั้งค่าห้องสอบ" open={open} onClick={() => setOpen((v) => !v)} summary={summary} />
       <Collapse open={open}>
         <div className="space-y-3 border-t border-border bg-muted/40 p-3 [&_.text-sm]:text-xs [&_input]:!h-6 [&_input]:!text-xs">
@@ -2032,7 +2032,7 @@ function SessionQuestionList({ session, sessionQuestions, practice }: { session:
     return () => clearTimeout(t);
   }, [open, mounted, chosen.length]);
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow
         icon={DocumentTextIcon}
         tone="content"
@@ -2116,7 +2116,7 @@ function QuestionPrintCard({ session, questions, title }: { session: ExamSession
   const chosen = questions.map((r) => byId.get(r.question_id)).filter((q): q is ExamQuestionWithChoices => !!q);
   const empty = questions.length === 0;
   return (
-    <div className="shrink-0 rounded-xl border border-border bg-card p-3.5" onPointerEnter={() => setWarm(true)} onFocus={() => setWarm(true)}>
+    <div className="shrink-0 rounded-xl border border-card-border bg-card p-3.5" onPointerEnter={() => setWarm(true)} onFocus={() => setWarm(true)}>
       <div className="flex items-center gap-3">
         <GlyphTile icon={PrintIcon} tone={TONE.content} className="size-9" iconSize={18} />
         <div className="min-w-0 flex-1">
@@ -2201,7 +2201,7 @@ function SecurityEventsSheet({ sessionId, open, onOpenChange }: { sessionId: str
           {byDay.map(([day, items]) => (
             <section key={day}>
               <h3 className="mb-1.5 px-1 text-xs font-semibold text-muted-foreground">{day}</h3>
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-card-border bg-card">
                 {items.map(({ head: e, count, first }) => {
                   const tone = SECURITY_EVENT_TONE[e.event_type];
                   const full = e.student_id ? names?.get(e.student_id) : undefined;
@@ -2809,7 +2809,7 @@ function PracticeRunner({ session, roomLabel }: { session: AvailableExam; roomLa
                         <label
                           key={c.id}
                           className={cn(
-                            "flex cursor-pointer items-start gap-3 rounded-2xl border border-border bg-card p-3 font-sarabun text-[15px] leading-snug transition-colors active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+                            "flex cursor-pointer items-start gap-3 rounded-2xl border border-card-border bg-card p-3 font-sarabun text-[15px] leading-snug transition-colors active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
                             selected && "border-accent bg-accent/5",
                             right && "border-success/60 bg-success/10",
                             wrong && "border-destructive/60 bg-destructive/10",
@@ -2874,7 +2874,7 @@ function PracticeRunner({ session, roomLabel }: { session: AvailableExam; roomLa
         <div className={cn("lg:sticky lg:top-0", tab !== "overview" && "max-lg:hidden")}>{overview}</div>
       </div>
 
-      <nav aria-label="ส่วนของหน้า" className="sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-float lg:hidden">
+      <nav aria-label="ส่วนของหน้า" className="sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-card-border bg-card p-1 shadow-float lg:hidden">
         {([["overview", "ภาพรวม", ListIcon], ["exam", "ข้อสอบ", DocumentTextIcon]] as const).map(([key, label, Icon]) => (
           <button
             key={key}

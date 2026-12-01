@@ -136,7 +136,7 @@ function MyRequestsSection({ profileId }: { profileId: string }) {
   return (
     <div className={cn("flex flex-col", !isLoading && requests.length === 0 ? "flex-1" : "space-y-3")}>
       {isLoading && (
-        <div className="overflow-hidden rounded-lg border border-border bg-card" role="status" aria-label="กำลังโหลด">
+        <div className="overflow-hidden rounded-lg border border-card-border bg-card" role="status" aria-label="กำลังโหลด">
           <table className="w-full min-w-[36rem] text-xs">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
@@ -270,7 +270,7 @@ function ApprovalsSection({ approverId, status, search }: { approverId: string; 
   return (
     <div className={cn("flex flex-col", !isLoading && requests.length === 0 ? "flex-1" : "space-y-2")}>
       {isLoading && (
-        <div className="overflow-hidden rounded-lg border border-border" role="status" aria-label="กำลังโหลด">
+        <div className="overflow-hidden rounded-lg border border-card-border" role="status" aria-label="กำลังโหลด">
           <table className="w-full min-w-[48rem] text-xs">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>

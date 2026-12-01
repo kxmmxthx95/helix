@@ -240,10 +240,10 @@ function SlipReview({ slip, all, busy, stacked, onApprove, onReject }: { slip: S
   const differs = value !== null && value !== slip.amount;
 
   return (
-    <div className={cn("grid gap-4", stacked ? "" : "rounded-2xl border border-border bg-card p-5 grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
+    <div className={cn("grid gap-4", stacked ? "" : "rounded-2xl border border-card-border bg-card p-5 grid-cols-[minmax(0,1fr)_minmax(0,1fr)]")}>
       {/* Slip image */}
       <div className="flex min-w-0 flex-col gap-3">
-        <div className={cn("flex items-center justify-center overflow-hidden rounded-xl border border-border bg-muted", stacked ? "min-h-56" : "min-h-72")}>
+        <div className={cn("flex items-center justify-center overflow-hidden rounded-xl border border-card-border bg-muted", stacked ? "min-h-56" : "min-h-72")}>
           {img ? (
             <img src={img} alt={`สลิปของ ${studentName(slip.student)}`} className="max-h-[60vh] w-full object-contain" />
           ) : imgError ? (
@@ -264,7 +264,7 @@ function SlipReview({ slip, all, busy, stacked, onApprove, onReject }: { slip: S
           <p className="truncate text-2xl font-semibold">{studentName(slip.student)}</p>
           <p className="text-lg text-muted-foreground">รหัสนักเรียน {slip.student?.student_code ?? "—"}</p>
         </div>
-        <dl className="divide-y divide-border rounded-xl border border-border">
+        <dl className="divide-y divide-border rounded-xl border border-card-border">
           <div className="flex items-center justify-between gap-3 px-4 py-3">
             <dt className="text-lg text-muted-foreground">ผู้ปกครองแจ้งโอน</dt>
             <dd className="text-2xl font-bold tabular-nums">{formatBaht(slip.amount)} ฿</dd>

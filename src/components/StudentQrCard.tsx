@@ -54,7 +54,7 @@ export function StudentQrCard({ studentId, studentName, admin = false }: { stude
       {qr ? (
         <div className="flex flex-col items-center gap-2">
           {src ? (
-            <button type="button" aria-label="ขยายบาร์โค้ด" onClick={() => setBig(true)} className="rounded-xl border border-border bg-white p-1">
+            <button type="button" aria-label="ขยายบาร์โค้ด" onClick={() => setBig(true)} className="rounded-xl border border-card-border bg-white p-1">
               <img src={src} alt={`บาร์โค้ดชำระเงินของ ${studentName}`} className="w-72 max-w-full" />
             </button>
           ) : (

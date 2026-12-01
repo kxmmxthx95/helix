@@ -290,7 +290,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
           <EmptyState title="เลือกแผนก" description="เลือกแผนกเพื่อดูรายชื่อห้องเรียนทั้งหมด" icon={HomeIcon} />
         </div>
       ) : isLoading ? (
-        <div role="status" aria-label="กำลังโหลด" className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div role="status" aria-label="กำลังโหลด" className="overflow-x-auto rounded-lg border border-card-border bg-card">
           <table className="w-full min-w-[32rem] text-xs">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
@@ -402,7 +402,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
               );
             })}
           </ul>
-          <div className="hidden overflow-x-auto rounded-lg border border-border bg-card lg:block">
+          <div className="hidden overflow-x-auto rounded-lg border border-card-border bg-card lg:block">
             <table className="w-full min-w-[32rem] text-xs">
               <thead className="bg-muted text-left text-xs text-muted-foreground">
                 <tr>
@@ -514,7 +514,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
           </div>
         }
       >
-        {preview && <iframe ref={previewFrame} srcDoc={rosterHtml(preview.label, preview.students)} title="ตัวอย่างใบรายชื่อ" className="h-[60vh] w-full rounded-lg border border-border" />}
+        {preview && <iframe ref={previewFrame} srcDoc={rosterHtml(preview.label, preview.students)} title="ตัวอย่างใบรายชื่อ" className="h-[60vh] w-full rounded-lg border border-card-border" />}
       </Modal>
 
       <Modal

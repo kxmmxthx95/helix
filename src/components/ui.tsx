@@ -498,7 +498,7 @@ export function AvatarCard({
   const [zoom, setZoom] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   return (
-    <section className="flex items-center gap-3 rounded-2xl border border-border bg-muted/40 p-3">
+    <section className="flex items-center gap-3 rounded-2xl border border-card-border bg-muted/40 p-3">
       <div className="relative shrink-0">
         <Avatar name={name} src={src} className="h-16 w-16 text-xl" />
         <button

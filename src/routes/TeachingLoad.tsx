@@ -122,7 +122,7 @@ export function TeachingLoad() {
         )}
 
         {splitsByTerm ? (
-          <div className="inline-flex h-8 gap-1 rounded-lg border border-border p-0.5">
+          <div className="inline-flex h-8 gap-1 rounded-lg border border-card-border p-0.5">
             {[1, 2].map((t) => (
               <button
                 key={t}
@@ -141,7 +141,7 @@ export function TeachingLoad() {
           </div>
         ) : (
           departmentId && (
-            <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-border px-3 text-xs">
+            <span className="inline-flex h-8 items-center gap-2 rounded-lg border border-card-border px-3 text-xs">
               <CalendarIcon className="h-3.5 w-3.5" />
               ปีการศึกษา {academicYear}
             </span>
@@ -1083,7 +1083,7 @@ function GroupLinkSheet({
             const isOpen = expanded.has(teacherId);
             const unlinked = items.filter((a) => !a.group_id).length;
             return (
-              <section key={teacherId} className="overflow-hidden rounded-xl border border-border">
+              <section key={teacherId} className="overflow-hidden rounded-xl border border-card-border">
                 <button
                   type="button"
                   aria-expanded={isOpen}

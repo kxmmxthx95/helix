@@ -228,7 +228,7 @@ export function ExamPaper({
                   const right = !!review && !!c.correct;
                   const wrong = !!review && selected && !c.correct;
                   const rowClass = cn(
-                    "flex items-start gap-3 rounded-2xl border border-border bg-card p-3 font-sarabun text-[15px] leading-snug transition-colors",
+                    "flex items-start gap-3 rounded-2xl border border-card-border bg-card p-3 font-sarabun text-[15px] leading-snug transition-colors",
                     !review && "cursor-pointer active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
                     !review && selected && "border-accent bg-accent/5",
                     right && "border-success/60 bg-success/10",
@@ -238,7 +238,7 @@ export function ExamPaper({
                     <span
                       aria-hidden
                       className={cn(
-                        "flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-[13px] font-semibold text-muted-foreground",
+                        "flex size-7 shrink-0 items-center justify-center rounded-lg border border-card-border bg-muted text-[13px] font-semibold text-muted-foreground",
                         !review && selected && "border-accent bg-accent text-accent-foreground",
                         right && "border-success bg-success text-white",
                         wrong && "border-destructive bg-destructive text-white",
@@ -321,7 +321,7 @@ export function ExamPaper({
         <div className={cn("lg:sticky lg:top-28", tab !== "overview" && "max-lg:hidden")}>{overview}</div>
       </div>
 
-      <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-float lg:hidden">
+      <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-card-border bg-card p-1 shadow-float lg:hidden">
         {([["overview", "ภาพรวม", ListIcon], ["exam", "ข้อสอบ", DocumentTextIcon]] as const).map(([key, label, Icon]) => (
           <button
             key={key}

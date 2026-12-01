@@ -127,7 +127,7 @@ function MyTeachingPlan() {
                 <div key={a.id} className="relative">
                 <Link
                   to={`/teaching-plan/${a.id}`}
-                  className="block rounded-2xl border border-border bg-card p-3 transition-colors hover:bg-muted/60"
+                  className="block rounded-2xl border border-card-border bg-card p-3 transition-colors hover:bg-muted/60"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="rounded-md bg-fill px-1.5 py-0.5 text-[11px] font-medium tabular-nums">{l.code}</span>

@@ -357,7 +357,7 @@ function LabelPreview({ product }: { product: PosProduct }) {
   }, [product.code]);
   return (
     <div className="space-y-3">
-      <div className="space-y-1 rounded-lg border border-border bg-white p-3 text-center text-black">
+      <div className="space-y-1 rounded-lg border border-card-border bg-white p-3 text-center text-black">
         <p className="text-xl font-semibold">{product.name}</p>
         <svg ref={bars} role="img" aria-label={`บาร์โค้ด ${product.code}`} className="mx-auto max-w-full" />
         <p className="text-2xl font-bold">{product.price} บาท</p>

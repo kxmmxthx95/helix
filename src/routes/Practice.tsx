@@ -203,7 +203,7 @@ function TeacherPractice({
             aria-label="ค้นหา"
           />
         </div>
-        <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+        <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
           {(["grid", "list"] as const).map((v) => (
             <button
               key={v}
@@ -546,7 +546,7 @@ export function EditableName({
             role="dialog"
             aria-modal="true"
             aria-label="แก้ไขชื่อ"
-            className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-border bg-card p-5 shadow-xl"
+            className="flex w-full max-w-md flex-col gap-4 rounded-2xl border border-card-border bg-card p-5 shadow-xl"
             onSubmit={(e) => {
               e.preventDefault();
               save();
@@ -670,7 +670,7 @@ function SetDetail({
       {isLoading ? (
         <div className="table-panel-scroll space-y-3 py-1" role="status" aria-label="กำลังโหลด">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="rounded-lg border border-border bg-card p-3 text-xs">
+            <div key={i} className="rounded-lg border border-card-border bg-card p-3 text-xs">
               <div className="flex items-start justify-between gap-2">
                 <div className="flex flex-1 flex-wrap items-center gap-1.5">
                   <Skeleton className="h-4 w-6" />
@@ -704,7 +704,7 @@ function SetDetail({
               .map((q, i) => (
                 <div
                   key={q.id}
-                  className="rounded-lg border border-border bg-card p-3 text-xs"
+                  className="rounded-lg border border-card-border bg-card p-3 text-xs"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-1 flex-wrap items-center gap-1.5 text-sm font-medium">
@@ -903,7 +903,7 @@ function PracticeHome({
         {[0, 1, 2, 3, 4, 5].map((i) => (
           <div
             key={i}
-            className="flex aspect-[3/4] flex-col justify-between rounded-xl border border-border p-3"
+            className="flex aspect-[3/4] flex-col justify-between rounded-xl border border-card-border p-3"
           >
             <Skeleton className="h-6 w-6 rounded" />
             <div className="space-y-1.5">
@@ -1145,7 +1145,7 @@ function TakePractice({
       >
         <Skeleton className="h-3 w-24" />
         {[0, 1, 2].map((i) => (
-          <div key={i} className="space-y-2 rounded-lg border border-border bg-card p-3">
+          <div key={i} className="space-y-2 rounded-lg border border-card-border bg-card p-3">
             <Skeleton className="h-4 w-4/5" />
             <div className="space-y-1.5">
               <Skeleton className="h-3 w-3/5" />

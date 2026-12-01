@@ -454,7 +454,7 @@ function ClassroomWorkspace({
       />
 
       <section className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card p-3">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-accent/15 text-accent">
             <Users className="h-6 w-6" />
           </span>
@@ -709,7 +709,7 @@ function PickerList({
   }, [items, search, sort]);
 
   return (
-    <aside className="flex max-h-[28rem] min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card lg:sticky lg:top-0 lg:max-h-[calc(100dvh-10rem)]">
+    <aside className="flex max-h-[28rem] min-h-0 flex-col overflow-hidden rounded-xl border border-card-border bg-card lg:sticky lg:top-0 lg:max-h-[calc(100dvh-10rem)]">
       <div className="shrink-0 space-y-3 border-b border-border p-3">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -957,7 +957,7 @@ function TeacherWorkspace({
       <section className="min-w-0 space-y-3">
         {teacher && (
           <>
-            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-card-border bg-card p-3">
               <Avatar name={`${teacher.first_name} ${teacher.last_name}`} src={avatarUrl(teacher)} className="h-14 w-14 text-base" />
               <div className="min-w-0 flex-1 font-sarabun">
                 <p className="truncate text-base font-semibold text-foreground">{profileFullName(teacher)}</p>
@@ -1014,7 +1014,7 @@ function TeacherWorkspace({
             )}
 
             {tab === "hours" && (
-              <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+              <div className="space-y-3 rounded-xl border border-card-border bg-card p-4">
                 <p className="text-sm text-muted-foreground">
                   จัดลงตารางแล้ว <span className="font-semibold text-foreground">{entries.length}</span> จาก{" "}
                   <span className="font-semibold text-foreground">{mine?.periods ?? 0}</span> คาบ/สัปดาห์
@@ -1081,7 +1081,7 @@ function SubjectLoad({ rows: unsorted, by }: { rows: LoadRow[]; /** what `who` i
   const total = rows.reduce((n, r) => n + r.need, 0);
 
   if (rows.length === 0) {
-    return <p className="rounded-xl border border-border bg-card px-3 py-8 text-center text-sm text-muted-foreground">{by === "room" ? "ยังไม่มีภาระงานสอน" : "ยังไม่มีรายวิชาของห้องนี้"}</p>;
+    return <p className="rounded-xl border border-card-border bg-card px-3 py-8 text-center text-sm text-muted-foreground">{by === "room" ? "ยังไม่มีภาระงานสอน" : "ยังไม่มีรายวิชาของห้องนี้"}</p>;
   }
 
   return (
@@ -1150,7 +1150,7 @@ function SubjectLoad({ rows: unsorted, by }: { rows: LoadRow[]; /** what `who` i
           {rows.map((r) => {
             const st = placement(r);
             return (
-              <li key={r.id} className="relative min-w-0 overflow-hidden rounded-xl border border-border bg-card py-3 pl-4 pr-3 shadow-card">
+              <li key={r.id} className="relative min-w-0 overflow-hidden rounded-xl border border-card-border bg-card py-3 pl-4 pr-3 shadow-card">
                 <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1", r.tone)} />
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium tabular-nums text-muted-foreground">{r.code}</span>
@@ -1417,7 +1417,7 @@ function TimetableGrid({
     const skeletonDays = [1, 2, 3, 4, 5];
     return (
       <div
-        className="overflow-x-auto rounded-lg border border-border bg-card"
+        className="overflow-x-auto rounded-lg border border-card-border bg-card"
         role="status"
         aria-label="กำลังโหลด"
       >
@@ -1534,7 +1534,7 @@ function TimetableGrid({
         </ul>
       </div>
     )}
-    <div className={cn("min-h-0 flex-1 overflow-x-auto rounded-xl border border-border bg-card", !mayEdit && "max-sm:hidden")}>
+    <div className={cn("min-h-0 flex-1 overflow-x-auto rounded-xl border border-card-border bg-card", !mayEdit && "max-sm:hidden")}>
       <table className="h-full w-full min-w-[48rem] table-fixed border-collapse text-xs">
         <thead className="bg-muted/60 text-muted-foreground">
           <tr className="h-11">
@@ -2593,7 +2593,7 @@ function PeriodSettingsSheet({
           </section>
 
           <Collapse open={breaksOpen}>
-            <div className="space-y-2 rounded-xl border border-border p-3">
+            <div className="space-y-2 rounded-xl border border-card-border p-3">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-sm font-semibold">ช่วงพักทั้งหมด</p>
                 <Button size="sm" variant="outline" onClick={addBreak} disabled={teaching.length === 0}>
@@ -2632,7 +2632,7 @@ function PeriodSettingsSheet({
 
           {/* 4 · the day, row by row */}
           <section className="space-y-2">
-            <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
               <table className="w-full min-w-[36rem] border-collapse text-xs">
                 <thead className="bg-muted/60 text-muted-foreground">
                   <tr>

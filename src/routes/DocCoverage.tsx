@@ -233,7 +233,7 @@ export function DocCoverageTab() {
           <div
             role="menu"
             style={{ top: menu.top, bottom: menu.bottom, right: menu.right }}
-            className="fixed z-40 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 text-left text-xs shadow-lg"
+            className="fixed z-40 w-44 overflow-hidden rounded-xl border border-card-border bg-card py-1 text-left text-xs shadow-lg"
           >
             <button
               type="button"
@@ -295,7 +295,7 @@ export function DocCoverageTab() {
           <Button variant="outline" size="icon" aria-label="ส่งออกข้อมูล" disabled={shown.length === 0} onClick={exportCsv}>
             <DownloadIcon className="h-3.5 w-3.5" />
           </Button>
-          <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+          <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
             {(["list", "grid"] as const).map((v) => (
               <button
                 key={v}
@@ -320,7 +320,7 @@ export function DocCoverageTab() {
       </div>
 
       {selected.size > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/50 px-3 py-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-card-border bg-muted/50 px-3 py-2 text-xs">
           <span>เลือก {selected.size} รายการ</span>
           <span className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => setTargetFor(selectedRows)}>ตั้งเป้าหมาย</Button>
@@ -332,7 +332,7 @@ export function DocCoverageTab() {
       {shown.length === 0 ? (
         <EmptyState title="ไม่พบรายการ" description="วิชาที่อยู่ในหลักสูตรจะแสดงที่นี่" icon={BookIcon} />
       ) : view === "list" ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
           <table className="w-full min-w-[64rem] text-xs">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
@@ -420,7 +420,7 @@ export function DocCoverageTab() {
                   setOpen(isOpen ? null : r.key);
                 }}
                 className={cn(
-                  "space-y-3 self-start rounded-xl border border-border bg-card p-3",
+                  "space-y-3 self-start rounded-xl border border-card-border bg-card p-3",
                   canOpen && "cursor-pointer",
                   selected.has(r.key) && "border-accent",
                 )}
@@ -454,7 +454,7 @@ export function DocCoverageTab() {
                   <ChevronForward className={cn("h-3 w-3 transition-transform", isOpen && "rotate-90")} />
                 </button>
                 {isOpen && (
-                  <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+                  <ul className="divide-y divide-border rounded-lg border border-card-border text-xs">
                     {[...r.lessons]
                       .sort((a, b) => a.sortOrder - b.sortOrder)
                       .map((l) => (
@@ -565,7 +565,7 @@ function GradeSummarySheet({ open, onClose, rows }: { open: boolean; onClose: ()
           {byGrade.map((g) => {
             const avg = Math.round(g.progress / g.subjects);
             return (
-              <li key={g.name} className="space-y-2 rounded-xl border border-border p-3">
+              <li key={g.name} className="space-y-2 rounded-xl border border-card-border p-3">
                 <div className="flex items-center justify-between text-sm font-medium">
                   <span>{g.name}</span>
                   <span className="text-xs font-normal text-muted-foreground">{g.subjects} รายวิชา</span>

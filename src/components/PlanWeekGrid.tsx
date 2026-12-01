@@ -124,7 +124,7 @@ export function PlanWeekGrid(p: Props) {
       </div>
 
       {/* desktop: full grid */}
-      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-card-border bg-card sm:block">
         <table className="w-full min-w-[48rem] table-fixed border-collapse text-xs">
           <thead className="bg-muted text-muted-foreground">
             <tr className="h-12">

@@ -57,7 +57,7 @@ export function AnswerSheetScanCard({
 
   const summary = open && problems.length > 0 ? problems[0] : `สแกนแล้ว ${scannedCount}/${roster.length} คน`;
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow icon={CameraIcon} tone="check" title="สแกนตรวจกระดาษคำตอบ" open={false} onClick={() => setOpen(true)} summary={summary} alert={open && problems.length > 0} />
       {open && !loaded && problems.length === 0 && <p className="border-t border-border px-4 py-3 text-xs text-muted-foreground">กำลังโหลดข้อสอบ…</p>}
       {open && loaded && problems.length === 0 && (

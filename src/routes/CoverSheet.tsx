@@ -260,7 +260,7 @@ export function CoverLeavePicker({
           <Button onClick={() => { onOpenChange(false); onNewLeave(); }}>ยื่นคำลา</Button>
         </div>
       ) : (
-        <ul className="divide-y divide-border rounded-lg border border-border bg-card">
+        <ul className="divide-y divide-border rounded-lg border border-card-border bg-card">
           {live.map((r) => (
             <li key={r.id}>
               <button type="button" className="flex w-full flex-col items-start gap-0.5 px-3 py-3 text-left text-sm" onClick={() => setPicked(r)}>

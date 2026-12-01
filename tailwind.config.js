@@ -8,6 +8,7 @@ export default {
       screens: { tall: { raw: "(min-height: 700px)" } },
       colors: {
         border: "hsl(var(--border))",
+        "card-border": "hsl(var(--card-border))",
         input: "hsl(var(--input))",
         field: "hsl(var(--field))",
         ring: "hsl(var(--ring))",

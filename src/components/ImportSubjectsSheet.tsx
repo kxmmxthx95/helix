@@ -212,7 +212,7 @@ export function ImportSubjectsSheet({
                   หัวคอลัมน์ต้องตรงตามนี้ เรียงลำดับได้ตามต้องการ
                 </p>
               </div>
-              <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
+              <ol className="divide-y divide-border overflow-hidden rounded-lg border border-card-border bg-card">
                 {COLUMNS.map((c, i) => (
                   <li key={c.key} className="flex items-start gap-3 px-3 py-2">
                     <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
@@ -263,7 +263,7 @@ export function ImportSubjectsSheet({
                 <BookIcon className="h-4 w-4 text-primary" />
                 ตัวอย่างไฟล์ CSV
               </h3>
-              <div className="overflow-x-auto rounded-lg border border-border bg-card">
+              <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
                 <table data-selectable className="w-full min-w-[40rem] text-xs">
                   <thead className="bg-muted text-left text-muted-foreground">
                     <tr>
@@ -370,7 +370,7 @@ export function ImportSubjectsSheet({
                 <p className="text-sm text-muted-foreground">
                   จะนำเข้า {ready.length} วิชา
                 </p>
-                <div className="max-h-[50vh] overflow-auto rounded-lg border border-border bg-card">
+                <div className="max-h-[50vh] overflow-auto rounded-lg border border-card-border bg-card">
                   <table className="w-full min-w-[24rem] text-xs">
                     <thead className="sticky top-0 bg-muted text-left text-muted-foreground">
                       <tr>

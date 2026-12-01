@@ -276,7 +276,7 @@ function PromotionPanel({
                   const skipped = excluded.has(s.id);
                   return (
                     <li key={s.id}>
-                      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3">
+                      <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-card-border p-3">
                         <input
                           type="checkbox"
                           className="mt-1"
@@ -372,7 +372,7 @@ function PromotionPanel({
           <div className="flex min-h-0 flex-1 flex-col gap-2">
             <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto lg:hidden">
               {previewPageRows.map((s) => (
-                <li key={s.id} className="rounded-lg border border-border p-3">
+                <li key={s.id} className="rounded-lg border border-card-border p-3">
                   <p className="truncate text-sm font-medium">
                     {s.first_name} {s.last_name}
                   </p>
@@ -1153,7 +1153,7 @@ function NewIntakeSheet({
               type="search"
             />
           </div>
-          <div className="mt-2 max-h-48 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+          <div className="mt-2 max-h-48 divide-y divide-border overflow-y-auto rounded-lg border border-card-border">
             {students.map((s) => (
               <label
                 key={s.id}

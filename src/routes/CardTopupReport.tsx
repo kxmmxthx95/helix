@@ -71,7 +71,7 @@ export function ReportTab() {
         </Button>
       </div>
       {preset === "custom" && (
-        <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-2xl border border-card-border bg-card p-4 sm:grid-cols-2">
           <Field label="ตั้งแต่วันที่">
             <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
           </Field>
@@ -94,7 +94,7 @@ export function ReportTab() {
       {r && (
         <>
           {/* Headline: the cash that must be in the drawer */}
-          <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-border bg-card p-5 lg:p-6">
+          <section className="flex flex-wrap items-center gap-4 rounded-2xl border border-card-border bg-card p-5 lg:p-6">
             <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-success/15 text-success">
               <CoinIcon className="h-9 w-9" />
             </span>
@@ -183,7 +183,7 @@ export function ReportTab() {
 
 function Stat({ icon: I, tone, label, sub, value }: { icon: Icon; tone: string; label: string; sub?: string; value: number }) {
   return (
-    <div className="rounded-2xl border border-border bg-card p-4">
+    <div className="rounded-2xl border border-card-border bg-card p-4">
       <div className="flex items-center gap-3">
         <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", tone)}>
           <I className="h-6 w-6" />
@@ -201,7 +201,7 @@ function Stat({ icon: I, tone, label, sub, value }: { icon: Icon; tone: string; 
 /** Plain list table: first column left-aligned, the rest right-aligned (amounts) except free text in voids. */
 function DataTable({ head, rows }: { head: string[]; rows: { key: string; cells: React.ReactNode[] }[] }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+    <div className="overflow-x-auto rounded-2xl border border-card-border bg-card">
       <table className="w-full text-lg">
         <thead>
           <tr className="border-b border-border bg-muted/50 text-left text-base text-muted-foreground">

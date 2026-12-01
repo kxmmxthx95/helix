@@ -131,7 +131,7 @@ function OverviewBoard({
                 <Link
                   key={a.id}
                   to={`/teaching-plan/${a.id}`}
-                  className="block rounded-2xl border border-border bg-card p-3 text-left transition-colors hover:bg-muted/60"
+                  className="block rounded-2xl border border-card-border bg-card p-3 text-left transition-colors hover:bg-muted/60"
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-xs font-medium">{l.teacher}</span>

@@ -227,7 +227,7 @@ export function ExamTopicsTab({ teacherId, canSeeAll = false }: { teacherId: str
                   onClick: () => setPicking(key),
                   onKeyDown: (e: React.KeyboardEvent) => e.key === "Enter" && setPicking(key),
                 })}
-            className={cn("rounded-xl border border-border bg-card p-3.5 text-xs", !all && "cursor-pointer hover:bg-muted active:bg-muted")}
+            className={cn("rounded-xl border border-card-border bg-card p-3.5 text-xs", !all && "cursor-pointer hover:bg-muted active:bg-muted")}
           >
             <ul className="divide-y divide-border">
               {memberSubjects.map((x) => (
@@ -678,7 +678,7 @@ export function ExamApprovalTab({ onCreateRoom, mineOf }: { onCreateRoom?: (sets
                   v.open();
                 }
               }}
-              className="block w-full cursor-pointer rounded-xl border border-border bg-card p-3.5 text-left text-xs hover:bg-muted"
+              className="block w-full cursor-pointer rounded-xl border border-card-border bg-card p-3.5 text-left text-xs hover:bg-muted"
             >
               {(v.exam || v.first.no_exam || v.first.approval_status !== "approved" || v.first.approved_at) && (
                 <div className="mb-2.5 flex items-start justify-between gap-3">
@@ -806,7 +806,7 @@ function ReviewSheet({
           rejecting ? (
             <div className="space-y-2">
               <textarea
-                className="w-full rounded-lg border border-border bg-background p-2 text-sm"
+                className="w-full rounded-lg border border-card-border bg-background p-2 text-sm"
                 rows={2}
                 placeholder="เหตุผลที่ไม่อนุมัติ"
                 value={note}

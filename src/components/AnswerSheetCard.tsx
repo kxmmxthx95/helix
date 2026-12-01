@@ -60,7 +60,7 @@ export function AnswerSheetCard({
 
   const summary = problems.length > 0 ? problems[0] : loaded ? `${roster.length} คน · ${rows.length} ข้อที่กาฝนได้` : `${roster.length} คน`;
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow icon={CheckmarkCircleIcon} tone="check" title="พิมพ์กระดาษคำตอบ" open={open} onClick={() => setOpen((v) => !v)} summary={summary} alert={problems.length > 0} />
       <Collapse open={open}>
         <div className="space-y-4 border-t border-border bg-card p-3.5">
@@ -90,7 +90,7 @@ export function AnswerSheetCard({
               <label htmlFor="sheet-spares" className="text-sm font-medium">ใบเปล่าสำรอง</label>
               <p className="text-xs text-muted-foreground">สำหรับนักเรียนที่เพิ่มเข้ามาวันสอบ</p>
             </div>
-            <div className="flex shrink-0 items-center overflow-hidden rounded-lg border border-border">
+            <div className="flex shrink-0 items-center overflow-hidden rounded-lg border border-card-border">
               <button type="button" aria-label="ลดใบสำรอง" disabled={spareCount <= 0} onClick={() => setSpares(String(spareCount - 1))} className="tappable flex h-9 w-9 items-center justify-center text-lg text-muted-foreground hover:bg-muted disabled:opacity-40">−</button>
               <Input id="sheet-spares" type="number" inputMode="numeric" min={0} max={20} value={spares} onChange={(e) => setSpares(e.target.value)} className="!h-9 w-12 rounded-none !border-y-0 text-center tabular-nums" />
               <button type="button" aria-label="เพิ่มใบสำรอง" disabled={spareCount >= 20} onClick={() => setSpares(String(spareCount + 1))} className="tappable flex h-9 w-9 items-center justify-center text-muted-foreground hover:bg-muted disabled:opacity-40"><Plus className="h-3.5 w-3.5" /></button>

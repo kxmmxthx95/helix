@@ -374,7 +374,7 @@ export default function AnswerSheetScanner({
       {phase === "review" && review && (
         <>
           <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
-            <section className="rounded-2xl border border-border bg-card p-3.5">
+            <section className="rounded-2xl border border-card-border bg-card p-3.5">
               <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-xs text-muted-foreground">นักเรียน</p>
@@ -399,7 +399,7 @@ export default function AnswerSheetScanner({
                     setReview((r) => (r ? { ...r, studentId: e.target.value || null } : r));
                     if (e.target.value) setChanging(false);
                   }}
-                  className="mt-3 h-11 w-full rounded-lg border border-border bg-background px-2 text-sm"
+                  className="mt-3 h-11 w-full rounded-lg border border-card-border bg-background px-2 text-sm"
                 >
                   <option value="">— เลือก —</option>
                   {roster.map((r) => (
@@ -438,7 +438,7 @@ export default function AnswerSheetScanner({
             </section>
 
             {extraMax > 0 && (
-              <section className="space-y-1.5 rounded-xl border border-border bg-card p-3.5">
+              <section className="space-y-1.5 rounded-xl border border-card-border bg-card p-3.5">
                 <label htmlFor="scan-extra" className="text-sm font-semibold">คะแนนข้อเติมคำตอบ (ครูตรวจเอง ข้อที่ {manualNumbers.join(", ")})</label>
                 <div className="flex items-center gap-2">
                   <input id="scan-extra" type="number" inputMode="decimal" min={0} max={extraMax} step="0.5" value={extra} onChange={(e) => setExtra(e.target.value)} className="h-11 w-28 rounded-lg border border-border bg-background px-3 text-base tabular-nums" />
@@ -459,7 +459,7 @@ export default function AnswerSheetScanner({
               </section>
             ))}
 
-            <section className="overflow-hidden rounded-2xl border border-border bg-card">
+            <section className="overflow-hidden rounded-2xl border border-card-border bg-card">
               <button type="button" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)} className="tappable flex min-h-12 w-full items-center justify-between gap-3 px-3.5 py-2 text-left">
                 <span className="text-sm font-semibold">{showAll ? "ซ่อนคำตอบทุกข้อ" : "ดูและแก้คำตอบทุกข้อ"}</span>
                 <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", showAll && "rotate-180")} />

@@ -561,7 +561,7 @@ function RolePicker({
               {roles.map((r) => (
                 <li
                   key={r}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-card-border px-2.5 py-1.5 text-xs"
                 >
                   <span className="truncate">{ROLE_LABEL[r]}</span>
                   <button
@@ -599,7 +599,7 @@ function RolePicker({
               {positionTitleIds.map((id) => (
                 <li
                   key={id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs"
+                  className="flex items-center justify-between gap-2 rounded-lg border border-card-border px-2.5 py-1.5 text-xs"
                 >
                   <span className="truncate">{positionTitles.find((t) => t.id === id)?.name ?? id}</span>
                   <button
@@ -742,7 +742,7 @@ function LinkedStudentsField({
             {selected.map((s) => (
               <li
                 key={s.id}
-                className="flex items-center justify-between gap-2 rounded-lg border border-border px-2.5 py-1.5 text-xs"
+                className="flex items-center justify-between gap-2 rounded-lg border border-card-border px-2.5 py-1.5 text-xs"
               >
                 <span className="truncate">
                   {s.first_name} {s.last_name} · {s.student_code}
@@ -765,7 +765,7 @@ function LinkedStudentsField({
           onChange={(e) => setSearch(e.target.value)}
         />
         {search.trim() && available.length > 0 && (
-          <ul className="max-h-40 overflow-y-auto rounded-lg border border-border">
+          <ul className="max-h-40 overflow-y-auto rounded-lg border border-card-border">
             {available.map((s) => (
               <li key={s.id}>
                 <button

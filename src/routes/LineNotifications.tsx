@@ -201,7 +201,7 @@ function LineNotificationUsersCard({ departmentId }: { departmentId: string }) {
       {isLoading && (
         <ul className="space-y-2" role="status" aria-label="กำลังโหลด">
           {[0, 1, 2, 3, 4].map((i) => (
-            <li key={i} className="flex items-center gap-3 rounded-lg border border-border p-3">
+            <li key={i} className="flex items-center gap-3 rounded-lg border border-card-border p-3">
               <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
               <div className="min-w-0 flex-1 space-y-1.5">
                 <Skeleton className="h-3.5 w-32" />
@@ -225,7 +225,7 @@ function LineNotificationUsersCard({ departmentId }: { departmentId: string }) {
             {pageRows.map((row) => {
               const name = profileFullName(row);
               return (
-                <li key={row.id} className="flex items-center gap-3 rounded-lg border border-border p-3">
+                <li key={row.id} className="flex items-center gap-3 rounded-lg border border-card-border p-3">
                   <Avatar name={name} src={avatarUrl(row)} className="h-8 w-8 shrink-0 text-[10px]" />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium">{name}</p>
@@ -246,7 +246,7 @@ function LineNotificationUsersCard({ departmentId }: { departmentId: string }) {
             })}
           </ul>
 
-          <div className="hidden overflow-x-auto rounded-lg border border-border bg-card lg:block">
+          <div className="hidden overflow-x-auto rounded-lg border border-card-border bg-card lg:block">
             <table className="w-full text-xs">
               <thead className="bg-muted text-left text-xs text-muted-foreground">
                 <tr>

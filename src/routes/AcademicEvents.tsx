@@ -479,7 +479,7 @@ export function AcademicEvents() {
           {!isStudent && <AttendanceDaysBadge />}
 
           {!isStudent && (
-          <div role="tablist" aria-label="มุมมอง" className="ml-auto flex rounded-xl border border-border bg-card p-0.5">
+          <div role="tablist" aria-label="มุมมอง" className="ml-auto flex rounded-xl border border-card-border bg-card p-0.5">
             {(Object.keys(VIEW_LABEL) as CalView[]).map((v) => (
               <button
                 key={v}
@@ -909,7 +909,7 @@ function EventSheet({
               rows={3}
               placeholder="ระบุรายละเอียดเพิ่มเติม..."
               onChange={(e) => setDraft({ ...draft, description: e.target.value || null })}
-              className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-card-border bg-background px-3 py-2 text-sm"
             />
           </Field>
         </FormSection>

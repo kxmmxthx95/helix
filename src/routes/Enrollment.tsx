@@ -331,7 +331,7 @@ function EnrollAllSheet({
         {studyPlans.length > 0 && pendingStudents.length > 0 && (
           <div className="flex min-h-0 flex-1 flex-col gap-1">
             <span className="font-ui text-xs font-medium">แก้ไขเฉพาะราย (ถ้าไม่ตรงค่าเริ่มต้น)</span>
-            <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-border bg-card">
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-lg border border-card-border bg-card">
               <table className={wide ? "w-full min-w-[36rem] text-xs" : "w-full text-xs"}>
                 <thead className="sticky top-0 z-10 bg-muted text-left text-muted-foreground">
                   <tr>
@@ -724,7 +724,7 @@ function StudentSubjectsSheet({
       {loading ? (
         <div role="status" aria-label="กำลังโหลด" className="space-y-2">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="rounded-xl border border-border px-3 py-2.5">
+            <div key={i} className="rounded-xl border border-card-border px-3 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Skeleton className="h-2.5 w-16" />
@@ -743,7 +743,7 @@ function StudentSubjectsSheet({
       ) : (
         <div className="space-y-2">
           {rows.map((r) => (
-            <div key={r.id} className="rounded-xl border border-border px-3 py-2.5">
+            <div key={r.id} className="rounded-xl border border-card-border px-3 py-2.5">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-[10px] tabular-nums text-muted-foreground">{r.code}</p>

@@ -189,7 +189,7 @@ export function DocProgressTab() {
         <EmptyState title="ไม่พบครู" description="ลองเปลี่ยนตัวกรอง" icon={DocumentTextIcon} />
       ) : (
         <div className="space-y-3">
-          <div className="overflow-x-auto rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
             <table className="w-full min-w-[48rem] text-xs">
               <thead className="bg-muted text-left text-muted-foreground">
                 <tr>
@@ -357,7 +357,7 @@ function TeacherLessonsSheet({ target, onClose }: { target: { teacher: ProfileRo
 
           <ul className="space-y-2">
             {shown.map((pair) => (
-              <li key={pair.key} className="flex items-center gap-3 rounded-xl border border-border p-3">
+              <li key={pair.key} className="flex items-center gap-3 rounded-xl border border-card-border p-3">
                 <span className={cn("flex h-12 w-12 shrink-0 items-center justify-center rounded-xl", colors.shade(pair.row?.learningAreaId, pair.row?.gradeLevelId))}>
                   <BookIcon className="h-6 w-6" />
                 </span>
@@ -570,7 +570,7 @@ export function MyDocTasksTab() {
           <p className="py-6 text-center text-xs text-muted-foreground">ไม่พบงานเอกสาร</p>
         ) : (
           <div className="space-y-3">
-            <div className="overflow-x-auto rounded-lg border border-border">
+            <div className="overflow-x-auto rounded-lg border border-card-border">
               <table className="w-full min-w-[44rem] text-xs">
                 <thead className="bg-muted text-left text-muted-foreground">
                   <tr>
@@ -670,7 +670,7 @@ function MyLessonDocs() {
       {mine.length === 0 ? (
         <p className="py-6 text-center text-xs text-muted-foreground">ยังไม่มีเอกสารการสอนที่อัปโหลด</p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
           <table className="w-full min-w-[48rem] text-xs">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
@@ -918,7 +918,7 @@ export function ReviewDocsTab() {
             <option value="newest">ใหม่ล่าสุด</option>
             <option value="oldest">เก่าสุด</option>
           </Select>
-          <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+          <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
             {(["list", "grid"] as const).map((v) => (
               <button
                 key={v}
@@ -955,7 +955,7 @@ export function ReviewDocsTab() {
       {shown.length === 0 ? (
         <EmptyState title="ไม่มีเอกสารให้ตรวจ" description="เอกสารที่ครูส่งหรืออัปโหลดจะแสดงที่นี่" icon={DocumentTextIcon} />
       ) : view === "list" ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
           <table className="w-full min-w-[56rem] text-xs">
             <thead className="bg-muted/50 text-left text-muted-foreground">
               <tr>
@@ -1030,7 +1030,7 @@ export function ReviewDocsTab() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {pageRows.map((i) => (
-            <button key={i.key} type="button" onClick={() => openReview(i.target)} className="space-y-3 rounded-xl border border-border bg-card p-3 text-left hover:bg-muted/40">
+            <button key={i.key} type="button" onClick={() => openReview(i.target)} className="space-y-3 rounded-xl border border-card-border bg-card p-3 text-left hover:bg-muted/40">
               <div className="flex items-center gap-3">
                 <FileKindBadge mime={i.mime} />
                 <div className="min-w-0 flex-1">
@@ -1179,7 +1179,7 @@ function ReviewSheet({ target, intent, onClose }: { target: ReviewTarget | null;
     >
       {file && (
         <div className="space-y-4">
-          <div className="space-y-3 rounded-2xl border border-border p-3">
+          <div className="space-y-3 rounded-2xl border border-card-border p-3">
             <div className="flex gap-3">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
                 <DocumentTextIcon className="h-7 w-7" />
@@ -1213,7 +1213,7 @@ function ReviewSheet({ target, intent, onClose }: { target: ReviewTarget | null;
             </div>
           </div>
 
-          {previewUrl && <iframe src={previewUrl} title={file.title} className="h-[60vh] w-full rounded-lg border border-border" />}
+          {previewUrl && <iframe src={previewUrl} title={file.title} className="h-[60vh] w-full rounded-lg border border-card-border" />}
 
           <section className="space-y-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold">

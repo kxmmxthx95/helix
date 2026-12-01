@@ -705,7 +705,7 @@ function ScoreRatioFields({ assignment }: { assignment: TeachingAssignment }) {
   }
 
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3">
+    <div className="space-y-2 rounded-lg border border-card-border p-3">
       <p className="text-xs font-medium text-muted-foreground">สัดส่วนของวิชานี้ (เว้นว่าง = ใช้ค่าแผนก)</p>
       <div className="grid grid-cols-2 gap-2">
         <Field label="เก็บ (%)">
@@ -821,7 +821,7 @@ function ItemKindSection({
           </p>
         )}
       </div>
-      <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+      <ul className="divide-y divide-border rounded-lg border border-card-border text-xs">
         {items.map((i) => (
           <ItemRow key={i.id} item={i} onDelete={() => onDelete(i.id)} onGrade={() => onGrade(i)} />
         ))}
@@ -1386,7 +1386,7 @@ function SubmissionsSheet({
     <Sheet open={item !== null} onOpenChange={(o) => !o && onClose()} title="งานที่ส่ง" description={item?.label}>
       {item && (
         <>
-          <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+          <ul className="divide-y divide-border rounded-lg border border-card-border text-xs">
             {roster.map((s) => {
               const submission = byStudent.get(s.id) ?? null;
               return (
@@ -1476,7 +1476,7 @@ function GradeSubmissionSheet({
     >
       {student && (
         <div className="space-y-4">
-          <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+          <div className="space-y-2 rounded-lg border border-card-border p-3 text-sm">
             <p className="text-xs font-medium text-muted-foreground">งานที่ส่ง</p>
             {submission ? (
               <>

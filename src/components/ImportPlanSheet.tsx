@@ -176,7 +176,7 @@ export function ImportPlanSheet({
               </Card>
             )}
             {ready.length > 0 ? (
-              <div className="max-h-[50vh] overflow-auto rounded-lg border border-border bg-card">
+              <div className="max-h-[50vh] overflow-auto rounded-lg border border-card-border bg-card">
                 <table className="w-full min-w-[24rem] text-xs">
                   <thead className="sticky top-0 bg-muted text-left text-muted-foreground">
                     <tr>

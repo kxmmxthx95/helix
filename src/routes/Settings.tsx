@@ -260,7 +260,7 @@ function SchoolSettingsCard() {
         subtitle="แสดงให้ผู้ปกครองเห็นตอนโอนเงินเติมบัตร"
       >
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-muted text-xs text-muted-foreground">
+          <div className="flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-card-border bg-muted text-xs text-muted-foreground">
             {qrUrl ? <img src={qrUrl} alt="QR พร้อมเพย์ของโรงเรียน" className="h-full w-full object-contain" /> : "ยังไม่มี QR"}
           </div>
           <div className="min-w-[16rem] flex-1 space-y-3">
@@ -713,7 +713,7 @@ function AcademicTermsCard({
           </option>
         ))}
       </Select>
-      <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+      <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
         {(["list", "grid"] as const).map((v) => (
           <button
             key={v}
@@ -1403,7 +1403,7 @@ function SalaryGradesCard() {
           <option value="salary">เรียงตาม: เงินเดือน</option>
           <option value="people">เรียงตาม: จำนวนบุคลากร</option>
         </Select>
-        <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+        <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
           {(["list", "grid"] as const).map((v) => (
             <button
               key={v}

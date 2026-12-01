@@ -213,7 +213,7 @@ export function SubmitSheet({
           {item.due_date && <p className="text-xs text-muted-foreground">กำหนดส่ง {item.due_date}</p>}
 
           {scoreInfo && (
-            <div className="rounded-lg border border-border p-3 text-sm">
+            <div className="rounded-lg border border-card-border p-3 text-sm">
               <p>
                 คะแนน: <span className="font-semibold">{scoreInfo.score}</span> / {item.max_score}
               </p>
@@ -222,7 +222,7 @@ export function SubmitSheet({
           )}
 
           {submission && (
-            <div className="space-y-2 rounded-lg border border-border p-3 text-sm">
+            <div className="space-y-2 rounded-lg border border-card-border p-3 text-sm">
               <p className="text-xs font-medium text-muted-foreground">
                 ส่งแล้วเมื่อ {new Date(submission.submitted_at).toLocaleString("th-TH")}
               </p>

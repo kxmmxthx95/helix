@@ -59,7 +59,7 @@ export function PrintListTab() {
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+          <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
             {(["card", "table"] as const).map((v) => (
               <button
                 key={v}
@@ -115,7 +115,7 @@ export function PrintListTab() {
           description={mayRequest ? "กด “เพิ่มเอกสาร” เพื่อส่งเอกสารไปพิมพ์" : "ยังไม่มีเอกสารที่ถูกส่งมาให้พิมพ์"}
         />
       ) : view === "table" ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
           <table className="w-full min-w-[64rem] text-xs">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
@@ -321,7 +321,7 @@ function EmailHistorySheet({ open, onClose, requestId }: { open: boolean; onClos
         ) : (
           <ul className="space-y-2">
             {shown.map((e) => (
-              <li key={e.id} className="space-y-1 rounded-xl border border-border p-3 font-sarabun">
+              <li key={e.id} className="space-y-1 rounded-xl border border-card-border p-3 font-sarabun">
                 <div className="flex items-start justify-between gap-2">
                   <p className="min-w-0 truncate text-sm font-medium">{e.doc_title}</p>
                   <span
@@ -386,7 +386,7 @@ function EmailDialog({ r, onClose }: { r: PrintRequestRow; onClose: () => void }
         role="dialog"
         aria-modal="true"
         aria-label="ส่งไฟล์ทางอีเมล"
-        className="flex w-full max-w-md flex-col gap-4 whitespace-normal rounded-2xl border border-border bg-card p-5 shadow-xl"
+        className="flex w-full max-w-md flex-col gap-4 whitespace-normal rounded-2xl border border-card-border bg-card p-5 shadow-xl"
         onSubmit={(e) => {
           e.preventDefault();
           submit();

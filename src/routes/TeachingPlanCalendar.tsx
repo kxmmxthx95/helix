@@ -484,7 +484,7 @@ export function TeachingPlanCalendar() {
       <Sheet open={topicsOpen} onOpenChange={setTopicsOpen} title="หัวข้อ" description="เลือกหัวข้อ แล้วแตะช่องในปฏิทินเพื่อวาง" closable>
         <div className="space-y-3">
           {armed && (
-            <div className="relative flex items-center gap-3 overflow-hidden rounded-xl border border-border bg-card py-2.5 pl-4 pr-3 shadow-sm">
+            <div className="relative flex items-center gap-3 overflow-hidden rounded-xl border border-card-border bg-card py-2.5 pl-4 pr-3 shadow-sm">
               <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1.5", styling.color(assignment.subject_id, assignment.classroom_id))} />
               <div className="min-w-0 flex-1">
                 <p className="text-[11px] text-muted-foreground">หัวข้อที่เลือกไว้</p>
@@ -681,7 +681,7 @@ function SlotSheet({
     >
       <div className="space-y-3">
         {slot && (
-          <div className="relative overflow-hidden rounded-xl border border-border bg-card py-2.5 pl-4 pr-3 shadow-sm">
+          <div className="relative overflow-hidden rounded-xl border border-card-border bg-card py-2.5 pl-4 pr-3 shadow-sm">
             <span aria-hidden className={cn("absolute inset-y-0 left-0 w-1.5", tone)} />
             <p className="text-[11px] text-muted-foreground">หัวข้อที่วางไว้ ({current.length})</p>
             {current.length === 0 && <p className="text-sm font-semibold">สอนแล้ว</p>}

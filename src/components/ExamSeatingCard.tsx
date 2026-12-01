@@ -239,7 +239,7 @@ export function ExamSeatingCard({
     const hasSeats = seated.some((x) => x.room === r.id);
     const roomSpecials = specials.filter((x) => x.session_room_id === r.id);
     return (
-      <section key={r.id} className={cn("space-y-3", rooms.length > 1 && "rounded-lg border border-border p-3")}>
+      <section key={r.id} className={cn("space-y-3", rooms.length > 1 && "rounded-lg border border-card-border p-3")}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm font-semibold text-foreground">
             {rooms.length > 1 ? `ห้องที่ ${index + 1}` : "ผังที่นั่ง"}
@@ -268,7 +268,7 @@ export function ExamSeatingCard({
           type="button"
           aria-expanded={setupShown}
           onClick={() => setSetupOpen(!setupShown)}
-          className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg border border-border px-3 py-2 text-left text-xs hover:bg-muted"
+          className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg border border-card-border px-3 py-2 text-left text-xs hover:bg-muted"
         >
           <span className="min-w-0 truncate">
             <span className="font-semibold text-foreground">ห้องสอบและ template ผัง</span>
@@ -384,7 +384,7 @@ export function ExamSeatingCard({
             </div>
 
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-              <li className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded border border-border bg-card" />มีนักเรียน</li>
+              <li className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded border border-card-border bg-card" />มีนักเรียน</li>
               <li className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded border border-dashed border-border" />ว่าง</li>
               {held.size > 0 && <li className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded border border-border bg-muted [background-image:repeating-linear-gradient(135deg,transparent_0_3px,hsl(var(--border))_3px_4px)]" />จองโดยรอบอื่น</li>}
               <li className="flex items-center gap-1.5"><span aria-hidden className="size-3 rounded border-2 border-primary" />ที่เลือก</li>
@@ -477,7 +477,7 @@ export function ExamSeatingCard({
   };
 
   return (
-    <div className="shrink-0 overflow-hidden rounded-xl border border-border bg-card">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-card-border bg-card">
       <DetailRow
         icon={TimetableIcon}
         tone="setup"
@@ -858,7 +858,7 @@ function SeatTemplatesSheet({ onClose }: { onClose: () => void }) {
             {templates.length === 0 && <p className="text-xs text-muted-foreground">ยังไม่มี template</p>}
             <ul className="space-y-2">
               {templates.map((t) => (
-                <li key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-border bg-card p-3 text-sm">
+                <li key={t.id} className="flex items-center justify-between gap-2 rounded-xl border border-card-border bg-card p-3 text-sm">
                   <div className="min-w-0">
                     <p className="truncate font-medium">{t.name}</p>
                     <p className="text-xs tabular-nums text-muted-foreground">

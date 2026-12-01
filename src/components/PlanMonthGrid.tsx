@@ -37,7 +37,7 @@ export function PlanMonthGrid(p: Props) {
   const weeks = Array.from({ length: 6 }, (_, w) => addDays(weekStart(first), w * 7)).filter((ws) => ws.slice(0, 7) <= p.month);
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-border bg-card">
+    <div className="overflow-x-auto rounded-xl border border-card-border bg-card">
       <div className="grid min-w-[44rem] grid-cols-6 text-xs">
         {DAY.map((n) => (
           <div key={n} className="bg-muted px-2 py-3 text-center font-medium text-muted-foreground [&:not(:first-child)]:border-l [&:not(:first-child)]:border-border">
@@ -235,7 +235,7 @@ export function PlanCard({
       className={cn(
         "relative flex w-full flex-col gap-1 overflow-hidden rounded-lg px-2 py-1.5 text-left leading-snug transition-colors",
         roomy && "min-h-[4.25rem] justify-center rounded-xl px-3 py-2",
-        filled ? "border border-border bg-card pl-3.5 text-foreground shadow-sm" : "border border-dashed border-destructive/50 text-destructive",
+        filled ? "border border-card-border bg-card pl-3.5 text-foreground shadow-sm" : "border border-dashed border-destructive/50 text-destructive",
         !readOnly && !filled && "hover:bg-destructive/5",
         !readOnly && filled && "hover:bg-muted/40",
       )}

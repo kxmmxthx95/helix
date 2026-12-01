@@ -141,7 +141,7 @@ export function TerminalsTab({ onTestScanner, onTestRfid }: { onTestScanner?: ()
 
         <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {shown.map((t) => (
-            <li key={t.id} className="relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card">
+            <li key={t.id} className="relative flex flex-col overflow-hidden rounded-2xl border border-card-border bg-card">
               <button
                 type="button"
                 onClick={() => setForm({ id: t.id, name: t.name, active: t.active })}
@@ -243,7 +243,7 @@ function StudentPinAdmin() {
   return (
     <div className="space-y-4">
       <h2 className="font-ui text-2xl font-semibold">PIN นักเรียน (ยอดสูง)</h2>
-      <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <div className="space-y-3 rounded-2xl border border-card-border bg-card p-4">
         <p className="text-lg text-muted-foreground">ซื้อตั้งแต่ยอดนี้ขึ้นไป ต้องกด PIN ของนักเรียน (เฉพาะนักเรียนที่ตั้ง PIN แล้ว)</p>
         <div className="flex flex-wrap items-center gap-3">
           <Input
@@ -265,7 +265,7 @@ function StudentPinAdmin() {
         </div>
       </div>
 
-      <div className="space-y-3 rounded-2xl border border-border bg-card p-4">
+      <div className="space-y-3 rounded-2xl border border-card-border bg-card p-4">
         <p className="text-lg font-semibold">รีเซ็ต PIN นักเรียน</p>
         <p className="text-base text-muted-foreground">ใช้เมื่อนักเรียนลืม PIN หรือ PIN ถูกล็อก — ล้าง PIN แล้วให้นักเรียนหรือผู้ปกครองตั้งใหม่ในพอร์ทัล</p>
         <div className="relative">
@@ -274,7 +274,7 @@ function StudentPinAdmin() {
         </div>
         <ul className="grid gap-2 sm:grid-cols-2">
           {hits.map((h) => (
-            <li key={h.id} className="flex items-center justify-between gap-3 rounded-xl border border-border p-3 text-lg">
+            <li key={h.id} className="flex items-center justify-between gap-3 rounded-xl border border-card-border p-3 text-lg">
               <span className="min-w-0 truncate">
                 <span className="font-semibold">{`${h.prefix ?? ""}${h.first_name} ${h.last_name}`}</span> <span className="text-muted-foreground">{h.student_code}</span>
               </span>

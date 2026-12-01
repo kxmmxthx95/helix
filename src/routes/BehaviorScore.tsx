@@ -306,7 +306,7 @@ function RosterPanel({
       <div className="flex min-h-0 flex-1 flex-col gap-2" role="status" aria-label="กำลังโหลด">
         <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto lg:hidden">
           {[0, 1, 2, 3].map((i) => (
-            <li key={i} className="rounded-lg border border-border p-3">
+            <li key={i} className="rounded-lg border border-card-border p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <Skeleton className="h-3.5 w-32" />
@@ -372,7 +372,7 @@ function RosterPanel({
           const score = summarizeBehaviorScore(studentRecords);
           const name = `${s.first_name} ${s.last_name}`;
           return (
-            <li key={s.id} className="rounded-lg border border-border p-3">
+            <li key={s.id} className="rounded-lg border border-card-border p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium">{name}</p>
@@ -648,7 +648,7 @@ function BehaviorDrawer({
     >
       {student && (
         <div className="space-y-4">
-          <div className="space-y-2 rounded-lg border border-border p-3">
+          <div className="space-y-2 rounded-lg border border-card-border p-3">
             {categories.length > 0 && (
               <Select value="" onChange={(e) => pickCategory(e.target.value)} aria-label="เลือกจากหมวดหมู่">
                 <option value="">— เลือกจากหมวดหมู่ (ถ้ามี) —</option>
@@ -693,7 +693,7 @@ function BehaviorDrawer({
                 .slice()
                 .sort((a, b) => b.date.localeCompare(a.date))
                 .map((r) => (
-                  <div key={r.id} className="flex items-center gap-2 rounded-lg border border-border p-2 text-xs">
+                  <div key={r.id} className="flex items-center gap-2 rounded-lg border border-card-border p-2 text-xs">
                     <span className="w-20 shrink-0 text-muted-foreground">{r.date}</span>
                     <span className={cn("w-10 shrink-0 font-semibold", r.points < 0 ? "text-destructive" : "text-success")}>
                       {r.points > 0 ? `+${r.points}` : r.points}

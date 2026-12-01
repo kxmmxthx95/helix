@@ -619,7 +619,7 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
                           value={c}
                           aria-label={`สีที่ ${i + 1}`}
                           onChange={(e) => setBannerColors(bannerColors.map((x, k) => (k === i ? e.target.value : x)))}
-                          className="h-8 w-full min-w-0 cursor-pointer rounded-lg border border-border bg-transparent p-0.5"
+                          className="h-8 w-full min-w-0 cursor-pointer rounded-lg border border-card-border bg-transparent p-0.5"
                         />
                       ))}
                     </div>

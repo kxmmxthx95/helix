@@ -196,7 +196,7 @@ function SubjectList({
             aria-label="ค้นหา"
           />
         </div>
-        <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+        <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
           {(["grid", "list"] as const).map((v) => (
             <button
               key={v}
@@ -1609,7 +1609,7 @@ function StyleSheet({ open, onClose, subject }: { open: boolean; onClose: () => 
                 aria-pressed={(subject.icon ?? "book") === key}
                 onClick={() => save(subject.color, key)}
                 className={cn(
-                  "flex h-9 w-9 items-center justify-center rounded-xl border border-border hover:bg-muted",
+                  "flex h-9 w-9 items-center justify-center rounded-xl border border-card-border hover:bg-muted",
                   (subject.icon ?? "book") === key && "border-foreground bg-muted",
                 )}
               >

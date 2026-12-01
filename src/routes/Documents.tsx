@@ -325,7 +325,7 @@ function DocBrowser({
           <p className="text-xs text-muted-foreground">เลือกวิชาเพื่อ{canEdit ? "จัดการ" : "ดู"}เอกสารการสอน</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+          <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
             {(["grid", "list"] as const).map((v) => (
               <button
                 key={v}
@@ -358,7 +358,7 @@ function DocBrowser({
       {cards.length === 0 ? (
         <EmptyState title="ไม่พบรายวิชา" description="ลองเปลี่ยนคำค้นหาหรือระดับชั้น" />
       ) : view === "list" ? (
-        <div className="overflow-x-auto rounded-lg border border-border bg-card">
+        <div className="overflow-x-auto rounded-lg border border-card-border bg-card">
           <table className="w-full min-w-[32rem] text-xs">
             <thead className="bg-muted text-left text-xs text-muted-foreground">
               <tr>
@@ -556,7 +556,7 @@ function SubjectDocs({
             aria-label="ค้นหาเนื้อหา"
           />
         </div>
-        <div className="flex h-8 rounded-lg border border-border bg-card p-0.5">
+        <div className="flex h-8 rounded-lg border border-card-border bg-card p-0.5">
           {(["list", "grid"] as const).map((v) => (
             <button
               key={v}
@@ -657,7 +657,7 @@ function Modal({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={cn("animate-fade-in max-h-full w-full space-y-4 overflow-y-auto rounded-2xl border border-border bg-card p-5 shadow-md", wide ? "max-w-4xl" : "max-w-md")}
+        className={cn("animate-fade-in max-h-full w-full space-y-4 overflow-y-auto rounded-2xl border border-card-border bg-card p-5 shadow-md", wide ? "max-w-4xl" : "max-w-md")}
         onClick={(e) => e.stopPropagation()}
       >
         <h2 className="text-base font-bold">{title}</h2>
@@ -728,14 +728,14 @@ function LessonContent({
           </Button>
           <span className="min-w-0 truncate text-xs text-muted-foreground">{previewing.file.title}</span>
         </div>
-        <iframe src={previewing.url} title={previewing.file.title} className="h-[70vh] w-full rounded-lg border border-border" />
+        <iframe src={previewing.url} title={previewing.file.title} className="h-[70vh] w-full rounded-lg border border-card-border" />
       </>
     );
   }
 
   function fileList(list: DocFile[]) {
     return (
-      <ul className="divide-y divide-border rounded-lg border border-border">
+      <ul className="divide-y divide-border rounded-lg border border-card-border">
         {list.map((f) => (
           <li key={f.id} className="flex items-center">
             <button
@@ -1121,7 +1121,7 @@ function LessonRow({
           onClick={() => setExpanded((v) => !v)}
           className="flex shrink-0 items-center gap-2 rounded-xl text-left text-muted-foreground transition-colors hover:text-foreground"
         >
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-background">
+          <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-card-border bg-background">
             <DocumentTextIcon className="h-4 w-4" />
           </span>
           <div className="text-xs leading-tight">

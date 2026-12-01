@@ -311,7 +311,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       "group font-ui tappable flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-lg font-semibold transition-colors",
       active ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
     );
-  const footerIconClass = "tappable flex h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-base font-semibold text-foreground transition-colors hover:bg-foreground/5";
+  const footerIconClass = "tappable flex h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-card-border text-base font-semibold text-foreground transition-colors hover:bg-foreground/5";
   const themeLabel = preference === "system" ? "ตามระบบ" : preference === "dark" ? "โหมดมืด" : "โหมดสว่าง";
   // Same frame as the portal's AppShell: shell-coloured sidebar, toggle pinned top-left, logo top-right,
   // user card + icon row at the foot. Collapsed = zero width; below lg it is a drawer.
@@ -327,7 +327,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       >
         <div className="flex h-full w-80 flex-col">
           <div className="flex h-[4.5rem] shrink-0 items-center gap-3 px-4">
-            <button type="button" onClick={() => setDrawer(false)} className="tappable flex h-12 items-center rounded-xl border border-border bg-card px-4 text-base font-semibold">
+            <button type="button" onClick={() => setDrawer(false)} className="tappable flex h-12 items-center rounded-xl border border-card-border bg-card px-4 text-base font-semibold">
               ปิดเมนู
             </button>
             <img src="/logo.webp" alt="Helix" className="ml-auto h-7 w-auto dark:invert" />
@@ -346,13 +346,13 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           </nav>
           <div className="mt-auto flex flex-col gap-2 border-t border-border/60 p-3">
             {profile && !isCashierOnly(profile.roles) && (
-              <button type="button" className="tappable flex min-h-12 items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-left text-base font-semibold" onClick={() => navigate("/")}>
+              <button type="button" className="tappable flex min-h-12 items-center gap-3 rounded-xl border border-card-border bg-card px-4 py-2 text-left text-base font-semibold" onClick={() => navigate("/")}>
                 <HomeIcon className="h-6 w-6 shrink-0" />
                 <span className="truncate">กลับเมนูหลัก</span>
               </button>
             )}
             {terminal && (
-              <div className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 py-1 text-base font-semibold">
+              <div className="flex min-h-12 items-center gap-2 rounded-xl border border-card-border bg-card px-4 py-1 text-base font-semibold">
                 <span className="min-w-0 flex-1 truncate">{terminal.name}</span>
               </div>
             )}
@@ -632,7 +632,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               </div>
             )}
             {student && pinGate && (
-              <div className="space-y-4 rounded-2xl border border-border bg-background p-5">
+              <div className="space-y-4 rounded-2xl border border-card-border bg-background p-5">
                 {pinGate.status === "locked" ? (
                   <p role="alert" className="text-xl font-semibold text-destructive">
                     PIN ถูกล็อกชั่วคราว
@@ -965,7 +965,7 @@ function CartPanel({ cart, onQty, onClear }: { cart: CartLine[]; onQty: (product
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex items-center justify-between">
         <p className="font-ui text-xl font-semibold">ตะกร้า ({cart.reduce((n, l) => n + l.qty, 0)} ชิ้น)</p>
-        <button type="button" className="tappable h-12 rounded-xl border border-border px-4 text-base font-semibold text-destructive" onMouseDown={(e) => e.preventDefault()} onClick={onClear}>
+        <button type="button" className="tappable h-12 rounded-xl border border-card-border px-4 text-base font-semibold text-destructive" onMouseDown={(e) => e.preventDefault()} onClick={onClear}>
           ล้างตะกร้า
         </button>
       </div>
@@ -1004,7 +1004,7 @@ function StudentHits({ term, onPick }: { term: string; onPick: (id: string) => v
     <ul className="mt-3 space-y-1" aria-label="รายชื่อที่ตรงกัน">
       {hits.map((h) => (
         <li key={h.id}>
-          <button type="button" className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-left text-lg hover:bg-foreground/5" onClick={() => onPick(h.id)}>
+          <button type="button" className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-card-border px-3 py-2 text-left text-lg hover:bg-foreground/5" onClick={() => onPick(h.id)}>
             <Avatar name={`${h.first_name} ${h.last_name}`} src={studentAvatarUrl(h)} className="size-12 shrink-0 text-base" />
             <span className="min-w-0">
               <span className="block truncate font-semibold">
@@ -1245,7 +1245,7 @@ function ScannerTest() {
         ))}
       </ol>
 
-      <div className="flex justify-center rounded-2xl border border-border bg-white p-3">
+      <div className="flex justify-center rounded-2xl border border-card-border bg-white p-3">
         <svg ref={bars} role="img" aria-label={`บาร์โค้ดทดสอบ ${TEST_CODE}`} className="h-auto max-w-full" />
       </div>
 
@@ -1264,7 +1264,7 @@ function ScannerTest() {
       )}
 
       {!result && (
-        <details className="rounded-xl border border-border px-4 py-3 text-lg">
+        <details className="rounded-xl border border-card-border px-4 py-3 text-lg">
           <summary className="cursor-pointer font-semibold">ยิงแล้วไม่มีอะไรขึ้นเลย?</summary>
           <ul className="mt-2 list-disc space-y-1 pl-6 text-base">
             <li>ตรวจว่าเครื่องอ่านเปิดอยู่ และเชื่อมต่อกับแท็บเล็ตนี้ (สาย USB หรือบลูทูธ)</li>
@@ -1347,11 +1347,11 @@ function TodayPanel() {
       {data && (
         <>
           <dl className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-border bg-card p-4">
+            <div className="rounded-2xl border border-card-border bg-card p-4">
               <dt className="text-lg text-muted-foreground">ขายสินค้า · {data.sales_count} ครั้ง</dt>
               <dd className="text-3xl font-bold tabular-nums">{formatBaht(data.sales_total)} ฿</dd>
             </div>
-            <div className="rounded-2xl border border-border bg-card p-4">
+            <div className="rounded-2xl border border-card-border bg-card p-4">
               <dt className="text-lg text-muted-foreground">เติมเงินสด</dt>
               <dd className="text-3xl font-bold tabular-nums">{formatBaht(data.topup_total)} ฿</dd>
             </div>
@@ -1376,7 +1376,7 @@ function TodayPanel() {
             {shown.map((t) => {
               const canVoid = !t.voided_at && (t.type === "sale" || t.type === "topup_cash");
               return (
-                <li key={t.id} className={cn("rounded-2xl border border-border bg-card p-4", t.voided_at && "bg-muted/60")}>
+                <li key={t.id} className={cn("rounded-2xl border border-card-border bg-card p-4", t.voided_at && "bg-muted/60")}>
                   <div className="flex items-start gap-3">
                     <div className="min-w-0 flex-1">
                       <p className={cn("truncate text-lg font-semibold", t.voided_at && "text-muted-foreground")}>{t.student_name}</p>
@@ -1428,7 +1428,7 @@ function TodayPanel() {
         {target && (
           <div className="space-y-4">
             {/* What is being undone, in big type */}
-            <div className="rounded-2xl border border-border bg-card p-4">
+            <div className="rounded-2xl border border-card-border bg-card p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="truncate text-xl font-semibold">{target.student_name}</p>

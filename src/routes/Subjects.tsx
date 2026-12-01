@@ -197,7 +197,7 @@ export function Subjects() {
         <div className="flex min-h-0 flex-1 flex-col gap-2" role="status" aria-label="กำลังโหลด">
           <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto lg:hidden">
             {[0, 1, 2].map((i) => (
-              <li key={i} className="rounded-lg border border-border p-3">
+              <li key={i} className="rounded-lg border border-card-border p-3">
                 <Skeleton className="h-3 w-16" />
                 <Skeleton className="mt-1.5 h-3.5 w-40" />
                 <Skeleton className="mt-1.5 h-3 w-48" />
@@ -272,8 +272,8 @@ export function Subjects() {
                   }}
                   className={
                     mayEdit
-                      ? "rounded-lg border border-border p-3 active:bg-muted"
-                      : "rounded-lg border border-border p-3"
+                      ? "rounded-lg border border-card-border p-3 active:bg-muted"
+                      : "rounded-lg border border-card-border p-3"
                   }
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -696,13 +696,13 @@ function EditSubjectSheet({
                 return (
                   <div className="flex items-center gap-3">
                     <div
-                      className={cn("flex aspect-[16/10] w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-border bg-muted text-sm text-muted-foreground", shown && "cursor-grab touch-none select-none active:cursor-grabbing")}
+                      className={cn("flex aspect-[16/10] w-40 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-card-border bg-muted text-sm text-muted-foreground", shown && "cursor-grab touch-none select-none active:cursor-grabbing")}
                       {...(shown ? coverDrag : {})}
                     >
                       {shown ? <img src={shown} alt="" draggable={false} className="size-full object-cover" style={{ objectPosition: `${focus.x}% ${focus.y}%` }} /> : "ไม่มีปก"}
                     </div>
                     <div className="flex flex-col items-start gap-2">
-                      <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-border bg-muted px-3 text-sm font-medium">
+                      <label className="inline-flex h-9 cursor-pointer items-center rounded-lg border border-card-border bg-muted px-3 text-sm font-medium">
                         {shown ? "เปลี่ยนปก" : "เพิ่มปก"}
                         <input
                           type="file"

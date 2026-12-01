@@ -374,7 +374,7 @@ function ExportBody({
               const open = expanded.has(i.id);
               const detail = [...(detailBy.get(i.id) ?? [])].sort(([a], [b]) => a.localeCompare(b, "th", { numeric: true }));
               return (
-                <li key={i.id} className={cn("rounded-xl border border-border", i.periods === 0 && "opacity-50")}>
+                <li key={i.id} className={cn("rounded-xl border border-card-border", i.periods === 0 && "opacity-50")}>
                   <div className="flex items-center gap-3 px-3 py-2.5">
                     <label className={cn("flex min-w-0 flex-1 items-center gap-3", i.periods > 0 && "cursor-pointer")}>
                       <input type="checkbox" checked={on} disabled={i.periods === 0} onChange={() => toggle(i.id)} className="h-4 w-4 shrink-0 accent-primary" />

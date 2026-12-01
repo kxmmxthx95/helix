@@ -1513,7 +1513,7 @@ function AddCurriculumSubjectSheet({
                 )}
               </Button>
             </div>
-            <div className="max-h-[28rem] space-y-0.5 overflow-y-auto rounded-lg border border-border p-1">
+            <div className="max-h-[28rem] space-y-0.5 overflow-y-auto rounded-lg border border-card-border p-1">
               {visible.length === 0 ? (
                 <p className="px-2 py-3 text-xs text-muted-foreground">ไม่พบวิชาตามเงื่อนไข</p>
               ) : (

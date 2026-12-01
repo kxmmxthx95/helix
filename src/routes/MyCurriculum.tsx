@@ -452,7 +452,7 @@ export function MyCurriculum() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="ค้นหาวิชา"
-              className={cn("h-11 w-full rounded-2xl border border-border bg-card pl-11 pr-4 text-[16px] text-foreground placeholder:text-muted-foreground", ring)}
+              className={cn("h-11 w-full rounded-2xl border border-card-border bg-card pl-11 pr-4 text-[16px] text-foreground placeholder:text-muted-foreground", ring)}
             />
           </label>
           <span className={cn(chip, "h-8 shrink-0")}>{shown.length} วิชา</span>

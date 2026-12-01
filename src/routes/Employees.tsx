@@ -113,7 +113,7 @@ export function Employees() {
         <div role="status" aria-label="กำลังโหลด" className="space-y-2">
           <ul className="space-y-2 lg:hidden">
             {[0, 1, 2, 3, 4].map((i) => (
-              <li key={i} className="rounded-lg border border-border p-3">
+              <li key={i} className="rounded-lg border border-card-border p-3">
                 <div className="flex items-center gap-3">
                   <Skeleton className="h-10 w-10 shrink-0 rounded-full" />
                   <div className="min-w-0 flex-1 space-y-1.5">
@@ -189,7 +189,7 @@ export function Employees() {
                         setSelected(row);
                       }
                     }}
-                    className="rounded-lg border border-border p-3 active:bg-muted"
+                    className="rounded-lg border border-card-border p-3 active:bg-muted"
                   >
                     <div className="flex items-center gap-3">
                       <Avatar name={name} src={avatarUrl(row)} className="h-10 w-10 text-xs" />
@@ -507,7 +507,7 @@ function StatusPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageHr: 
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between rounded-lg border border-border p-3">
+      <div className="flex items-center justify-between rounded-lg border border-card-border p-3">
         <span className="text-sm">สถานะปัจจุบัน</span>
         {mayManageHr ? (
           <Select
@@ -538,7 +538,7 @@ function StatusPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageHr: 
         {isLoading && (
           <ul className="space-y-2" role="status" aria-label="กำลังโหลด">
             {[0, 1].map((i) => (
-              <li key={i} className="rounded-lg border border-border p-2.5">
+              <li key={i} className="rounded-lg border border-card-border p-2.5">
                 <div className="flex items-center justify-between">
                   <Skeleton className="h-3 w-24" />
                   <Skeleton className="h-3 w-16" />
@@ -551,7 +551,7 @@ function StatusPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageHr: 
         {!isLoading && history.length === 0 && <p className="text-xs text-muted-foreground">ยังไม่มีประวัติ</p>}
         <ul className="space-y-2">
           {history.map((h) => (
-            <li key={h.id} className="rounded-lg border border-border p-2.5 text-xs">
+            <li key={h.id} className="rounded-lg border border-card-border p-2.5 text-xs">
               <div className="flex items-center justify-between">
                 <span className="font-medium">{EMPLOYEE_STATUS_LABEL[h.status]}</span>
                 <span className="text-muted-foreground">{new Date(h.effective_date).toLocaleDateString("th-TH")}</span>
@@ -620,7 +620,7 @@ function ContractsPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageH
       )}
 
       {adding && (
-        <div className="space-y-2 rounded-lg border border-border p-3">
+        <div className="space-y-2 rounded-lg border border-card-border p-3">
           <Field label="ประเภทสัญญา">
             <Select value={type} onChange={(e) => setType(e.target.value as ContractType)}>
               {(Object.keys(CONTRACT_TYPE_LABEL) as ContractType[]).map((t) => (
@@ -666,7 +666,7 @@ function ContractsPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageH
       {isLoading && (
         <ul className="space-y-2" role="status" aria-label="กำลังโหลด">
           {[0, 1].map((i) => (
-            <li key={i} className="rounded-lg border border-border p-2.5">
+            <li key={i} className="rounded-lg border border-card-border p-2.5">
               <Skeleton className="h-3 w-28" />
               <Skeleton className="mt-1.5 h-3 w-36" />
             </li>
@@ -676,7 +676,7 @@ function ContractsPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageH
       {!isLoading && contracts.length === 0 && <p className="text-xs text-muted-foreground">ยังไม่มีสัญญาจ้าง</p>}
       <ul className="space-y-2">
         {contracts.map((c) => (
-          <li key={c.id} className="rounded-lg border border-border p-2.5 text-xs">
+          <li key={c.id} className="rounded-lg border border-card-border p-2.5 text-xs">
             <div className="flex items-center justify-between">
               <span className="font-medium">{CONTRACT_TYPE_LABEL[c.contract_type]}</span>
               {mayManageHr && (
@@ -766,7 +766,7 @@ function DocumentsPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageH
       {isLoading && (
         <ul className="space-y-2" role="status" aria-label="กำลังโหลด">
           {[0, 1].map((i) => (
-            <li key={i} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5">
+            <li key={i} className="flex items-center justify-between gap-2 rounded-lg border border-card-border p-2.5">
               <Skeleton className="h-3 w-32" />
             </li>
           ))}
@@ -775,7 +775,7 @@ function DocumentsPanel({ row, mayManageHr, me }: { row: EmployeeRow; mayManageH
       {!isLoading && documents.length === 0 && <p className="text-xs text-muted-foreground">ยังไม่มีเอกสาร</p>}
       <ul className="space-y-2">
         {documents.map((d) => (
-          <li key={d.id} className="flex items-center justify-between gap-2 rounded-lg border border-border p-2.5 text-xs">
+          <li key={d.id} className="flex items-center justify-between gap-2 rounded-lg border border-card-border p-2.5 text-xs">
             <button type="button" className="min-w-0 flex-1 truncate text-left" onClick={() => void download(d.file_path)}>
               <span className="font-medium">{DOCUMENT_CATEGORY_LABEL[d.category]}</span>
               <span className="ml-2 truncate text-muted-foreground">{d.file_name}</span>

@@ -86,7 +86,7 @@ function MonthYearPicker({ value, onChange, className }: { value: string; onChan
         {MONTH_NAMES[month - 1]} {yearBE}
       </Button>
       {open && (
-        <div className="absolute z-20 mt-1 w-56 rounded-lg border border-border bg-card p-2 shadow-lg">
+        <div className="absolute z-20 mt-1 w-56 rounded-lg border border-card-border bg-card p-2 shadow-lg">
           <div className="mb-2 flex items-center justify-between">
             <Button
               type="button"
@@ -428,11 +428,11 @@ function DutyPointSheet({
             required
           />
         </Field>
-        <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+        <div className="flex items-center justify-between rounded-lg border border-card-border px-3 py-2">
           <span className="text-xs font-medium">เปิดใช้งาน</span>
           <Switch checked={draft.active} onChange={(active) => setDraft({ ...draft, active })} size="sm" />
         </div>
-        <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2">
+        <div className="flex items-center justify-between rounded-lg border border-card-border px-3 py-2">
           <span className="text-xs font-medium">เวรประจำ (ครูคนเดิมทุกวันเรียน)</span>
           <Switch
             checked={isFixed}

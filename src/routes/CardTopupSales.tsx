@@ -87,7 +87,7 @@ export function SalesHistoryTab() {
         )}
       </div>
       {preset === "custom" && (
-        <div className="grid gap-3 rounded-2xl border border-border bg-card p-4 sm:grid-cols-2">
+        <div className="grid gap-3 rounded-2xl border border-card-border bg-card p-4 sm:grid-cols-2">
           <Field label="ตั้งแต่วันที่">
             <Input type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} />
           </Field>
@@ -104,7 +104,7 @@ export function SalesHistoryTab() {
       )}
 
       {rows.length > 0 && (
-        <div className="overflow-x-auto rounded-2xl border border-border bg-card">
+        <div className="overflow-x-auto rounded-2xl border border-card-border bg-card">
           <table className="w-full text-lg">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-left text-base text-muted-foreground">
@@ -213,7 +213,7 @@ function SaleVoidDialog({ row, onClose }: { row: CardSaleRow; onClose: () => voi
       }
     >
       <div className="space-y-4">
-        <div className="rounded-2xl border border-border bg-card p-4">
+        <div className="rounded-2xl border border-card-border bg-card p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="truncate text-xl font-semibold">{row.student_name}</p>

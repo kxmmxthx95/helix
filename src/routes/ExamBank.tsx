@@ -149,7 +149,7 @@ export function ExamBank() {
       )}
 
       {subjectId && !previewing && (
-        <div className="shrink-0 rounded-lg border border-border bg-card p-3">
+        <div className="shrink-0 rounded-lg border border-card-border bg-card p-3">
           <QuestionForm form={newQuestionForm} />
         </div>
       )}
@@ -524,7 +524,7 @@ function Segmented<T extends string>({
   activeClass?: Partial<Record<T, string>>;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex h-9 rounded-lg border border-border bg-card p-0.5">
+    <div role="radiogroup" aria-label={label} className="flex h-9 rounded-lg border border-card-border bg-card p-0.5">
       {options.map(([v, text]) => (
         <button
           key={v}

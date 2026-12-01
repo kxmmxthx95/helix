@@ -12,6 +12,7 @@ colors:
   muted: { light: "#f4f4f6", dark: "#232325" }
   fill-strong: { light: "#e3e3e8", dark: "#3a3a3c" }
   border: { light: "#e5e5ea", dark: "#38383a" }
+  card-border: { light: "#c7c7cc", dark: "#48484a" }
   input: { light: "#8e8e93", dark: "#757579" }
   primary: { light: "#0a0a0a", dark: "#ededed" }
   accent: { light: "#0066cc", dark: "#0071e3 (fill) / #3d9bff (text)" }
@@ -66,7 +67,7 @@ Helix pairs **Vercel's precision** — Geist type, hairlines, neutral surfaces, 
 
 ## Elevation & shape
 
-- `shadow-card` (1px ring + soft 1–2px) for cards/panels; `shadow-float` for popovers, toasts, link-card hover; `shadow-drawer` for drawers/dialogs; `shadow-thumb` for switch knobs.
+- `shadow-card` (1px `card-border` ring + soft 1–2px) for cards/panels; hand-built card boxes use `border border-card-border`, never `border-border` (hairlines only); `shadow-float` for popovers, toasts, link-card hover; `shadow-drawer` for drawers/dialogs; `shadow-thumb` for switch knobs.
 - Radii: inputs `rounded-md` (8px), buttons `rounded-lg` (10px), cards/panels `rounded-xl` (14px), drawers/dialogs `rounded-2xl` (20px), avatars/switches full.
 - Blur only on floating chrome (mobile header, toasts, desktop sticky header) — never on tables or in-page panels.
 

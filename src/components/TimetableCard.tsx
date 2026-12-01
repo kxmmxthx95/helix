@@ -39,7 +39,7 @@ export function TimetableCard({
     <div
       data-slot="timetable-card"
       className={cn(
-        "group/card relative flex flex-1 flex-col gap-1 overflow-hidden rounded-lg border border-border bg-card py-1.5 pl-3 pr-1.5 leading-snug text-foreground",
+        "group/card relative flex flex-1 flex-col gap-1 overflow-hidden rounded-lg border border-card-border bg-card py-1.5 pl-3 pr-1.5 leading-snug text-foreground",
         dragging && "opacity-40",
         className,
       )}

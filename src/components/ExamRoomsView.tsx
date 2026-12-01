@@ -76,7 +76,7 @@ export function RoomsView({
           const sorted = list.slice().sort((a, b) => a.opens_at!.localeCompare(b.opens_at!));
           let latestEnd = 0;
           return (
-            <section key={id} className="flex min-h-0 w-64 shrink-0 flex-col gap-2 overflow-y-auto rounded-2xl border border-border bg-muted/40 p-2">
+            <section key={id} className="flex min-h-0 w-64 shrink-0 flex-col gap-2 overflow-y-auto rounded-2xl border border-card-border bg-muted/40 p-2">
               <h3 className="sticky top-0 z-10 flex items-center justify-between rounded-lg bg-card px-3 py-2 text-sm font-semibold shadow-sm">
                 <span className="truncate">{id === NONE ? nameOf(id) : `ห้อง ${nameOf(id)}`}</span>
                 <span className="tabular-nums text-xs font-medium text-muted-foreground">{sorted.length} รอบ</span>

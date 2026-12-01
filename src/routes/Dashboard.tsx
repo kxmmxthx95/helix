@@ -549,7 +549,7 @@ function LessonDocActions({
           {menuOpen && (
             <div
               role="menu"
-              className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 text-sm shadow-lg"
+              className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-card-border bg-card py-1 text-sm shadow-lg"
             >
               <button
                 type="button"
