@@ -226,6 +226,7 @@ function TeachingLoadBoard({
   const { data: assignments = [], isLoading } =
     useDepartmentTeachingAssignments(departmentId, academicYear, term);
   const del = useDeleteTeachingAssignment();
+  const toast = useToast();
   const { data: learningAreas = [] } = useLearningAreas();
   const [search, setSearch] = useState("");
   const [sortKey, setSortKey] = useState<TeacherSortKey>("name");
@@ -619,7 +620,7 @@ function TeachingLoadBoard({
                         departmentId={departmentId}
                         mayEdit={mayEdit}
                         academic={academic}
-                        onDelete={() => del.mutate(a.id)}
+                        onDelete={() => del.mutate(a.id, { onError: (err) => toast(err instanceof Error ? err.message : "ลบไม่สำเร็จ", "error") })}
                       />
                     ))}
                   </tbody>
