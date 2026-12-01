@@ -2574,6 +2574,17 @@
   ]
  },
  {
+  "name": "teaching_assignments_external_teacher_id_fkey",
+  "table": "teaching_assignments",
+  "cols": [
+   "external_teacher_id"
+  ],
+  "ref": "external_teachers",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
   "name": "teaching_assignments_subject_id_fkey",
   "table": "teaching_assignments",
   "cols": [

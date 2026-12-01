@@ -5,6 +5,7 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Avatar, Button, Input, Select, Spinner, Switch } from "@/components/ui";
 import { avatarUrl } from "@/hooks/useAvatar";
+import { useExternalTeachers } from "@/hooks/useExternalTeachers";
 import { useSubjects } from "@/hooks/useCurriculum";
 import { useAllDepartmentPeriods } from "@/hooks/usePeriodDefinitions";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
@@ -13,6 +14,7 @@ import { useClassroomSchedule, useDepartmentSchedule, useRooms } from "@/hooks/u
 import { useSchoolSettings } from "@/hooks/useSettings";
 import type { ProfileRow } from "@/hooks/useProfiles";
 import { profileFullName, type Classroom } from "@/lib/database.types";
+import { EXT, whoKey } from "@/lib/externalTeacher";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { downloadTimetablePdf, type PdfSheet } from "@/lib/timetablePdf";
 import { cn } from "@/lib/utils";
@@ -76,7 +78,9 @@ function ExportBody({
 
   const teacherIds = useMemo(() => [...new Set(entries.flatMap((e) => (e.teaching_assignment.teacher_id ? [e.teaching_assignment.teacher_id] : [])))].sort(), [entries]);
   const { data: entryTeachers = [] } = useProfilesByIds(teacherIds);
-  const teacherName = (id: string | null) => {
+  const { data: externals = [] } = useExternalTeachers();
+  const teacherName = (id: string | null, externalId: string | null = null) => {
+    if (externalId) return externals.find((x) => x.id === externalId)?.name ?? "—";
     if (!id) return "ไม่มีครู";
     const t = teachers.find((x) => x.id === id);
     if (t) return profileFullName(t);
@@ -117,11 +121,12 @@ function ExportBody({
       const subj = subjectOf(a.subject_id);
       const subjectText = `${subj?.code ?? "—"} ${subj?.name_th ?? ""}`.trim();
       const room = roomById(a.classroom_id);
-      bump(a.classroom_id, `${subjectText}${a.teacher_id ? ` · ${teacherName(a.teacher_id)}` : ""}`);
-      if (a.teacher_id) bump(a.teacher_id, `${room ? roomLabel(room) : "—"} · ${subjectText}`);
+      const who = whoKey(a);
+      bump(a.classroom_id, `${subjectText}${who ? ` · ${teacherName(a.teacher_id, a.external_teacher_id)}` : ""}`);
+      if (who) bump(who, `${room ? roomLabel(room) : "—"} · ${subjectText}`);
     }
     return { countBy: count, detailBy: detail };
-  }, [entries, subjects, classrooms, gradeLevels, teachers, entryTeachers]);
+  }, [entries, subjects, classrooms, gradeLevels, teachers, entryTeachers, externals]);
 
   const items = useMemo(() => {
     const list =
@@ -145,11 +150,17 @@ function ExportBody({
                 profile: null as ProfileRow | null,
               };
             })
-        : [...teachers]
-            .sort((a, b) => profileFullName(a).localeCompare(profileFullName(b), "th"))
-            .map((t) => ({ id: t.id, name: profileFullName(t), gradeId: "", pill: "", tone: "", profile: t as ProfileRow | null }));
+        : [
+            ...[...teachers]
+              .sort((a, b) => profileFullName(a).localeCompare(profileFullName(b), "th"))
+              .map((t) => ({ id: t.id, name: profileFullName(t), gradeId: "", pill: "", tone: "", profile: t as ProfileRow | null })),
+            // ครูพิเศษ who have periods in this timetable
+            ...externals
+              .filter((x) => countBy.has(EXT + x.id))
+              .map((x) => ({ id: EXT + x.id, name: `${x.name} (ภายนอก)`, gradeId: "", pill: "", tone: "", profile: null as ProfileRow | null })),
+          ];
     return list.map((i) => ({ ...i, periods: countBy.get(i.id) ?? 0 }));
-  }, [kind, classrooms, teachers, gradeLevels, countBy, fixedClassroomId]);
+  }, [kind, classrooms, teachers, externals, gradeLevels, countBy, fixedClassroomId]);
 
   const shown = items.filter((i) => i.name.toLowerCase().includes(search.trim().toLowerCase()));
   // Nothing printed for someone with no periods, so they are not selectable.
@@ -205,7 +216,7 @@ function ExportBody({
     const merged = new Map(defaults.map((p) => [`${p.day_of_week}-${p.period_no}`, p]));
     for (const p of overrides) merged.set(`${p.day_of_week}-${p.period_no}`, p);
 
-    const mine = entries.filter((e) => (isRoom ? e.teaching_assignment.classroom_id : e.teaching_assignment.teacher_id) === id);
+    const mine = entries.filter((e) => (isRoom ? e.teaching_assignment.classroom_id : whoKey(e.teaching_assignment)) === id);
     const term_ = term ? ` · ภาคเรียนที่ ${term}` : "";
     return {
       title: isRoom ? `ตารางเรียน ${items.find((i) => i.id === id)?.name ?? ""}` : `ตารางสอน ${items.find((i) => i.id === id)?.name ?? ""}`,
@@ -220,7 +231,7 @@ function ExportBody({
           periodNo: e.period_no,
           code: s?.code ?? "—",
           name: s?.name_th ?? "",
-          extra: [isRoom ? teacherName(a.teacher_id) : c ? roomLabel(c) : "—", venueName(e.room_id) && `ห้อง ${venueName(e.room_id)}`]
+          extra: [isRoom ? teacherName(a.teacher_id, a.external_teacher_id) : c ? roomLabel(c) : "—", venueName(e.room_id) && `ห้อง ${venueName(e.room_id)}`]
             .filter(Boolean)
             .join(" · "),
           fill: s ? colors.hex(s.learning_area_id, c?.grade_level_id) : null,
