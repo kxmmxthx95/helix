@@ -60,9 +60,11 @@ const setViewport = (phone: boolean) =>
 
 const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
 
+// Always tomorrow (Bangkok), so the exam is never already over when the test runs.
+const TOMORROW = new Date(Date.now() + 31 * 3_600_000).toISOString().slice(0, 10);
 const SESSION = {
   id: "s-1", subject_id: "sub-1", teacher_id: "t1", title: "สอบกลางภาค ครั้งที่ 1", topic_set_id: "ts-1",
-  opens_at: "2026-12-01T08:30:00+07:00", closes_at: "2026-12-01T09:30:00+07:00", exam_type: "สอบกลางภาค", round: 1,
+  opens_at: `${TOMORROW}T08:30:00+07:00`, closes_at: `${TOMORROW}T09:30:00+07:00`, exam_type: "สอบกลางภาค", round: 1,
   is_enabled: false, duration_minutes: 60, max_attempts: 1, shuffle_questions: true, shuffle_choices: true, sync_to_gradebook: false,
   strict_mode: false, review_released: false, created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z",
 };
