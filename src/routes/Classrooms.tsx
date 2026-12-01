@@ -3,6 +3,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { BarChartIcon, BookIcon, CheckmarkCircleIcon, DownloadIcon, PrintIcon, ChevronForward, HomeIcon, Plus, Search, SlidersHorizontal, TimeIcon, Users, X } from "@/components/icons";
 import { Modal } from "@/components/Modal";
 import { Sheet } from "@/components/Sheet";
+import { ViewToggle, defaultView } from "@/components/ViewToggle";
 import { Avatar, Button, EmptyState, Field, FormSection, Input, Pagination, Select, Skeleton } from "@/components/ui";
 import { useActiveAcademicYear } from "@/hooks/useAcademicTerms";
 import { avatarUrl, studentAvatarUrl } from "@/hooks/useAvatar";
@@ -22,6 +23,7 @@ import {
 } from "@/hooks/useStatusManagement";
 import { departmentTone, gradeShortLabel, levelTone } from "@/lib/gradeLevels";
 import { isDeptHead, isOrgWide } from "@/lib/roles";
+import { cn } from "@/lib/utils";
 import type { Classroom, Student } from "@/lib/database.types";
 import { EditStudentSheet, studentGender } from "@/routes/Roster";
 import { HomeroomSheet } from "@/routes/StatusManagement";
@@ -70,6 +72,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
     studentCountByClassroomId.set(e.classroom_id, (studentCountByClassroomId.get(e.classroom_id) ?? 0) + 1);
   }
 
+  const [view, setView] = useState(defaultView);
   const [search, setSearch] = useState("");
   const [gradeFilter, setGradeFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<"" | "active" | "inactive">("");
@@ -256,7 +259,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
   };
 
   return (
-    <div className="page-fill page-flush min-h-0 shrink-0 pb-5">
+    <div className="page-fill page-flush min-h-0 shrink-0 pb-4">
       <div className="flex shrink-0 flex-wrap gap-2">
         <div className="relative min-w-40 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -272,6 +275,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
         <Button variant="outline" className="hidden lg:inline-flex" disabled={!hasFilter} onClick={resetFilters}>
           รีเซ็ต
         </Button>
+        <ViewToggle value={view} onChange={setView} className="hidden lg:flex" />
         <Button variant="outline" size="icon" className="relative shrink-0 lg:hidden" onClick={() => setFiltersOpen(true)} aria-label="ตัวกรอง">
           <SlidersHorizontal className="h-3 w-3" />
           {activeFilterCount > 0 && (
@@ -290,46 +294,48 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
           <EmptyState title="เลือกแผนก" description="เลือกแผนกเพื่อดูรายชื่อห้องเรียนทั้งหมด" icon={HomeIcon} />
         </div>
       ) : isLoading ? (
-        <div role="status" aria-label="กำลังโหลด" className="overflow-x-auto rounded-lg border border-border bg-card">
-          <table className="w-full min-w-[32rem] text-xs">
-            <thead className="bg-muted text-left text-xs text-muted-foreground">
+        <div role="status" aria-label="กำลังโหลด" className="table-panel rounded-none border-t border-border shadow-none">
+          <div className="table-panel-scroll scrollbar-hidden">
+          <table className="w-full text-[13px]">
+            <thead className="text-left text-xs">
               <tr>
-                <th className="px-3 py-2 font-medium">ระดับชั้น</th>
-                <th className="px-3 py-2 font-medium">ห้องเรียน</th>
-                <th className="px-3 py-2 font-medium">แผนก</th>
-                <th className="px-3 py-2 font-medium">ครูประจำชั้น</th>
-                <th className="px-3 py-2 font-medium">จำนวนนักเรียน</th>
-                <th className="px-3 py-2 font-medium">สถานะ</th>
+                <th className="px-4 py-3">ระดับชั้น</th>
+                <th className="px-4 py-3">ห้องเรียน</th>
+                <th className="px-4 py-3">แผนก</th>
+                <th className="px-4 py-3">ครูประจำชั้น</th>
+                <th className="px-4 py-3">จำนวนนักเรียน</th>
+                <th className="px-4 py-3">สถานะ</th>
               </tr>
             </thead>
             <tbody>
               {[0, 1, 2, 3, 4].map((i) => (
-                <tr key={i} className="border-t border-border">
-                  <td className="px-3 py-3">
+                <tr key={i} className="h-14 border-t border-border first:border-t-0">
+                  <td className="px-4 py-0">
                     <Skeleton className="h-4 w-10 rounded-full" />
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-0">
                     <Skeleton className="h-3 w-16" />
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-0">
                     <Skeleton className="h-3 w-20" />
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-0">
                     <div className="flex items-center gap-2">
                       <Skeleton className="h-6 w-6 shrink-0 rounded-full" />
                       <Skeleton className="h-3 w-24" />
                     </div>
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-0">
                     <Skeleton className="h-3 w-6" />
                   </td>
-                  <td className="px-3 py-3">
+                  <td className="px-4 py-0">
                     <Skeleton className="h-4 w-14 rounded-full" />
                   </td>
                 </tr>
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       ) : sorted.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
@@ -346,8 +352,8 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
           />
         </div>
       ) : (
-        <div className="space-y-3">
-          <ul className="space-y-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] lg:hidden">
+        <div className="flex flex-col gap-3">
+          <ul className={cn("space-y-2 pb-[max(1.5rem,env(safe-area-inset-bottom))]", view === "table" ? "lg:hidden" : "lg:grid lg:grid-cols-2 lg:gap-3 lg:space-y-0 xl:grid-cols-3")}>
             {pageRows.map((c) => {
               const grade = gradeLevelById.get(c.grade_level_id);
               const studentCount = studentCountByClassroomId.get(c.id) ?? 0;
@@ -402,17 +408,18 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
               );
             })}
           </ul>
-          <div className="hidden overflow-x-auto rounded-lg border border-border bg-card lg:block">
-            <table className="w-full min-w-[32rem] text-xs">
-              <thead className="bg-muted text-left text-xs text-muted-foreground">
+          <div className={cn("table-panel hidden rounded-none border-t border-border shadow-none", view === "table" && "lg:flex")}>
+            <div className="table-panel-scroll scrollbar-hidden">
+            <table className="w-full text-[13px]">
+              <thead className="text-left text-xs">
                 <tr>
-                  <th className="px-3 py-2 font-medium">ระดับชั้น</th>
-                  <th className="px-3 py-2 font-medium">ห้องเรียน</th>
-                  <th className="px-3 py-2 font-medium">แผนก</th>
-                  <th className="px-3 py-2 font-medium">ครูประจำชั้น</th>
-                  <th className="px-3 py-2 font-medium">จำนวนนักเรียน</th>
-                  <th className="px-3 py-2 font-medium">สถานะ</th>
-                  <th className="w-10 px-3 py-2"><span className="sr-only">พิมพ์</span></th>
+                  <th className="px-4 py-3">ระดับชั้น</th>
+                  <th className="px-4 py-3">ห้องเรียน</th>
+                  <th className="px-4 py-3">แผนก</th>
+                  <th className="px-4 py-3">ครูประจำชั้น</th>
+                  <th className="px-4 py-3">จำนวนนักเรียน</th>
+                  <th className="px-4 py-3">สถานะ</th>
+                  <th className="w-14 px-4 py-3"><span className="sr-only">พิมพ์</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -423,40 +430,34 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
                     <tr
                       key={c.id}
                       onClick={() => setOpenClassroomId(c.id)}
-                      className="cursor-pointer border-t border-border hover:bg-muted active:bg-muted"
+                      className="h-14 cursor-pointer border-t border-border first:border-t-0"
                     >
-                      <td className="px-3 py-3">
+                      <td className="px-4 py-0">
                         {grade && (
-                          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">
+                          <span className={`inline-flex rounded-md px-2 py-0.5 text-xs font-medium ${levelTone(gradeShortLabel(grade.code))}`}>
                             {gradeShortLabel(grade.code)}
                           </span>
                         )}
                       </td>
-                      <td className="px-3 py-3 font-medium">
+                      <td className="px-4 py-0 text-sm font-medium">
                         {grade ? `${gradeShortLabel(grade.code)}/${c.name}` : c.name}
                       </td>
-                      <td className="px-3 py-3">
-                        {department ? (
-                          <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${departmentTone(department.id)}`}>{department.name}</span>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="px-3 py-3">{homeroomCell(c)}</td>
-                      <td className="px-3 py-3">{studentCount}</td>
-                      <td className="px-3 py-3">
+                      <td className="px-4 py-0 text-muted-foreground">{department?.name ?? "—"}</td>
+                      <td className="px-4 py-0">{homeroomCell(c)}</td>
+                      <td className="px-4 py-0 tabular-nums">{studentCount}</td>
+                      <td className="px-4 py-0">
                         <span
                           className={
                             c.is_active
-                              ? "inline-flex items-center gap-1.5 rounded-full bg-success/15 px-2.5 py-1 text-[11px] font-medium text-success"
-                              : "inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground"
+                              ? "inline-flex items-center gap-1.5 rounded-full bg-success/10 px-2.5 py-1 text-xs font-medium text-success"
+                              : "inline-flex items-center gap-1.5 rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-muted-foreground"
                           }
                         >
-                          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                          <span className={c.is_active ? "size-1.5 rounded-full bg-success" : "size-1.5 rounded-full bg-muted-foreground"} />
                           {c.is_active ? "ใช้งานอยู่" : "ปิดใช้งาน"}
                         </span>
                       </td>
-                      <td className="px-3 py-3 text-right">
+                      <td className="px-4 py-0 text-right">
                         <button
                           type="button"
                           aria-label="พิมพ์ใบรายชื่อนักเรียน"
@@ -475,6 +476,7 @@ function ClassroomsList({ me }: { me: NonNullable<ReturnType<typeof useAuth>["pr
                 })}
               </tbody>
             </table>
+            </div>
           </div>
           <Pagination page={page} pageCount={pageCount} onChange={setPage} />
         </div>
