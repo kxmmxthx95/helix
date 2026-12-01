@@ -70,7 +70,7 @@ afterEach(() => {
 });
 
 describe("activate_timetable", () => {
-  it("previews, then moves the untaught plan to the new periods in order and starts the timetable", async () => {
+  it("previews, then moves the untaught plan to the next period of the new timetable and starts it", async () => {
     const preview = await rpc("preview_timetable_activation", "boss", { p_version_id: "v2", p_effective_from: "2026-12-08" });
     expect(preview.data).toMatchObject({ assignments: 1, moved: 3, dropped_slots: 0, teachers: 1 });
     expect(plan()).toHaveLength(4); // a preview changes nothing
@@ -78,9 +78,9 @@ describe("activate_timetable", () => {
     expect(r.ok).toBe(true);
     expect(plan()).toEqual([
       { d: "2026-12-07", p: 1, t: "pt1" }, // before the switch: untouched
-      { d: "2026-12-08", p: 1, t: "pt2" },
-      { d: "2026-12-08", p: 2, t: "pt3" },
-      { d: "2026-12-15", p: 1, t: "pt4" },
+      { d: "2026-12-15", p: 1, t: "pt2" }, // was Monday 14th: the next Tuesday period
+      { d: "2026-12-22", p: 1, t: "pt3" },
+      { d: "2026-12-29", p: 1, t: "pt4" },
     ]);
     expect(rows("SELECT status, effective_from FROM timetable_versions WHERE id = 'v2'")[0]).toEqual({ status: "active", effective_from: "2026-12-08" });
     expect(rows("SELECT profile_id, message FROM line_notifications").map((x) => x.profile_id)).toEqual(["teacher"]);
@@ -88,20 +88,20 @@ describe("activate_timetable", () => {
   });
 
   it("a holiday has no period: the plan skips it", async () => {
-    ins("academic_events", { id: "ev", name: "หยุด", event_type: "holiday", start_date: "2026-12-08", end_date: "2026-12-08", students_attend: 0 });
+    ins("academic_events", { id: "ev", name: "หยุด", event_type: "holiday", start_date: "2026-12-15", end_date: "2026-12-15", students_attend: 0 });
     await fire("v2", "2026-12-08");
-    expect(plan().map((x) => `${x.d}#${x.p}`)).toEqual(["2026-12-07#1", "2026-12-15#1", "2026-12-15#2", "2026-12-22#1"]);
+    expect(plan().map((x) => `${x.d}#${x.p}`)).toEqual(["2026-12-07#1", "2026-12-22#1", "2026-12-22#2", "2026-12-29#1"]);
   });
 
   it("topics with no period left are dropped and the teacher is told; undo brings everything back", async () => {
     run("DELETE FROM timetable_version_entries WHERE version_id = 'v2' AND entry_id = 'e3'");
     ins("subjects", { id: "sb2", department_id: "d", subject_type: "basic", name_th: "x", code: "S2" });
-    // term ends 12-16: the new timetable has Tuesdays 12-08 and 12-15 (period 1) only -> 2 periods for 3 topics
+    // term ends 12-16: the new timetable has Tuesdays 12-08 and 12-15 (period 1) only: the first topic (14th) goes to the 15th, the other two have no period
     run("UPDATE academic_terms SET end_date = '2026-12-16'");
     const r = await fire("v2", "2026-12-08");
-    expect(r.data).toMatchObject({ moved: 2, dropped_slots: 1, dropped_topics: 1 });
-    expect(plan()).toEqual([{ d: "2026-12-07", p: 1, t: "pt1" }, { d: "2026-12-08", p: 1, t: "pt2" }, { d: "2026-12-15", p: 1, t: "pt3" }]);
-    expect(rows("SELECT message FROM line_notifications")[0]!.message).toMatch(/หัวข้อที่ไม่มีคาบรองรับ 1/);
+    expect(r.data).toMatchObject({ moved: 1, dropped_slots: 2, dropped_topics: 2 });
+    expect(plan()).toEqual([{ d: "2026-12-07", p: 1, t: "pt1" }, { d: "2026-12-15", p: 1, t: "pt2" }]);
+    expect(rows("SELECT message FROM line_notifications")[0]!.message).toMatch(/หัวข้อที่ไม่มีคาบรองรับ 2/);
 
     expect((await rpc("undo_timetable_activation", "boss", { p_version_id: "v2" })).ok).toBe(true);
     expect(plan()).toEqual([
@@ -149,17 +149,17 @@ describe("activate_timetable", () => {
 
   it("undo is refused once the date has come, or when the plan was edited meanwhile", async () => {
     await fire("v2", "2026-12-08");
-    run("UPDATE teaching_plan_slots SET completed_at = '2026-12-08T03:00:00Z', completed_on_plan = 1 WHERE slot_date = '2026-12-08' AND period_no = 1");
+    run("UPDATE teaching_plan_slots SET completed_at = '2026-12-15T03:00:00Z', completed_on_plan = 1 WHERE slot_date = '2026-12-15' AND period_no = 1");
     expect(await rpc("undo_timetable_activation", "boss", { p_version_id: "v2" })).toMatchObject({ ok: false, message: expect.stringMatching(/แผนการสอนถูกแก้ไข/) });
     vi.setSystemTime(new Date("2026-12-08T05:00:00Z"));
     expect(await rpc("undo_timetable_activation", "boss", { p_version_id: "v2" })).toMatchObject({ ok: false, message: expect.stringMatching(/เริ่มใช้แล้ว/) });
   });
 
   it("a taught slot keeps its cell: the plan moves around it", async () => {
-    loose(() => ins("teaching_plan_slots", { id: "taught", teaching_assignment_id: "a1", slot_date: "2026-12-08", period_no: 1, completed_at: "2026-12-08T03:00:00Z", completed_on_plan: 1 }));
+    loose(() => ins("teaching_plan_slots", { id: "taught", teaching_assignment_id: "a1", slot_date: "2026-12-15", period_no: 1, completed_at: "2026-12-15T03:00:00Z", completed_on_plan: 1 }));
     await fire("v2", "2026-12-08");
-    expect(plan().map((x) => `${x.d}#${x.p}`)).toEqual(["2026-12-07#1", "2026-12-08#1", "2026-12-08#2", "2026-12-15#1", "2026-12-15#2"]);
-    expect(rows("SELECT id FROM teaching_plan_slots WHERE slot_date = '2026-12-08' AND period_no = 1")[0]!.id).toBe("taught");
+    expect(plan().map((x) => `${x.d}#${x.p}#${x.t}`)).toEqual(["2026-12-07#1#pt1", "2026-12-15#1#null", "2026-12-15#2#pt2", "2026-12-22#1#pt3", "2026-12-29#1#pt4"]);
+    expect(rows("SELECT id FROM teaching_plan_slots WHERE slot_date = '2026-12-15' AND period_no = 1")[0]!.id).toBe("taught");
   });
 
   /** a2 is a linked class of a1: same teacher, same shared lesson, same plan */
@@ -186,7 +186,7 @@ describe("activate_timetable", () => {
     linkClasses();
     const r = await fire("v2", "2026-12-08");
     expect(r.ok).toBe(true);
-    const expected = [{ d: "2026-12-07", p: 1, t: "pt1" }, { d: "2026-12-08", p: 1, t: "pt2" }, { d: "2026-12-08", p: 2, t: "pt3" }, { d: "2026-12-15", p: 1, t: "pt4" }];
+    const expected = [{ d: "2026-12-07", p: 1, t: "pt1" }, { d: "2026-12-15", p: 1, t: "pt2" }, { d: "2026-12-22", p: 1, t: "pt3" }, { d: "2026-12-29", p: 1, t: "pt4" }];
     expect(plan("a1")).toEqual(expected);
     expect(plan("a2")).toEqual(expected);
   });
@@ -196,9 +196,9 @@ describe("activate_timetable", () => {
     run("UPDATE academic_terms SET end_date = '2026-12-16'");
     run("DELETE FROM timetable_version_entries WHERE version_id = 'v2' AND entry_id IN ('e3', 'e6')"); // Tuesday period 1 only: two periods for three topics
     const before = [plan("a1"), plan("a2")];
-    expect((await fire("v2", "2026-12-08")).data).toMatchObject({ assignments: 2, dropped_slots: 2 });
-    expect(plan("a1")).toHaveLength(3);
-    expect(plan("a2")).toHaveLength(3);
+    expect((await fire("v2", "2026-12-08")).data).toMatchObject({ assignments: 2, dropped_slots: 4 });
+    expect(plan("a1")).toHaveLength(2);
+    expect(plan("a2")).toHaveLength(2);
     expect((await rpc("undo_timetable_activation", "boss", { p_version_id: "v2" })).ok).toBe(true);
     expect([plan("a1"), plan("a2")]).toEqual(before);
     expect(rows("SELECT count(*) n FROM teaching_plan_slot_topics")[0]!.n).toBe(8);

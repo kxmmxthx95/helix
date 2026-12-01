@@ -6,7 +6,8 @@ import { bkkToday, mayEditVersion } from "./timetable";
 
 /**
  * Switching a department to a draft timetable from a date D (docs/timetable-versions.md). One transaction:
- *  - untaught plan slots from D on move to the new timetable's periods of the same subject, in order, topics and notes with them;
+ *  - untaught plan slots from D on stay where their period still exists, else move to the next free period of the new timetable after their old place
+ *    (in order, topics and notes with them);
  *    topics that find no period are dropped (kept in the activation record, so undo brings them back)
  *  - pending period covers from D on whose period is not in the new timetable are cancelled
  *  - the teachers are told (LINE queue)
@@ -109,11 +110,16 @@ async function plan(c: Ctx, version: string, from: string): Promise<Plan> {
     const taken = new Set(mine.filter((r) => r.done || (r.n === 0 && (r.note ?? "") !== "")).map((r) => `${r.d}#${r.p}`));
     const free = cells.filter((x) => !taken.has(`${x.date}#${x.periodNo}`));
     const tally = perTeacher.get(first.teacher ?? "") ?? { moved: 0, topics: 0 };
-    units.forEach((u, i) => {
-      const to = free[i];
-      if (!to) { dropped.push({ id: u.id, a, topics: u.n }); tally.topics += u.n; return; }
+    // Each unit stays where it is when its period still exists; otherwise it goes to the next free period after its old place. Order is kept
+    // (never earlier than the unit before it) and a unit with no period left is dropped, together with all that follow it.
+    let j = 0;
+    for (const u of units) {
+      while (j < free.length && (free[j]!.date < u.d || (free[j]!.date === u.d && free[j]!.periodNo < u.p))) j++;
+      const to = free[j];
+      if (!to) { dropped.push({ id: u.id, a, topics: u.n }); tally.topics += u.n; continue; }
+      j++;
       if (to.date !== u.d || to.periodNo !== u.p) { moves.push({ id: u.id, od: u.d, op: u.p, nd: to.date, np: to.periodNo }); tally.moved += 1; }
-    });
+    }
     if (first.teacher) perTeacher.set(first.teacher, tally);
   }
 
