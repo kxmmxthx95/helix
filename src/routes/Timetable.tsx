@@ -595,6 +595,21 @@ function ClassroomTimetable({
     () => assignments.filter((a) => a.classroom_id === classroomId),
     [assignments, classroomId],
   );
+  // For the place sheet's "free teachers" tab: who is busy when, and everyone who could be asked to teach.
+  const { data: deptEntries = [] } = useDepartmentSchedule(departmentId, academicYear, term, mayEdit);
+  const freeSource = useMemo(
+    () => ({
+      entries: deptEntries,
+      roster: [
+        ...teachers.map((t) => ({ key: t.id, name: profileFullName(t) })),
+        ...[...new Set(assignments.flatMap((a) => a.external_teacher_id ?? []))].map((id) => ({
+          key: EXT + id,
+          name: externals.find((x) => x.id === id)?.name ?? "—",
+        })),
+      ],
+    }),
+    [deptEntries, teachers, assignments, externals],
+  );
   const styling = useTimetableStyling(subjects, classrooms, gradeLevels);
 
   return (
@@ -604,6 +619,7 @@ function ClassroomTimetable({
         periods={periods}
         entries={entries}
         candidates={candidates}
+        freeSource={freeSource}
         styling={styling}
         scope={{ departmentId, academicYear, term }}
         ghostEntries={ghostEntries}
@@ -1331,9 +1347,11 @@ function TimetableGrid({
   styling,
   scope,
   ghostEntries = [],
+  freeSource,
   legendAction,
 }: {
   legendAction?: ReactNode;
+  freeSource?: FreeSource;
   periods: PeriodDefinition[];
   entries: ScheduleEntryRow[];
   candidates: TeachingAssignment[];
@@ -1792,6 +1810,7 @@ function TimetableGrid({
         explainFailure={explainFailure}
         candidates={candidates}
         entries={entries}
+        freeSource={freeSource}
         mode={mode}
         subjectLabel={subjectLabel}
         teacherLabel={teacherLabel}
@@ -1831,7 +1850,9 @@ function TimetableLegend({ action }: { action?: ReactNode }) {
   return action ? <div className="flex justify-end">{action}</div> : null;
 }
 
-type PlaceFilter = "all" | "open" | "done";
+type PlaceFilter = "all" | "open" | "done" | "free";
+/** Classroom view only: every placed entry of the department and the people who could teach, for the "free teachers" tab. */
+type FreeSource = { entries: ScheduleEntryRow[]; roster: { key: string; name: string }[] };
 
 function PlaceSheet({
   open,
@@ -1840,6 +1861,7 @@ function PlaceSheet({
   periodLabel,
   candidates,
   entries,
+  freeSource,
   mode,
   subjectLabel,
   subjectName,
@@ -1850,6 +1872,7 @@ function PlaceSheet({
   explainFailure,
   onClose,
 }: {
+  freeSource?: FreeSource;
   open: boolean;
   day: number;
   periodNo: number;
@@ -1908,6 +1931,21 @@ function PlaceSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [candidates, entries, search, filter, sort]);
 
+  // Teachers with nothing in this slot, those who teach here first. Other departments' clashes are still caught by the server.
+  const freeGroups = useMemo(() => {
+    if (!freeSource) return [];
+    const busy = new Set(
+      freeSource.entries.filter((e) => e.day_of_week === day && e.period_no === periodNo).flatMap((e) => whoKey(e.teaching_assignment) ?? []),
+    );
+    const q = search.trim().toLowerCase();
+    return freeSource.roster
+      .filter((t) => !busy.has(t.key))
+      .map((t) => ({ ...t, items: candidates.filter((a) => whoKey(a) === t.key && !isDone(a)) }))
+      .filter((t) => !q || t.name.toLowerCase().includes(q) || t.items.some((a) => `${subjectLabel(a.subject_id)} ${subjectName(a.subject_id)}`.toLowerCase().includes(q)))
+      .sort((a, b) => Number(b.items.length > 0) - Number(a.items.length > 0) || a.name.localeCompare(b.name, "th"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [freeSource, candidates, entries, day, periodNo, search]);
+
   function toggle(id: string) {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -1940,10 +1978,62 @@ function PlaceSheet({
     setSelected(new Set(ids.filter((_, i) => results[i]!.status === "rejected")));
   }
 
+  const renderCard = (a: TeachingAssignment) => {
+            const count = countOf(a.id);
+            const full = count >= a.periods_per_week;
+            const checked = selected.has(a.id);
+            return (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => toggle(a.id)}
+                  aria-pressed={checked}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors",
+                    checked ? "border-accent/50 bg-accent/5" : "border-border hover:bg-muted/50",
+                  )}
+                >
+                  {checked ? (
+                    <CheckboxIcon className="h-5 w-5 shrink-0 text-accent" />
+                  ) : (
+                    <SquareIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
+                  )}
+                  <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", styling.color(a.subject_id, a.classroom_id))}>
+                    <BookIcon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1 font-sarabun leading-tight">
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      {subjectLabel(a.subject_id)}
+                      <span className={cn("rounded-full px-1.5 py-px text-[10px]", styling.typeBadge(a.subject_id))}>
+                        {styling.typeLabel(a.subject_id)}
+                      </span>
+                    </p>
+                    <p className="truncate text-sm font-medium text-foreground">{subjectName(a.subject_id)}</p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {mode === "classroom" ? teacherLabel(a.teacher_id, a.external_teacher_id) : roomLabel(a.classroom_id)}
+                    </p>
+                  </div>
+                  <div className="shrink-0 text-center leading-tight">
+                    <p
+                      className={cn(
+                        "rounded-lg px-3 py-1 text-sm font-semibold",
+                        full ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
+                      )}
+                    >
+                      {count}/{a.periods_per_week}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">วางแล้ว</p>
+                  </div>
+                </button>
+              </li>
+            );
+  };
+
   const tabs: [PlaceFilter, string, number][] = [
     ["all", "ทั้งหมด", candidates.length],
     ["open", "ยังไม่ครบ", candidates.length - doneCount],
     ["done", "ครบแล้ว", doneCount],
+    ...(freeSource ? ([["free", "ครูที่ว่าง", freeGroups.length]] as [PlaceFilter, string, number][]) : []),
   ];
 
   return (
@@ -2027,57 +2117,18 @@ function PlaceSheet({
         </div>
 
         <ul className="space-y-2">
-          {shown.map((a) => {
-            const count = countOf(a.id);
-            const full = count >= a.periods_per_week;
-            const checked = selected.has(a.id);
-            return (
-              <li key={a.id}>
-                <button
-                  type="button"
-                  onClick={() => toggle(a.id)}
-                  aria-pressed={checked}
-                  className={cn(
-                    "flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors",
-                    checked ? "border-accent/50 bg-accent/5" : "border-border hover:bg-muted/50",
-                  )}
-                >
-                  {checked ? (
-                    <CheckboxIcon className="h-5 w-5 shrink-0 text-accent" />
-                  ) : (
-                    <SquareIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
-                  )}
-                  <span className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-xl", styling.color(a.subject_id, a.classroom_id))}>
-                    <BookIcon className="h-5 w-5" />
-                  </span>
-                  <div className="min-w-0 flex-1 font-sarabun leading-tight">
-                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      {subjectLabel(a.subject_id)}
-                      <span className={cn("rounded-full px-1.5 py-px text-[10px]", styling.typeBadge(a.subject_id))}>
-                        {styling.typeLabel(a.subject_id)}
-                      </span>
-                    </p>
-                    <p className="truncate text-sm font-medium text-foreground">{subjectName(a.subject_id)}</p>
-                    <p className="truncate text-xs text-muted-foreground">
-                      {mode === "classroom" ? teacherLabel(a.teacher_id, a.external_teacher_id) : roomLabel(a.classroom_id)}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-center leading-tight">
-                    <p
-                      className={cn(
-                        "rounded-lg px-3 py-1 text-sm font-semibold",
-                        full ? "bg-warning/15 text-warning" : "bg-success/15 text-success",
-                      )}
-                    >
-                      {count}/{a.periods_per_week}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">วางแล้ว</p>
-                  </div>
-                </button>
-              </li>
-            );
-          })}
-          {shown.length === 0 && (
+          {filter === "free"
+            ? freeGroups.map((t) => (
+                <li key={t.key} className="space-y-2">
+                  <p className={cn("px-1 pt-1 text-xs font-medium", t.items.length ? "text-foreground" : "text-muted-foreground/60")}>
+                    {t.name} <span className="font-normal text-success">ว่าง</span>
+                    {t.items.length === 0 && <span className="ml-1.5 font-normal">· ไม่มีภาระงานในห้องนี้</span>}
+                  </p>
+                  {t.items.length > 0 && <ul className="space-y-2">{t.items.map(renderCard)}</ul>}
+                </li>
+              ))
+            : shown.map(renderCard)}
+          {(filter === "free" ? freeGroups.length === 0 : shown.length === 0) && (
             <li className="py-8 text-center text-sm text-muted-foreground">
               {candidates.length === 0
                 ? "ยังไม่มีภาระงานสอนให้วาง — ไปมอบหมายที่หน้าภาระงานสอนก่อน"
