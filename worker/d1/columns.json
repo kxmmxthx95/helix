@@ -4277,6 +4277,10 @@
   {
    "col": "plan_group_id",
    "kind": "text"
+  },
+  {
+   "col": "external_teacher_id",
+   "kind": "text"
   }
  ],
  "teaching_plan_slot_topics": [
@@ -4771,6 +4775,27 @@
   {
    "col": "room_id",
    "kind": "text"
+  }
+ ],
+ "external_teachers": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "name",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
  ]
 }

@@ -13,6 +13,7 @@ import {
   Users,
   X,
 } from "@/components/icons";
+import { AddExternalTeacher, ExternalTeacherActions } from "@/components/ExternalTeacherPanel";
 import { Sheet } from "@/components/Sheet";
 import { TeacherHandoverSheet } from "@/components/TeacherHandoverSheet";
 import { useToast } from "@/components/Toast";
@@ -28,6 +29,8 @@ import {
   Spinner,
 } from "@/components/ui";
 import { avatarUrl } from "@/hooks/useAvatar";
+import { useExternalTeachers } from "@/hooks/useExternalTeachers";
+import { EXT, whoKey } from "@/lib/externalTeacher";
 import { useAcademicTerms, useActiveAcademicYear, useCurrentTerm } from "@/hooks/useAcademicTerms";
 import { useLearningAreas, useSubjects } from "@/hooks/useCurriculum";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
@@ -69,6 +72,7 @@ const TERM_LABEL: Record<number, string> = { 1: "ภาคเรียน 1", 2:
 /** Pseudo teacher id for the list entry that holds activity subjects with no teacher (teacher_id = null). */
 const NO_TEACHER = "__none__";
 const NO_TEACHER_LABEL = "ไม่มีครู (กิจกรรม)";
+const teacherKey = (a: Pick<TeachingAssignment, "teacher_id" | "external_teacher_id">) => whoKey(a) ?? NO_TEACHER;
 
 export function TeachingLoad() {
   const { profile: me } = useAuth();
@@ -222,6 +226,7 @@ function TeachingLoadBoard({
     active: "false",
   });
   const { data: terms = [] } = useAcademicTerms(departmentId);
+  const { data: externals = [] } = useExternalTeachers();
   const [handing, setHanding] = useState(false);
   const { data: assignments = [], isLoading } =
     useDepartmentTeachingAssignments(departmentId, academicYear, term);
@@ -234,12 +239,10 @@ function TeachingLoadBoard({
 
   const totalByTeacher = useMemo(() => {
     const totals = new Map<string, number>();
-    for (const a of assignments)
-      a.teacher_id &&
-      totals.set(
-        a.teacher_id,
-        (totals.get(a.teacher_id) ?? 0) + a.periods_per_week,
-      );
+    for (const a of assignments) {
+      const k = teacherKey(a);
+      if (k !== NO_TEACHER) totals.set(k, (totals.get(k) ?? 0) + a.periods_per_week);
+    }
     return totals;
   }, [assignments]);
 
@@ -270,6 +273,7 @@ function TeachingLoadBoard({
   }, [teachers, sortKey, sortDir, totalByTeacher]);
 
   const noTeacher = selectedTeacherId === NO_TEACHER;
+  const selectedExternal = externals.find((x) => EXT + x.id === selectedTeacherId);
   const leavers = useMemo(
     () => inactiveTeachers.filter((t) => assignments.some((a) => a.teacher_id === t.id)),
     [inactiveTeachers, assignments],
@@ -283,7 +287,7 @@ function TeachingLoadBoard({
       (term === null || t.term_type === (term === 1 ? "term1" : "term2")) &&
       (t.status === "locked" || t.status === "archived"),
   );
-  const teacherlessCount = assignments.filter((a) => a.teacher_id === null).length;
+  const teacherlessCount = assignments.filter((a) => teacherKey(a) === NO_TEACHER).length;
   const { data: classrooms = [] } = useClassroomsByDepartment(departmentId);
   const { data: gradeLevels = [] } = useGradeLevels(departmentId);
   const { data: allSubjects = [] } = useSubjects({
@@ -309,7 +313,7 @@ function TeachingLoadBoard({
       ] as const;
     };
     return assignments
-      .filter((a) => a.teacher_id === (noTeacher ? null : selectedTeacherId))
+      .filter((a) => teacherKey(a) === selectedTeacherId)
       .sort((x, y) => {
         const [gx, cx, sx] = key(x);
         const [gy, cy, sy] = key(y);
@@ -336,8 +340,10 @@ function TeachingLoadBoard({
 
   const subjectCountByTeacher = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const a of assignments)
-      a.teacher_id && counts.set(a.teacher_id, (counts.get(a.teacher_id) ?? 0) + 1);
+    for (const a of assignments) {
+      const k = teacherKey(a);
+      if (k !== NO_TEACHER) counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
     return counts;
   }, [assignments]);
 
@@ -355,7 +361,10 @@ function TeachingLoadBoard({
 
   const totalPeriods = rows.reduce((sum, a) => sum + a.periods_per_week, 0);
   const classroomCount = new Set(rows.map((a) => a.classroom_id)).size;
-  const loadState = noTeacher ? "ok" : loadStatus(totalPeriods, minPeriods, maxPeriods);
+  // no min/max for activities without a teacher or for ครูพิเศษ (paid by the hour, not by the school's load rule)
+  const loadState = noTeacher || selectedExternal ? "ok" : loadStatus(totalPeriods, minPeriods, maxPeriods);
+  const extQ = search.trim().toLowerCase();
+  const visibleExternals = extQ ? externals.filter((x) => x.name.toLowerCase().includes(extQ)) : externals;
 
   return (
     <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-stretch">
@@ -469,6 +478,40 @@ function TeachingLoadBoard({
               </li>
             );
           })}
+          {(visibleExternals.length > 0 || academic) && (
+            <li className="px-3 pb-1 pt-3 text-xs font-medium text-muted-foreground">ครูพิเศษ (ภายนอก)</li>
+          )}
+          {visibleExternals.map((x) => {
+            const key = EXT + x.id;
+            const active = selectedTeacherId === key;
+            return (
+              <li key={x.id}>
+                <button
+                  type="button"
+                  onClick={() => onSelectTeacher(key)}
+                  aria-current={active}
+                  className={cn(
+                    "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-colors",
+                    active ? "bg-accent/10" : "hover:bg-muted",
+                  )}
+                >
+                  <Avatar name={x.name} className="h-10 w-10" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{x.name}</span>
+                    <span className="block truncate text-xs text-muted-foreground">ครูพิเศษ · {totalByTeacher.get(key) ?? 0} คาบ/สัปดาห์</span>
+                  </span>
+                  <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs text-muted-foreground">
+                    {subjectCountByTeacher.get(key) ?? 0} รายวิชา
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {academic && (
+            <li className="px-1 pt-1">
+              <AddExternalTeacher onCreated={(id) => onSelectTeacher(EXT + id)} />
+            </li>
+          )}
           {isLoading && (
             <li
               role="status"
@@ -493,7 +536,7 @@ function TeachingLoadBoard({
         </div>
       </div>
 
-      {noTeacher || selectedTeacher ? (
+      {noTeacher || selectedTeacher || selectedExternal ? (
         <div className="flex min-h-0 flex-col gap-4 scrollbar-hidden overflow-auto">
           <Card className="shrink-0 space-y-4">
             <div className="flex flex-wrap items-center gap-4">
@@ -503,6 +546,8 @@ function TeachingLoadBoard({
                   src={avatarUrl(selectedTeacher)}
                   className="h-16 w-16 text-lg"
                 />
+              ) : selectedExternal ? (
+                <Avatar name={selectedExternal.name} className="h-16 w-16 text-lg" />
               ) : (
                 <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
                   <Users className="h-6 w-6" />
@@ -510,12 +555,19 @@ function TeachingLoadBoard({
               )}
               <div className="min-w-0 flex-1">
                 <h3 className="font-heading truncate text-lg font-semibold">
-                  {selectedTeacher ? profileFullName(selectedTeacher) : NO_TEACHER_LABEL}
+                  {selectedTeacher ? profileFullName(selectedTeacher) : selectedExternal ? selectedExternal.name : NO_TEACHER_LABEL}
                 </h3>
                 <p className="truncate text-sm text-muted-foreground">
-                  {selectedTeacher ? areaName(selectedTeacher) : "ไม่นับเป็นภาระงานสอนของครูคนใด"}
+                  {selectedTeacher
+                    ? areaName(selectedTeacher)
+                    : selectedExternal
+                      ? "ครูพิเศษ (ภายนอก) · ไม่มีบัญชีเข้าระบบ ฝ่ายวิชาการเช็คชื่อและลงคะแนนแทน"
+                      : "ไม่นับเป็นภาระงานสอนของครูคนใด"}
                 </p>
               </div>
+              {academic && selectedExternal && (
+                <ExternalTeacherActions teacher={selectedExternal} onDeleted={() => onSelectTeacher("")} />
+              )}
               {mayEdit && selectedTeacher && rows.length > 0 && (
                 <Button
                   variant="outline"
@@ -526,10 +578,11 @@ function TeachingLoadBoard({
                   ส่งต่อภาระงาน
                 </Button>
               )}
-              {mayEdit && (!noTeacher || academic) && (
+              {mayEdit && ((!noTeacher && !selectedExternal) || academic) && (
                 <NewAssignmentForm
                   departmentId={departmentId}
-                  teacherId={noTeacher ? null : selectedTeacherId}
+                  teacherId={noTeacher || selectedExternal ? null : selectedTeacherId}
+                  externalTeacherId={selectedExternal?.id ?? null}
                   academicYear={academicYear}
                   term={term}
                   existingAssignments={rows}
@@ -727,6 +780,7 @@ function AssignmentRow({
   const unlink = useUnlinkAssignmentGroup();
   const updatePeriods = useUpdateTeachingAssignmentPeriods();
   const updateTeacher = useUpdateAssignmentTeacher();
+  const { data: externals = [] } = useExternalTeachers();
   const toast = useToast();
   const [linking, setLinking] = useState(false);
   const [periodsDraft, setPeriodsDraft] = useState(String(assignment.periods_per_week));
@@ -769,7 +823,8 @@ function AssignmentRow({
     const g = gradeLevels.find((x) => x.id === c?.grade_level_id);
     const gLabel = g ? gradeShortLabel(g.code) : null;
     const t = teachers.find((x) => x.id === a.teacher_id);
-    return `${a.teacher_id === null ? "ไม่มีครู" : t ? profileFullName(t) : "—"} · ${s ? s.code : "—"} · ${c ? `${gLabel ?? "—"}/${c.name}` : "—"}`;
+    const ext = externals.find((x) => x.id === a.external_teacher_id);
+    return `${ext ? ext.name : a.teacher_id === null ? "ไม่มีครู" : t ? profileFullName(t) : "—"} · ${s ? s.code : "—"} · ${c ? `${gLabel ?? "—"}/${c.name}` : "—"}`;
   }
 
   return (
@@ -780,12 +835,16 @@ function AssignmentRow({
         {mayEdit && subject?.subject_type === "activity" && academic && (
           <Select
             className="mt-1 h-7 w-auto min-w-[9rem] text-xs"
-            value={assignment.teacher_id ?? ""}
+            value={teacherKey(assignment) === NO_TEACHER ? "" : teacherKey(assignment)}
             aria-label="ครูผู้สอนกิจกรรม"
             disabled={updateTeacher.isPending}
             onChange={(e) =>
               updateTeacher.mutate(
-                { id: assignment.id, teacher_id: e.target.value || null },
+                {
+                  id: assignment.id,
+                  teacher_id: e.target.value && !e.target.value.startsWith(EXT) ? e.target.value : null,
+                  external_teacher_id: e.target.value.startsWith(EXT) ? e.target.value.slice(EXT.length) : null,
+                },
                 { onError: (err) => toast(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ", "error") },
               )
             }
@@ -796,6 +855,15 @@ function AssignmentRow({
                 {profileFullName(t)}
               </option>
             ))}
+            {externals.length > 0 && (
+              <optgroup label="ครูพิเศษ (ภายนอก)">
+                {externals.map((x) => (
+                  <option key={x.id} value={EXT + x.id}>
+                    {x.name}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </Select>
         )}
         {groupMates.length > 0 && (
@@ -908,6 +976,7 @@ function GroupLinkSheet({
   onClose: () => void;
 }) {
   const link = useLinkAssignments();
+  const { data: externals = [] } = useExternalTeachers();
   const toast = useToast();
   const colors = useSubjectColors(gradeLevels);
   const [search, setSearch] = useState("");
@@ -932,6 +1001,7 @@ function GroupLinkSheet({
   };
   const teacherName = (id: string) => {
     if (id === NO_TEACHER) return NO_TEACHER_LABEL;
+    if (id.startsWith(EXT)) return externals.find((x) => EXT + x.id === id)?.name ?? "—";
     const t = teachers.find((x) => x.id === id);
     return t ? profileFullName(t) : "—";
   };
@@ -953,9 +1023,9 @@ function GroupLinkSheet({
       const c = classrooms.find((x) => x.id === a.classroom_id);
       const g = gradeLevels.find((x) => x.id === c?.grade_level_id);
       const t = teachers.find((x) => x.id === a.teacher_id);
-      const hay = `${t ? profileFullName(t) : a.teacher_id === null ? NO_TEACHER_LABEL : ""} ${s?.code ?? ""} ${s?.name_th ?? ""} ${g ? gradeShortLabel(g.code) : ""}/${c?.name ?? ""}`.toLowerCase();
+      const hay = `${t ? profileFullName(t) : teacherName(teacherKey(a))} ${s?.code ?? ""} ${s?.name_th ?? ""} ${g ? gradeShortLabel(g.code) : ""}/${c?.name ?? ""}`.toLowerCase();
       if (q && !hay.includes(q)) continue;
-      byTeacher.set(a.teacher_id ?? NO_TEACHER, [...(byTeacher.get(a.teacher_id ?? NO_TEACHER) ?? []), a]);
+      byTeacher.set(teacherKey(a), [...(byTeacher.get(teacherKey(a)) ?? []), a]);
     }
     const code = (a: TeachingAssignment) => subjects.find((s) => s.id === a.subject_id)?.code ?? "";
     return [...byTeacher.entries()]
@@ -969,7 +1039,7 @@ function GroupLinkSheet({
           : teacherName(a.teacherId).localeCompare(teacherName(b.teacherId), "th"),
       );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assignments, subjects, classrooms, gradeLevels, teachers, search, filter, sort]);
+  }, [assignments, subjects, classrooms, gradeLevels, teachers, externals, search, filter, sort]);
 
   const visibleIds = groups.flatMap((g) => g.items.map((a) => a.id));
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
@@ -1162,13 +1232,16 @@ function GroupLinkSheet({
 function NewAssignmentForm({
   departmentId,
   teacherId,
+  externalTeacherId = null,
   academicYear,
   term,
   existingAssignments,
 }: {
   departmentId: string;
-  /** Null = teacherless activities (only activity subjects are offered). */
+  /** Null (with no externalTeacherId) = teacherless activities (only activity subjects are offered). */
   teacherId: string | null;
+  /** ครูพิเศษ: any subject may be taught by one, without a profile. */
+  externalTeacherId?: string | null;
   academicYear: number;
   term: number | null;
   existingAssignments: TeachingAssignment[];
@@ -1237,7 +1310,7 @@ function NewAssignmentForm({
         continue;
       seen.add(r.subject_id);
       const s = subjectById.get(r.subject_id);
-      if (!s || (teacherId === null && s.subject_type !== "activity")) continue;
+      if (!s || (teacherId === null && externalTeacherId === null && s.subject_type !== "activity")) continue;
       out.push({
         id: s.id,
         code: s.code,
@@ -1248,12 +1321,12 @@ function NewAssignmentForm({
     }
     out.sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }));
     return out;
-  }, [classroomId, termRows, assignedSubjectIds, subjectById, teacherId]);
+  }, [classroomId, termRows, assignedSubjectIds, subjectById, teacherId, externalTeacherId]);
 
   useEffect(() => {
     setClassroomId("");
     setPicked({});
-  }, [teacherId]);
+  }, [teacherId, externalTeacherId]);
 
   useEffect(() => {
     setPicked({});
@@ -1276,6 +1349,7 @@ function NewAssignmentForm({
       for (const s of chosen) {
         await create.mutateAsync({
           teacher_id: teacherId,
+          external_teacher_id: externalTeacherId,
           subject_id: s.id,
           classroom_id: classroomId,
           academic_year: academicYear,

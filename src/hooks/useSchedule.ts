@@ -17,13 +17,13 @@ export type ScheduleEntryRow = ScheduleEntry & {
   version_id: string;
   teaching_assignment: Pick<
     TeachingAssignment,
-    "teacher_id" | "subject_id" | "classroom_id" | "periods_per_week" | "group_id"
+    "teacher_id" | "external_teacher_id" | "subject_id" | "classroom_id" | "periods_per_week" | "group_id"
   >;
 };
 
 export type VersionOpts = { at?: string; versionId?: string };
 
-const ENTRY = "entry:schedule_entries!inner(*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id))";
+const ENTRY = "entry:schedule_entries!inner(*, teaching_assignments!inner(teacher_id,external_teacher_id,subject_id,classroom_id,periods_per_week,group_id))";
 
 function mapRow(row: unknown): ScheduleEntryRow {
   const r = row as { version_id: string; room_id: string | null; entry: ScheduleEntry & { teaching_assignments: ScheduleEntryRow["teaching_assignment"] } };
@@ -62,15 +62,22 @@ export function useClassroomSchedule(classroomId: string | null, academicYear: n
   return useInForce(q, opts);
 }
 
-export function useTeacherSchedule(teacherId: string | null, academicYear: number, term: number | null, opts?: VersionOpts) {
+export const useTeacherSchedule = (teacherId: string | null, academicYear: number, term: number | null, opts?: VersionOpts) =>
+  useScheduleOf("teacher_id", teacherId, academicYear, term, opts);
+
+/** The same, for a ครูพิเศษ (an external teacher with no profile). */
+export const useExternalTeacherSchedule = (externalId: string | null, academicYear: number, term: number | null, opts?: VersionOpts) =>
+  useScheduleOf("external_teacher_id", externalId, academicYear, term, opts);
+
+function useScheduleOf(column: "teacher_id" | "external_teacher_id", teacherId: string | null, academicYear: number, term: number | null, opts?: VersionOpts) {
   const q = useQuery({
-    queryKey: ["schedule_entries", "by_teacher", teacherId, academicYear, term],
+    queryKey: ["schedule_entries", column === "teacher_id" ? "by_teacher" : "by_external_teacher", teacherId, academicYear, term],
     enabled: !!teacherId,
     queryFn: async (): Promise<ScheduleEntryRow[]> => {
       let q = supabase
         .from("timetable_version_entries")
         .select(`version_id, room_id, ${ENTRY}`)
-        .eq("entry.teaching_assignments.teacher_id", teacherId!)
+        .eq(`entry.teaching_assignments.${column}`, teacherId!)
         .eq("entry.teaching_assignments.academic_year", academicYear);
       q = term === null ? q.is("entry.teaching_assignments.term", null) : q.eq("entry.teaching_assignments.term", term);
       const { data, error } = await q;
@@ -91,7 +98,7 @@ export async function fetchDepartmentSchedule(
   let q = supabase
     .from("timetable_version_entries")
     .select(
-      "version_id, room_id, entry:schedule_entries!inner(*, teaching_assignments!inner(teacher_id,subject_id,classroom_id,periods_per_week,group_id,academic_year,term,classroom:classrooms!inner(grade_level:grade_levels!inner(department_id))))",
+      "version_id, room_id, entry:schedule_entries!inner(*, teaching_assignments!inner(teacher_id,external_teacher_id,subject_id,classroom_id,periods_per_week,group_id,academic_year,term,classroom:classrooms!inner(grade_level:grade_levels!inner(department_id))))",
     )
     .eq("entry.teaching_assignments.academic_year", academicYear)
     .eq("entry.teaching_assignments.classroom.grade_level.department_id", departmentId);

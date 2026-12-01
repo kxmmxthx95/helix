@@ -1348,6 +1348,14 @@ CREATE TABLE push_subscriptions (
   UNIQUE (endpoint),
   FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE
 );
+CREATE TABLE external_teachers (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  name TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  CHECK ((length(trim(name)) > 0))
+);
 CREATE TABLE rooms (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   department_id TEXT NOT NULL,
@@ -1741,8 +1749,10 @@ CREATE TABLE teaching_assignments (
   score_exam_pct INTEGER,
   split_exam_items INTEGER NOT NULL DEFAULT 0 CHECK (split_exam_items IN (0,1)),
   plan_group_id TEXT,
+  external_teacher_id TEXT,
   PRIMARY KEY (id),
   FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE RESTRICT,
+  FOREIGN KEY (external_teacher_id) REFERENCES external_teachers(id) ON DELETE RESTRICT,
   CHECK ((((score_collect_pct IS NULL) = (score_exam_pct IS NULL)) AND ((score_collect_pct IS NULL) OR ((score_collect_pct + score_exam_pct) = 100)))),
   FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE RESTRICT,
   FOREIGN KEY (teacher_id) REFERENCES profiles(id) ON DELETE RESTRICT,
@@ -2012,8 +2022,11 @@ CREATE INDEX teaching_assignments_plan_group_idx ON teaching_assignments (plan_g
 CREATE INDEX teaching_assignments_subject_idx ON teaching_assignments (subject_id);
 CREATE INDEX teaching_assignments_teacher_idx ON teaching_assignments (teacher_id);
 CREATE UNIQUE INDEX teaching_assignments_unique_no_term ON teaching_assignments (teacher_id, subject_id, classroom_id, academic_year) WHERE (term IS NULL);
-CREATE UNIQUE INDEX teaching_assignments_unique_teacherless_no_term ON teaching_assignments (subject_id, classroom_id, academic_year) WHERE ((teacher_id IS NULL) AND (term IS NULL));
-CREATE UNIQUE INDEX teaching_assignments_unique_teacherless_term ON teaching_assignments (subject_id, classroom_id, academic_year, term) WHERE ((teacher_id IS NULL) AND (term IS NOT NULL));
+CREATE UNIQUE INDEX teaching_assignments_unique_teacherless_no_term ON teaching_assignments (subject_id, classroom_id, academic_year) WHERE ((teacher_id IS NULL) AND (external_teacher_id IS NULL) AND (term IS NULL));
+CREATE UNIQUE INDEX teaching_assignments_unique_teacherless_term ON teaching_assignments (subject_id, classroom_id, academic_year, term) WHERE ((teacher_id IS NULL) AND (external_teacher_id IS NULL) AND (term IS NOT NULL));
+CREATE UNIQUE INDEX teaching_assignments_unique_external_no_term ON teaching_assignments (external_teacher_id, subject_id, classroom_id, academic_year) WHERE ((external_teacher_id IS NOT NULL) AND (term IS NULL));
+CREATE UNIQUE INDEX teaching_assignments_unique_external_term ON teaching_assignments (external_teacher_id, subject_id, classroom_id, academic_year, term) WHERE ((external_teacher_id IS NOT NULL) AND (term IS NOT NULL));
+CREATE INDEX teaching_assignments_external_teacher_idx ON teaching_assignments (external_teacher_id) WHERE (external_teacher_id IS NOT NULL);
 CREATE UNIQUE INDEX teaching_assignments_unique_term ON teaching_assignments (teacher_id, subject_id, classroom_id, academic_year, term) WHERE (term IS NOT NULL);
 CREATE INDEX teaching_plan_slot_topics_topic_idx ON teaching_plan_slot_topics (topic_id);
 CREATE INDEX teaching_plan_units_assignment_idx ON teaching_plan_units (teaching_assignment_id);
@@ -2033,6 +2046,6 @@ CREATE VIEW resolved_grade_status AS SELECT ta.id AS teaching_assignment_id, s.i
 CREATE VIEW exam_questions_for_attempt AS SELECT * FROM exam_questions;
 CREATE VIEW exam_question_choices_for_attempt AS SELECT * FROM exam_question_choices;
 CREATE VIEW profile_directory AS SELECT p.id, p.department_id, p.prefix, p.first_name, p.last_name, p.avatar_path, p.updated_at, p.is_active, p.teacher_code, p.learning_area_id, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.email END AS email, CASE WHEN EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = p.id AND r.role <> 'student') THEN p.phone END AS phone FROM profiles p;
-CREATE VIEW schedule_entry_ctx AS SELECT se.id AS entry_id, se.day_of_week, se.period_no, ta.id AS teaching_assignment_id, ta.teacher_id, ta.classroom_id, ta.group_id, ta.academic_year, ta.term, c.grade_level_id, gl.department_id FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id;
+CREATE VIEW schedule_entry_ctx AS SELECT se.id AS entry_id, se.day_of_week, se.period_no, ta.id AS teaching_assignment_id, ta.teacher_id, ta.external_teacher_id, ta.classroom_id, ta.group_id, ta.academic_year, ta.term, c.grade_level_id, gl.department_id FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id;
 CREATE VIEW timetable_version_spans AS SELECT v.id AS version_id, v.department_id, v.effective_from AS valid_from, (SELECT MIN(n.effective_from) FROM timetable_versions n WHERE n.department_id = v.department_id AND n.status = 'active' AND n.effective_from > v.effective_from) AS valid_until FROM timetable_versions v WHERE v.status = 'active';
 CREATE VIEW timetable_entry_spans AS SELECT m.entry_id, m.version_id, s.department_id, s.valid_from, s.valid_until FROM timetable_version_entries m JOIN timetable_version_spans s ON s.version_id = m.version_id;

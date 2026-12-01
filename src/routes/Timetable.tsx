@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
+import { useExternalTeachers } from "@/hooks/useExternalTeachers";
+import { EXT, whoKey } from "@/lib/externalTeacher";
 import { useProfilesByIds } from "@/hooks/usePractice";
 import {
   BookIcon,
@@ -61,6 +63,7 @@ import {
   useRooms,
   useSaveRoom,
   useSetEntryRoom,
+  useExternalTeacherSchedule,
   useTeacherSchedule,
   type ScheduleEntryRow,
 } from "@/hooks/useSchedule";
@@ -91,6 +94,7 @@ const DAY_LABEL: Record<number, string> = {
 };
 const TERM_LABEL: Record<number, string> = { 1: "ภาคเรียน 1", 2: "ภาคเรียน 2" };
 const NO_TEACHER_LABEL = "ไม่มีครู";
+
 
 type View = "classroom" | "teacher";
 
@@ -389,6 +393,7 @@ function ClassroomWorkspace({
     [assignments, room?.id],
   );
   const { data: roomTeacherProfiles = [] } = useProfilesByIds(roomTeacherIds);
+  const { data: externals = [] } = useExternalTeachers();
   if (!room) return <EmptyState title="ไม่พบข้อมูล" description="ยังไม่มีห้องเรียนในแผนกนี้" />;
 
   const mine = assignments.filter((a) => a.classroom_id === room.id);
@@ -402,7 +407,8 @@ function ClassroomWorkspace({
     const people = new Map<string, { name: string; src: string | null }>();
     for (const a of list) {
       const p = a.teacher_id ? (teachers.find((x) => x.id === a.teacher_id) ?? roomTeacherProfiles.find((x) => x.id === a.teacher_id)) : undefined;
-      const person = a.teacher_id ? { name: p ? `${p.first_name} ${p.last_name}` : "—", src: p ? avatarUrl(p) : null } : { name: NO_TEACHER_LABEL, src: null };
+      const ext = a.external_teacher_id ? externals.find((x) => x.id === a.external_teacher_id) : undefined;
+      const person = a.external_teacher_id ? { name: ext?.name ?? "—", src: null } : a.teacher_id ? { name: p ? `${p.first_name} ${p.last_name}` : "—", src: p ? avatarUrl(p) : null } : { name: NO_TEACHER_LABEL, src: null };
       people.set(person.name, person);
     }
     const names = [...people.keys()];
@@ -417,12 +423,12 @@ function ClassroomWorkspace({
       tone: styling.color(sid, room.id),
     };
   });
-  const roomTeachers = new Set(mine.flatMap((a) => (a.teacher_id ? [a.teacher_id] : [])));
+  const roomTeachers = new Set(mine.flatMap((a) => whoKey(a) ?? []));
   // Teachers of this room who are busy teaching another room at the same time.
   const ghostEntries = showOthers
     ? deptEntries.filter(
-        (e) => e.teaching_assignment.classroom_id !== room.id && e.teaching_assignment.teacher_id !== null &&
-          roomTeachers.has(e.teaching_assignment.teacher_id),
+        (e) => e.teaching_assignment.classroom_id !== room.id && whoKey(e.teaching_assignment) !== null &&
+          roomTeachers.has(whoKey(e.teaching_assignment)!),
       )
     : [];
 
@@ -574,6 +580,7 @@ function ClassroomTimetable({
   );
   const { data: cardTeachers = [] } = useProfilesByIds(teacherIds);
   const findTeacher = (id: string) => teachers.find((x) => x.id === id) ?? cardTeachers.find((x) => x.id === id);
+  const { data: externals = [] } = useExternalTeachers();
   const { data: subjects = [] } = useSubjects({
     search: "",
     departmentId,
@@ -606,7 +613,8 @@ function ClassroomTimetable({
         isLoading={loadingDefaultPeriods || loadingGradePeriods || loadingEntries}
         subjectLabel={(id) => subjects.find((s) => s.id === id)?.code ?? "—"}
         subjectName={(id) => subjects.find((s) => s.id === id)?.name_th ?? ""}
-        teacherLabel={(id) => {
+        teacherLabel={(id, externalId) => {
+          if (externalId) return externals.find((x) => x.id === externalId)?.name ?? "—";
           if (!id) return NO_TEACHER_LABEL;
           const t = findTeacher(id);
           return t ? `${t.first_name} ${t.last_name}` : "—";
@@ -876,20 +884,27 @@ function TeacherWorkspace({
   const summary = useMemo(() => {
     const map = new Map<string, { subjects: Set<string>; periods: number; assignments: TeachingAssignment[] }>();
     for (const a of assignments) {
-      if (!a.teacher_id) continue;
-      const cur = map.get(a.teacher_id) ?? { subjects: new Set<string>(), periods: 0, assignments: [] };
+      const who = whoKey(a);
+      if (!who) continue;
+      const cur = map.get(who) ?? { subjects: new Set<string>(), periods: 0, assignments: [] };
       cur.subjects.add(a.subject_id);
       cur.periods += a.periods_per_week;
       cur.assignments.push(a);
-      map.set(a.teacher_id, cur);
+      map.set(who, cur);
     }
     return map;
   }, [assignments]);
 
-  const teacher = teachers.find((t) => t.id === pickedId) ?? teachers.find((t) => t.id === defaultTeacherId) ?? teachers[0];
+  // ครูพิเศษ who teach in this department sit in the same list, after the teachers
+  const { data: externals = [] } = useExternalTeachers();
+  const usedExternals = externals.filter((x) => summary.has(EXT + x.id));
+  const external = usedExternals.find((x) => EXT + x.id === pickedId);
+  const teacher = external ? undefined : (teachers.find((t) => t.id === pickedId) ?? teachers.find((t) => t.id === defaultTeacherId) ?? teachers[0]);
   const teacherId = teacher?.id ?? "";
-  const mine = summary.get(teacherId);
-  const { data: entries = [] } = useTeacherSchedule(teacherId, academicYear, term);
+  const mine = summary.get(external ? EXT + external.id : teacherId);
+  const { data: teacherEntries = [] } = useTeacherSchedule(teacherId, academicYear, term);
+  const { data: externalEntries = [] } = useExternalTeacherSchedule(external?.id ?? null, academicYear, term);
+  const entries = external ? externalEntries : teacherEntries;
   const { data: deptPeriods = [] } = useDepartmentPeriods(departmentId);
 
   const teacherArea = areaById.get(teacher?.learning_area_id ?? "");
@@ -933,9 +948,10 @@ function TeacherWorkspace({
         title="ครู"
         unit="คน"
         searchPlaceholder="ค้นหาชื่อครู..."
-        selectedId={teacherId}
+        selectedId={external ? EXT + external.id : teacherId}
         onSelect={setPickedId}
-        items={teachers.map((t) => {
+        items={[
+          ...teachers.map((t) => {
           const area = areaById.get(t.learning_area_id ?? "");
           return {
             id: t.id,
@@ -951,17 +967,32 @@ function TeacherWorkspace({
               />
             ),
           };
-        })}
+          }),
+          ...usedExternals.map((x) => ({
+            id: EXT + x.id,
+            name: x.name,
+            subtitle: "ครูพิเศษ (ภายนอก)",
+            subjects: summary.get(EXT + x.id)?.subjects.size ?? 0,
+            search: x.name,
+            avatar: <Avatar name={x.name} className="h-11 w-11 text-xs ring-2 ring-amber-200 dark:ring-amber-500/40" />,
+          })),
+        ]}
       />
 
       <section className="min-w-0 space-y-3">
-        {teacher && (
+        {(teacher || external) && (
           <>
             <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card p-3">
-              <Avatar name={`${teacher.first_name} ${teacher.last_name}`} src={avatarUrl(teacher)} className="h-14 w-14 text-base" />
+              <Avatar
+                name={external ? external.name : `${teacher!.first_name} ${teacher!.last_name}`}
+                src={teacher ? avatarUrl(teacher) : undefined}
+                className="h-14 w-14 text-base"
+              />
               <div className="min-w-0 flex-1 font-sarabun">
-                <p className="truncate text-base font-semibold text-foreground">{profileFullName(teacher)}</p>
-                <p className="truncate text-xs text-muted-foreground">{areaText ? `กลุ่มสาระการเรียนรู้ ${areaText}` : "ยังไม่ระบุกลุ่มสาระ"}</p>
+                <p className="truncate text-base font-semibold text-foreground">{external ? external.name : profileFullName(teacher!)}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {external ? "ครูพิเศษ (ภายนอก)" : areaText ? `กลุ่มสาระการเรียนรู้ ${areaText}` : "ยังไม่ระบุกลุ่มสาระ"}
+                </p>
               </div>
               <div className="flex flex-wrap gap-2">
                 {stats.map((st) => (
@@ -989,6 +1020,7 @@ function TeacherWorkspace({
               <TeacherTimetable
                 departmentId={departmentId}
                 teacherId={teacherId}
+                externalId={external?.id}
                 academicYear={academicYear}
                 term={term}
                 mayEdit={mayEdit}
@@ -1179,6 +1211,7 @@ function SubjectLoad({ rows: unsorted, by }: { rows: LoadRow[]; /** what `who` i
 export function TeacherTimetable({
   departmentId,
   teacherId,
+  externalId,
   academicYear,
   term,
   mayEdit,
@@ -1188,6 +1221,8 @@ export function TeacherTimetable({
 }: {
   departmentId: string;
   teacherId: string;
+  /** Set for a ครูพิเศษ (external teacher): the schedule and candidates are theirs and teacherId is ignored. */
+  externalId?: string;
   academicYear: number;
   term: number | null;
   mayEdit: boolean;
@@ -1196,7 +1231,10 @@ export function TeacherTimetable({
   teachers: ProfileRow[];
 }) {
   const { data: periods = [], isLoading: loadingPeriods } = useDepartmentPeriods(departmentId);
-  const { data: entries = [], isLoading: loadingEntries } = useTeacherSchedule(teacherId, academicYear, term);
+  const teacherSchedule = useTeacherSchedule(externalId ? null : teacherId, academicYear, term);
+  const externalSchedule = useExternalTeacherSchedule(externalId ?? null, academicYear, term);
+  const { data: externals = [] } = useExternalTeachers();
+  const { data: entries = [], isLoading: loadingEntries } = externalId ? externalSchedule : teacherSchedule;
   const { data: assignments = [] } = useDepartmentTeachingAssignments(departmentId, academicYear, term);
   const { data: subjects = [] } = useSubjects({
     search: "",
@@ -1209,8 +1247,8 @@ export function TeacherTimetable({
   });
 
   const candidates = useMemo(
-    () => assignments.filter((a) => a.teacher_id === teacherId),
-    [assignments, teacherId],
+    () => assignments.filter((a) => (externalId ? a.external_teacher_id === externalId : a.teacher_id === teacherId)),
+    [assignments, teacherId, externalId],
   );
   const styling = useTimetableStyling(subjects, classrooms, gradeLevels);
 
@@ -1227,7 +1265,8 @@ export function TeacherTimetable({
         isLoading={loadingPeriods || loadingEntries}
         subjectLabel={(id) => subjects.find((s) => s.id === id)?.code ?? "—"}
         subjectName={(id) => subjects.find((s) => s.id === id)?.name_th ?? ""}
-        teacherLabel={(id) => {
+        teacherLabel={(id, externalId) => {
+          if (externalId) return externals.find((x) => x.id === externalId)?.name ?? "—";
           if (!id) return NO_TEACHER_LABEL;
           const t = teachers.find((x) => x.id === id);
           return t ? profileFullName(t) : "—";
@@ -1305,7 +1344,7 @@ function TimetableGrid({
   isLoading: boolean;
   subjectLabel: (id: string) => string;
   subjectName: (id: string) => string;
-  teacherLabel: (id: string | null) => string;
+  teacherLabel: (id: string | null, externalId?: string | null) => string;
   roomLabel: (id: string) => string;
   styling: TimetableStyling;
   /** Where these entries live — used to look up what a rejected placement collided with. */
@@ -1350,7 +1389,7 @@ function TimetableGrid({
   /** Thai explanation for a rejected place/move; for a clash, names what already occupies the slot. */
   async function explainFailure(
     err: unknown,
-    a: Pick<TeachingAssignment, "teacher_id" | "classroom_id" | "group_id">,
+    a: Pick<TeachingAssignment, "teacher_id" | "external_teacher_id" | "classroom_id" | "group_id">,
     day: number,
     periodNo: number,
     selfEntryId?: string,
@@ -1379,15 +1418,15 @@ function TimetableGrid({
           e.id !== selfEntryId &&
           e.day_of_week === day &&
           e.period_no === periodNo &&
-          ((a.teacher_id !== null && e.teaching_assignment.teacher_id === a.teacher_id) || e.teaching_assignment.classroom_id === a.classroom_id) &&
+          ((whoKey(a) !== null && whoKey(e.teaching_assignment) === whoKey(a)) || e.teaching_assignment.classroom_id === a.classroom_id) &&
           !(a.group_id && e.teaching_assignment.group_id === a.group_id),
       )
       .map((e) => {
         const t = e.teaching_assignment;
-        const why = [a.teacher_id !== null && t.teacher_id === a.teacher_id && "ครูมีคาบนี้แล้ว", t.classroom_id === a.classroom_id && "ห้องมีคาบนี้แล้ว"]
+        const why = [whoKey(a) !== null && whoKey(t) === whoKey(a) && "ครูมีคาบนี้แล้ว", t.classroom_id === a.classroom_id && "ห้องมีคาบนี้แล้ว"]
           .filter(Boolean)
           .join(" และ ");
-        return `• ${subjectLabel(t.subject_id)} ${subjectName(t.subject_id)} · ${teacherLabel(t.teacher_id)} · ${roomLabel(t.classroom_id)} (${why})`;
+        return `• ${subjectLabel(t.subject_id)} ${subjectName(t.subject_id)} · ${teacherLabel(t.teacher_id, t.external_teacher_id)} · ${roomLabel(t.classroom_id)} (${why})`;
       });
     return lines.length
       ? `ชนกับคาบที่จัดไว้แล้ว — ${where}\n${lines.join("\n")}`
@@ -1516,7 +1555,7 @@ function TimetableGrid({
                             code={subjectLabel(sid)}
                             name={subjectName(sid)}
                             grade={gradePill(e.teaching_assignment.classroom_id)}
-                            who={mode === "classroom" ? [...new Set(group.map((x) => teacherLabel(x.teaching_assignment.teacher_id)))] : undefined}
+                            who={mode === "classroom" ? [...new Set(group.map((x) => teacherLabel(x.teaching_assignment.teacher_id, x.teaching_assignment.external_teacher_id)))] : undefined}
                             badge={{ className: styling.typeBadge(sid), title: styling.typeLabel(sid) }}
                             footer={
                               venueName(e.room_id) && (
@@ -1650,7 +1689,7 @@ function TimetableGrid({
                               code={subjectLabel(subjectId)}
                               name={subjectName(subjectId)}
                               grade={gradePill(e.teaching_assignment.classroom_id)}
-                              who={mode === "classroom" ? [...new Set(group.map((x) => teacherLabel(x.teaching_assignment.teacher_id)))] : undefined}
+                              who={mode === "classroom" ? [...new Set(group.map((x) => teacherLabel(x.teaching_assignment.teacher_id, x.teaching_assignment.external_teacher_id)))] : undefined}
                               badge={{ className: styling.typeBadge(subjectId), title: styling.typeLabel(subjectId) }}
                               action={
                                 mayEdit && (
@@ -1705,10 +1744,10 @@ function TimetableGrid({
                         {(ghostAt.get(cellKey) ?? []).map((g) => (
                           <div
                             key={g.id}
-                            title={`${subjectName(g.teaching_assignment.subject_id)} — ${teacherLabel(g.teaching_assignment.teacher_id)}`}
+                            title={`${subjectName(g.teaching_assignment.subject_id)} — ${teacherLabel(g.teaching_assignment.teacher_id, g.teaching_assignment.external_teacher_id)}`}
                             className="truncate rounded-lg border border-dashed border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground opacity-60"
                           >
-                            {subjectLabel(g.teaching_assignment.subject_id)} · {teacherLabel(g.teaching_assignment.teacher_id)} ·{" "}
+                            {subjectLabel(g.teaching_assignment.subject_id)} · {teacherLabel(g.teaching_assignment.teacher_id, g.teaching_assignment.external_teacher_id)} ·{" "}
                             {roomLabel(g.teaching_assignment.classroom_id)}
                           </div>
                         ))}
@@ -1821,13 +1860,13 @@ function PlaceSheet({
   mode: "classroom" | "teacher";
   subjectLabel: (id: string) => string;
   subjectName: (id: string) => string;
-  teacherLabel: (id: string | null) => string;
+  teacherLabel: (id: string | null, externalId?: string | null) => string;
   roomLabel: (id: string) => string;
   venues: Room[];
   styling: TimetableStyling;
   explainFailure: (
     err: unknown,
-    a: Pick<TeachingAssignment, "teacher_id" | "classroom_id" | "group_id">,
+    a: Pick<TeachingAssignment, "teacher_id" | "external_teacher_id" | "classroom_id" | "group_id">,
     day: number,
     periodNo: number,
     selfEntryId?: string,
@@ -2020,7 +2059,7 @@ function PlaceSheet({
                     </p>
                     <p className="truncate text-sm font-medium text-foreground">{subjectName(a.subject_id)}</p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {mode === "classroom" ? teacherLabel(a.teacher_id) : roomLabel(a.classroom_id)}
+                      {mode === "classroom" ? teacherLabel(a.teacher_id, a.external_teacher_id) : roomLabel(a.classroom_id)}
                     </p>
                   </div>
                   <div className="shrink-0 text-center leading-tight">

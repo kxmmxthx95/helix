@@ -34,7 +34,7 @@ export function useDepartmentTeachingAssignments(
 export type TeachingAssignmentDraft = Pick<
   TeachingAssignment,
   "teacher_id" | "subject_id" | "classroom_id" | "academic_year" | "term" | "periods_per_week"
->;
+> & { external_teacher_id?: string | null };
 
 export function useCreateTeachingAssignment() {
   const qc = useQueryClient();
@@ -61,12 +61,12 @@ export function useUpdateTeachingAssignmentPeriods() {
   });
 }
 
-/** Hand an activity over to a teacher, or take the teacher off (null). The DB only allows null for activity subjects. */
+/** Hand an activity over to a teacher or an external teacher, or take the teacher off (both null). The DB only allows both null for activity subjects. */
 export function useUpdateAssignmentTeacher() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, teacher_id }: { id: string; teacher_id: string | null }) => {
-      const { error } = await supabase.from("teaching_assignments").update({ teacher_id }).eq("id", id);
+    mutationFn: async ({ id, teacher_id, external_teacher_id = null }: { id: string; teacher_id: string | null; external_teacher_id?: string | null }) => {
+      const { error } = await supabase.from("teaching_assignments").update({ teacher_id, external_teacher_id }).eq("id", id);
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["teaching_assignments"] }),

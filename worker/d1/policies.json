@@ -3967,5 +3967,41 @@
     "sql": "(EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h989 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h990 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM timetable_versions WHERE id = version_id) = (SELECT department_id FROM profiles AS profiles__h991 WHERE id = __UID__))))"
    }
   ]
+ },
+ "external_teachers": {
+  "select": [
+   {
+    "policy": "external_teachers_read",
+    "sql": "TRUE"
+   },
+   {
+    "policy": "external_teachers_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h9001 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "external_teachers_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h9002 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "external_teachers_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h9001 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "external_teachers_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h9002 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "external_teachers_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h9001 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ]
  }
 }

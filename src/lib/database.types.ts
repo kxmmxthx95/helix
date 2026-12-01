@@ -697,6 +697,8 @@ export type TeachingAssignment = {
   id: string;
   /** Null only for activity subjects with no teacher (migration 0084). */
   teacher_id: string | null;
+  /** ครูพิเศษ with no login (worker migration 0003). At most one of teacher_id / external_teacher_id; neither = teacherless activity. */
+  external_teacher_id: string | null;
   subject_id: string;
   classroom_id: string;
   academic_year: number;
@@ -1294,6 +1296,14 @@ export type ScheduleEntry = {
 };
 
 /** Physical room a schedule entry is held in (ห้อง 305) — not a student group (Classroom). Migration 0161. */
+/** ครูพิเศษ / วิทยากรภายนอก: a name only, school-wide, no account (worker migration 0003). */
+export type ExternalTeacher = {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+};
+
 export type Room = {
   id: string;
   department_id: string;
@@ -1871,9 +1881,10 @@ export type Database = {
         TeachingAssignment,
         InsertOf<
           TeachingAssignment,
-          "term" | "group_id" | "plan_group_id" | "score_collect_pct" | "score_exam_pct" | "split_exam_items"
+          "term" | "group_id" | "plan_group_id" | "score_collect_pct" | "score_exam_pct" | "split_exam_items" | "external_teacher_id"
         >
       >;
+      external_teachers: Table<ExternalTeacher, InsertOf<ExternalTeacher, "id" | "created_at" | "updated_at">>;
       score_items: Table<
         ScoreItem,
         InsertOf<ScoreItem, "description" | "due_date" | "publish_at" | "requires_submission" | "notified_at">
