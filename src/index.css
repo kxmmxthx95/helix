@@ -47,8 +47,8 @@
     --destructive-foreground: 0 0% 100%;
     --success: 135 59% 30%;            /* #1f7a35 */
     --warning: 27 100% 34.9%;          /* #b25000 */
-    --border: 240 11% 90.8%;           /* #e5e5ea separator (decorative hairlines) */
-    --input: 240 2% 56.7%;             /* #8e8e93 border-control, >=3:1 on white */
+    --border: 240 8% 78%;              /* #c6c6cc separator and control outline, one shared colour */
+    --input: 240 8% 78%;               /* same as --border (below 3:1 on white by choice) */
     --ring: 210 100% 40%;
     --radius: 0.625rem;                /* 10px: rounded-lg; md 8px; sm 6px */
     --glass: 0 0% 100%;
@@ -82,7 +82,7 @@
     --success: 135 64% 50.4%;          /* #30d158 */
     --warning: 36 100% 52%;            /* #ff9f0a */
     --border: 240 2% 22.4%;            /* #38383a */
-    --input: 240 2% 46.7%;             /* #757579 */
+    --input: 240 2% 22.4%;             /* same as --border */
     --ring: 211 100% 62%;              /* #3d9bff */
     --glass: 240 3% 11.4%;
     --glass-alpha: 0.72;
