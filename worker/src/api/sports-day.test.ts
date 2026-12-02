@@ -35,8 +35,16 @@ describe("sports day (กีฬาสี)", () => {
     expect(m).toContain(readFileSync(new URL("../../d1/triggers-sports.sql", import.meta.url), "utf8"));
   });
 
+  it("no GLOB/LIKE pattern exceeds D1's 50 byte limit (node's SQLite has no such limit, so a long one only fails in production)", () => {
+    for (const f of ["../../d1/schema.sql", "../../d1/migrations/0005_sports_color_check.sql", "../../d1/triggers-sports.sql"]) {
+      const sql = readFileSync(new URL(f, import.meta.url), "utf8");
+      for (const [, pattern] of sql.matchAll(/\b(?:GLOB|LIKE)\s+'((?:[^']|'')*)'/gi)) expect(Buffer.byteLength(pattern!), `${f}: ${pattern}`).toBeLessThanOrEqual(50);
+    }
+  });
+
   it("table checks: color hex, event kind/team size/quota, unique color name per day", () => {
-    expect(() => ins("sports_colors", { sports_day_id: "sd", name: "เขียว", hex: "green" })).toThrow(/CHECK/);
+    for (const hex of ["green", "#ff00", "#ff00000", "ff00000", "#gg0000"]) expect(() => ins("sports_colors", { sports_day_id: "sd", name: "เขียว", hex })).toThrow(/CHECK/);
+    ins("sports_colors", { sports_day_id: "sd", name: "เขียว", hex: "#0A1b2C" });
     expect(() => ins("sports_colors", { sports_day_id: "sd", name: "แดง", hex: "#00ff00" })).toThrow(/UNIQUE/);
     expect(() => ins("sports_events", { sports_day_id: "sd", name: "x", kind: "team" })).toThrow(/CHECK/);
     expect(() => ins("sports_events", { sports_day_id: "sd", name: "x", kind: "individual", team_size: 3 })).toThrow(/CHECK/);

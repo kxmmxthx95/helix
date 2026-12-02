@@ -1378,7 +1378,7 @@ CREATE TABLE sports_colors (
   FOREIGN KEY (sports_day_id) REFERENCES sports_days(id) ON DELETE CASCADE,
   UNIQUE (sports_day_id, name),
   CHECK ((length(trim(name)) > 0)),
-  CHECK ((hex GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'))
+  CHECK ((length(hex) = 7 AND substr(hex, 1, 1) = '#' AND substr(hex, 2) NOT GLOB '*[^0-9a-fA-F]*'))
 );
 CREATE TABLE sports_color_members (
   sports_day_id TEXT NOT NULL,
