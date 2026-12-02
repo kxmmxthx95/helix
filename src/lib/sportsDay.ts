@@ -51,3 +51,28 @@ export function distributeColors(students: SportsStudent[], colorIds: string[], 
   }
   return out;
 }
+
+/** Black or white, whichever reads better on a team colour (WCAG relative luminance; white wins below 0.179). */
+export function inkOn(hex: string): "#000000" | "#ffffff" {
+  const n = parseInt(hex.slice(1), 16);
+  const lin = (c: number) => ((c /= 255) <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  const lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  return lum > 0.179 ? "#000000" : "#ffffff";
+}
+
+/** How many athletes of each color an event has: colorId -> count. */
+export function fillByColor(eventId: string, athletes: { event_id: string; student_id: string }[], colorOf: Map<string, string>): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const a of athletes) {
+    const c = a.event_id === eventId ? colorOf.get(a.student_id) : undefined;
+    if (c) out.set(c, (out.get(c) ?? 0) + 1);
+  }
+  return out;
+}
+
+/** A student with two enrollment rows in one academic year counts once: rows come oldest first, the last one wins. */
+export function latestPerStudent<T extends { student_id: string }>(rowsOldestFirst: T[]): T[] {
+  const latest = new Map<string, T>();
+  for (const r of rowsOldestFirst) latest.set(r.student_id, r);
+  return [...latest.values()];
+}

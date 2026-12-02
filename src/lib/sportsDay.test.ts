@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distributeColors, eventLimit, eventWarnings, type SportsStudent } from "./sportsDay";
+import { distributeColors, eventLimit, eventWarnings, fillByColor, inkOn, latestPerStudent, type SportsStudent } from "./sportsDay";
 
 const mk = (n: number, classroomId: string, prefix: string, from = 0): SportsStudent[] =>
   Array.from({ length: n }, (_, i) => ({ id: `${classroomId}-${prefix}-${from + i}`, prefix, classroomId, gradeLevelId: "g" }));
@@ -32,5 +32,23 @@ describe("sports day logic", () => {
     expect(eventWarnings({ gender: "male" }, ["g2"], boy)).toEqual(["ระดับชั้นไม่ตรงกับรายการ"]);
     expect(eventWarnings({ gender: "mixed" }, ["g1"], boy)).toEqual([]);
     expect(eventWarnings({ gender: "female" }, [], { prefix: null, gradeLevelId: "g1" })).toEqual([]);
+  });
+
+  it("picks readable ink for team colors", () => {
+    expect(inkOn("#fde047")).toBe("#000000"); // yellow
+    expect(inkOn("#1d4ed8")).toBe("#ffffff"); // blue
+    expect(inkOn("#e11d48")).toBe("#ffffff"); // red
+    expect(inkOn("#ffffff")).toBe("#000000");
+  });
+
+  it("counts an event's athletes per color", () => {
+    const colorOf = new Map([["s1", "red"], ["s2", "red"], ["s3", "blue"]]);
+    const athletes = [{ event_id: "e", student_id: "s1" }, { event_id: "e", student_id: "s2" }, { event_id: "e", student_id: "s3" }, { event_id: "x", student_id: "s1" }, { event_id: "e", student_id: "nobody" }];
+    expect([...fillByColor("e", athletes, colorOf)]).toEqual([["red", 2], ["blue", 1]]);
+  });
+
+  it("a student enrolled twice in a year appears once, with the latest room", () => {
+    const rows = [{ student_id: "a", room: "old" }, { student_id: "b", room: "x" }, { student_id: "a", room: "new" }];
+    expect(latestPerStudent(rows)).toEqual([{ student_id: "a", room: "new" }, { student_id: "b", room: "x" }]);
   });
 });

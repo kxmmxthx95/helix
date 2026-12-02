@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SportsAthlete, SportsColor, SportsColorMember, SportsDay, SportsEvent } from "@/lib/database.types";
-import type { SportsStudent } from "@/lib/sportsDay";
+import { studentAvatarUrl } from "@/hooks/useAvatar";
+import { gradeShortLabel } from "@/lib/gradeLevels";
+import { latestPerStudent, type SportsStudent } from "@/lib/sportsDay";
 import { supabase } from "@/lib/supabase";
 
 // กีฬาสี (worker migration 0004). The hard rules are DB triggers; these hooks only move rows.
@@ -63,10 +65,16 @@ export function useSportsDayData(dayId: string | null) {
   });
 }
 
-type EnrollmentRow = { student_id: string; classroom: { id: string; name: string; grade_level_id: string }; student: { student_code: string; prefix: string | null; first_name: string; last_name: string } };
-export type SportsRosterStudent = SportsStudent & { code: string; name: string; classroomName: string };
+type EnrollmentRow = {
+  student_id: string;
+  created_at: string;
+  classroom: { id: string; name: string; grade_level_id: string; grade_level: { code: string; sort_order: number } };
+  student: { student_code: string; prefix: string | null; first_name: string; last_name: string; avatar_path: string | null; updated_at: string };
+};
+/** `room` is the label teachers know (ม.4/1); `roomOrder` sorts rooms by grade, then room number. */
+export type SportsRosterStudent = SportsStudent & { code: string; name: string; avatar: string | null; room: string; gradeCode: string; roomOrder: [number, string] };
 
-/** Studying students of a department with their room that academic year. */
+/** Studying students of a department with their room that academic year (a student with two enrollment rows counts once, the latest). */
 export function useSportsStudents(departmentId: string | null, academicYear: number | null) {
   return useQuery({
     queryKey: ["sports", "students", departmentId, academicYear],
@@ -76,19 +84,34 @@ export function useSportsStudents(departmentId: string | null, academicYear: num
       const rows = await fetchAll<EnrollmentRow>((a, b) =>
         supabase
           .from("student_classroom_enrollments")
-          .select("student_id, classroom:classrooms(id, name, grade_level_id), student:students!inner(student_code, prefix, first_name, last_name)")
+          .select("student_id, created_at, classroom:classrooms(id, name, grade_level_id, grade_level:grade_levels(code, sort_order)), student:students!inner(student_code, prefix, first_name, last_name, avatar_path, updated_at)")
           .eq("academic_year", academicYear!)
           .eq("student.department_id", departmentId!)
           .eq("student.status", "studying")
           .order("student_id")
+          .order("created_at")
           .range(a, b),
       );
-      return rows
-        .map((r) => ({ id: r.student_id, prefix: r.student.prefix, classroomId: r.classroom.id, gradeLevelId: r.classroom.grade_level_id, code: r.student.student_code, name: `${r.student.prefix ?? ""}${r.student.first_name} ${r.student.last_name}`.trim(), classroomName: r.classroom.name }))
-        .sort((a, b) => a.classroomName.localeCompare(b.classroomName, "th", { numeric: true }) || a.code.localeCompare(b.code));
+      return latestPerStudent(rows)
+        .map((r): SportsRosterStudent => ({
+          id: r.student_id,
+          prefix: r.student.prefix,
+          classroomId: r.classroom.id,
+          gradeLevelId: r.classroom.grade_level_id,
+          code: r.student.student_code,
+          name: `${r.student.prefix ?? ""}${r.student.first_name} ${r.student.last_name}`.trim(),
+          avatar: studentAvatarUrl(r.student),
+          room: `${gradeShortLabel(r.classroom.grade_level.code)}/${r.classroom.name}`,
+          gradeCode: r.classroom.grade_level.code,
+          roomOrder: [r.classroom.grade_level.sort_order, r.classroom.name],
+        }))
+        .sort((a, b) => compareRooms(a, b) || a.code.localeCompare(b.code, "th", { numeric: true }));
     },
   });
 }
+
+export const compareRooms = (a: Pick<SportsRosterStudent, "roomOrder">, b: Pick<SportsRosterStudent, "roomOrder">) =>
+  a.roomOrder[0] - b.roomOrder[0] || a.roomOrder[1].localeCompare(b.roomOrder[1], "th", { numeric: true });
 
 function useSportsMutation<V, R = void>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
