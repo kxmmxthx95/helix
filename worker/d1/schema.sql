@@ -1356,6 +1356,74 @@ CREATE TABLE external_teachers (
   PRIMARY KEY (id),
   CHECK ((length(trim(name)) > 0))
 );
+CREATE TABLE sports_days (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  department_id TEXT NOT NULL,
+  academic_year INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  event_date TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
+  CHECK ((length(trim(name)) > 0))
+);
+CREATE INDEX sports_days_department_idx ON sports_days (department_id, academic_year);
+CREATE TABLE sports_colors (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  sports_day_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  hex TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (sports_day_id) REFERENCES sports_days(id) ON DELETE CASCADE,
+  UNIQUE (sports_day_id, name),
+  CHECK ((length(trim(name)) > 0)),
+  CHECK ((hex GLOB '#[0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F][0-9a-fA-F]'))
+);
+CREATE TABLE sports_color_members (
+  sports_day_id TEXT NOT NULL,
+  student_id TEXT NOT NULL,
+  color_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (sports_day_id, student_id),
+  FOREIGN KEY (sports_day_id) REFERENCES sports_days(id) ON DELETE CASCADE,
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  FOREIGN KEY (color_id) REFERENCES sports_colors(id)
+);
+CREATE INDEX sports_color_members_color_idx ON sports_color_members (color_id);
+CREATE TABLE sports_events (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  sports_day_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  gender TEXT NOT NULL DEFAULT 'mixed' CHECK (gender IN ('male', 'female', 'mixed')),
+  kind TEXT NOT NULL DEFAULT 'individual' CHECK (kind IN ('individual', 'team')),
+  team_size INTEGER,
+  quota INTEGER NOT NULL DEFAULT 1 CHECK (quota >= 1),
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (sports_day_id) REFERENCES sports_days(id) ON DELETE CASCADE,
+  CHECK ((length(trim(name)) > 0)),
+  CHECK (((kind = 'individual' AND team_size IS NULL) OR (kind = 'team' AND team_size IS NOT NULL AND team_size >= 2)))
+);
+CREATE INDEX sports_events_day_idx ON sports_events (sports_day_id);
+CREATE TABLE sports_event_grade_levels (
+  event_id TEXT NOT NULL,
+  grade_level_id TEXT NOT NULL,
+  PRIMARY KEY (event_id, grade_level_id),
+  FOREIGN KEY (event_id) REFERENCES sports_events(id) ON DELETE CASCADE,
+  FOREIGN KEY (grade_level_id) REFERENCES grade_levels(id) ON DELETE CASCADE
+);
+CREATE TABLE sports_athletes (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  event_id TEXT NOT NULL,
+  student_id TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (event_id) REFERENCES sports_events(id) ON DELETE CASCADE,
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE,
+  UNIQUE (event_id, student_id)
+);
+CREATE INDEX sports_athletes_student_idx ON sports_athletes (student_id);
 CREATE TABLE rooms (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   department_id TEXT NOT NULL,

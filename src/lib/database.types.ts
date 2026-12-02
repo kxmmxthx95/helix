@@ -1304,6 +1304,27 @@ export type ExternalTeacher = {
   updated_at: string;
 };
 
+/** กีฬาสี (worker migration 0004): one run per academic year (or more), students get a color, athletes enter events within their color's quota. */
+export type SportsDay = { id: string; department_id: string; academic_year: number; name: string; event_date: string | null; created_at: string };
+export type SportsColor = { id: string; sports_day_id: string; name: string; hex: string; created_at: string };
+export type SportsColorMember = { sports_day_id: string; student_id: string; color_id: string; created_at: string };
+export type SportsEventGender = "male" | "female" | "mixed";
+export type SportsEventKind = "individual" | "team";
+export type SportsEvent = {
+  id: string;
+  sports_day_id: string;
+  name: string;
+  gender: SportsEventGender;
+  kind: SportsEventKind;
+  /** Players per team; null for an individual event. */
+  team_size: number | null;
+  /** Entries (people, or teams for a team event) each color may send. */
+  quota: number;
+  created_at: string;
+};
+export type SportsEventGradeLevel = { event_id: string; grade_level_id: string };
+export type SportsAthlete = { id: string; event_id: string; student_id: string; created_at: string };
+
 export type Room = {
   id: string;
   department_id: string;
@@ -1885,6 +1906,12 @@ export type Database = {
         >
       >;
       external_teachers: Table<ExternalTeacher, InsertOf<ExternalTeacher, "id" | "created_at" | "updated_at">>;
+      sports_days: Table<SportsDay, InsertOf<SportsDay, "id" | "created_at" | "event_date">>;
+      sports_colors: Table<SportsColor, InsertOf<SportsColor, "id" | "created_at">>;
+      sports_color_members: Table<SportsColorMember, InsertOf<SportsColorMember, "created_at">>;
+      sports_events: Table<SportsEvent, InsertOf<SportsEvent, "id" | "created_at" | "gender" | "kind" | "team_size" | "quota">>;
+      sports_event_grade_levels: Table<SportsEventGradeLevel, SportsEventGradeLevel>;
+      sports_athletes: Table<SportsAthlete, InsertOf<SportsAthlete, "id" | "created_at">>;
       score_items: Table<
         ScoreItem,
         InsertOf<ScoreItem, "description" | "due_date" | "publish_at" | "requires_submission" | "notified_at">

@@ -33,6 +33,7 @@ const Settings = lazy(() => import("@/routes/Settings").then((m) => ({ default: 
 const AcademicEvents = lazy(() => import("@/routes/AcademicEvents").then((m) => ({ default: m.AcademicEvents })));
 const StatusManagement = lazy(() => import("@/routes/StatusManagement").then((m) => ({ default: m.StatusManagement })));
 const Subjects = lazy(() => import("@/routes/Subjects").then((m) => ({ default: m.Subjects })));
+const SportsDay = lazy(() => import("@/routes/SportsDay").then((m) => ({ default: m.SportsDay })));
 const TeachingLoad = lazy(() => import("@/routes/TeachingLoad").then((m) => ({ default: m.TeachingLoad })));
 const TeachingPlan = lazy(() => import("@/routes/TeachingPlan").then((m) => ({ default: m.TeachingPlan })));
 const TeachingPlanCalendar = lazy(() => import("@/routes/TeachingPlanCalendar").then((m) => ({ default: m.TeachingPlanCalendar })));
@@ -123,6 +124,7 @@ function Gate() {
         <Route path="teaching-plan" element={<TeachingPlan />} />
         <Route path="teaching-plan/:assignmentId" element={<TeachingPlanCalendar />} />
         <Route path="timetable" element={<Timetable />} />
+        <Route path="sports-day" element={<SportsDay />} />
         <Route path="academic-events" element={<AcademicEvents />} />
         <Route path="time-tracking" element={<TimeTracking />} />
         <Route path="leave" element={<Leave />} />

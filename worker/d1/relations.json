@@ -2814,5 +2814,115 @@
   "refCols": [
    "id"
   ]
+ },
+ {
+  "name": "sports_days_department_id_fkey",
+  "table": "sports_days",
+  "cols": [
+   "department_id"
+  ],
+  "ref": "departments",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_colors_sports_day_id_fkey",
+  "table": "sports_colors",
+  "cols": [
+   "sports_day_id"
+  ],
+  "ref": "sports_days",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_color_members_sports_day_id_fkey",
+  "table": "sports_color_members",
+  "cols": [
+   "sports_day_id"
+  ],
+  "ref": "sports_days",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_color_members_student_id_fkey",
+  "table": "sports_color_members",
+  "cols": [
+   "student_id"
+  ],
+  "ref": "students",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_color_members_color_id_fkey",
+  "table": "sports_color_members",
+  "cols": [
+   "color_id"
+  ],
+  "ref": "sports_colors",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_events_sports_day_id_fkey",
+  "table": "sports_events",
+  "cols": [
+   "sports_day_id"
+  ],
+  "ref": "sports_days",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_event_grade_levels_event_id_fkey",
+  "table": "sports_event_grade_levels",
+  "cols": [
+   "event_id"
+  ],
+  "ref": "sports_events",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_event_grade_levels_grade_level_id_fkey",
+  "table": "sports_event_grade_levels",
+  "cols": [
+   "grade_level_id"
+  ],
+  "ref": "grade_levels",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_athletes_event_id_fkey",
+  "table": "sports_athletes",
+  "cols": [
+   "event_id"
+  ],
+  "ref": "sports_events",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "sports_athletes_student_id_fkey",
+  "table": "sports_athletes",
+  "cols": [
+   "student_id"
+  ],
+  "ref": "students",
+  "refCols": [
+   "id"
+  ]
  }
 ]

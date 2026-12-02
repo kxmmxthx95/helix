@@ -4003,5 +4003,197 @@
     "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h9001 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
    }
   ]
+ },
+ "sports_athletes": {
+  "select": [
+   {
+    "policy": "sports_athletes_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s0 WHERE id = __UID__)))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "sports_athletes_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s0 WHERE id = __UID__)))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "sports_athletes_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s0 WHERE id = __UID__)))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "sports_athletes_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s0 WHERE id = __UID__)))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "sports_athletes_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s0 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s0 WHERE id = __UID__)))"
+   }
+  ]
+ },
+ "sports_color_members": {
+  "select": [
+   {
+    "policy": "sports_color_members_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s1 WHERE id = __UID__)))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "sports_color_members_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s1 WHERE id = __UID__)))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "sports_color_members_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s1 WHERE id = __UID__)))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "sports_color_members_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s1 WHERE id = __UID__)))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "sports_color_members_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s1 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s1 WHERE id = __UID__)))"
+   }
+  ]
+ },
+ "sports_colors": {
+  "select": [
+   {
+    "policy": "sports_colors_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s2 WHERE id = __UID__)))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "sports_colors_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s2 WHERE id = __UID__)))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "sports_colors_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s2 WHERE id = __UID__)))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "sports_colors_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s2 WHERE id = __UID__)))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "sports_colors_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s2 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s2 WHERE id = __UID__)))"
+   }
+  ]
+ },
+ "sports_days": {
+  "select": [
+   {
+    "policy": "sports_days_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id) = (SELECT department_id FROM profiles AS pp__s3 WHERE id = __UID__)))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "sports_days_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id) = (SELECT department_id FROM profiles AS pp__s3 WHERE id = __UID__)))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "sports_days_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id) = (SELECT department_id FROM profiles AS pp__s3 WHERE id = __UID__)))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "sports_days_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id) = (SELECT department_id FROM profiles AS pp__s3 WHERE id = __UID__)))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "sports_days_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s3 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (department_id) = (SELECT department_id FROM profiles AS pp__s3 WHERE id = __UID__)))"
+   }
+  ]
+ },
+ "sports_event_grade_levels": {
+  "select": [
+   {
+    "policy": "sports_event_grade_levels_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s4 WHERE id = __UID__)))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "sports_event_grade_levels_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s4 WHERE id = __UID__)))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "sports_event_grade_levels_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s4 WHERE id = __UID__)))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "sports_event_grade_levels_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s4 WHERE id = __UID__)))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "sports_event_grade_levels_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s4 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = (SELECT sports_day_id FROM sports_events WHERE id = event_id))) = (SELECT department_id FROM profiles AS pp__s4 WHERE id = __UID__)))"
+   }
+  ]
+ },
+ "sports_events": {
+  "select": [
+   {
+    "policy": "sports_events_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s5 WHERE id = __UID__)))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "sports_events_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s5 WHERE id = __UID__)))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "sports_events_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s5 WHERE id = __UID__)))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "sports_events_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s5 WHERE id = __UID__)))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "sports_events_access",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s5 WHERE id = __UID__)))"
+   }
+  ]
  }
 }

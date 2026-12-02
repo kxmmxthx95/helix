@@ -4797,5 +4797,145 @@
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
+ ],
+ "sports_days": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "department_id",
+   "kind": "text"
+  },
+  {
+   "col": "academic_year",
+   "kind": "int"
+  },
+  {
+   "col": "name",
+   "kind": "text"
+  },
+  {
+   "col": "event_date",
+   "kind": "date"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "sports_colors": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "sports_day_id",
+   "kind": "text"
+  },
+  {
+   "col": "name",
+   "kind": "text"
+  },
+  {
+   "col": "hex",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "sports_color_members": [
+  {
+   "col": "sports_day_id",
+   "kind": "text"
+  },
+  {
+   "col": "student_id",
+   "kind": "text"
+  },
+  {
+   "col": "color_id",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "sports_events": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "sports_day_id",
+   "kind": "text"
+  },
+  {
+   "col": "name",
+   "kind": "text"
+  },
+  {
+   "col": "gender",
+   "kind": "text",
+   "default": "'mixed'"
+  },
+  {
+   "col": "kind",
+   "kind": "text",
+   "default": "'individual'"
+  },
+  {
+   "col": "team_size",
+   "kind": "int"
+  },
+  {
+   "col": "quota",
+   "kind": "int",
+   "default": "1"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "sports_event_grade_levels": [
+  {
+   "col": "event_id",
+   "kind": "text"
+  },
+  {
+   "col": "grade_level_id",
+   "kind": "text"
+  }
+ ],
+ "sports_athletes": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "event_id",
+   "kind": "text"
+  },
+  {
+   "col": "student_id",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
  ]
 }

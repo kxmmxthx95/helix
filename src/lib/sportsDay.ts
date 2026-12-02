@@ -1,0 +1,53 @@
+import type { SportsEvent, SportsEventGender } from "@/lib/database.types";
+import { studentGender } from "@/routes/Roster";
+
+// กีฬาสี rules shared by the screens. The hard rules (one color per student, quota, color needed) live in worker/d1/triggers-sports.sql.
+
+export const GENDER_LABEL: Record<SportsEventGender, string> = { male: "ชาย", female: "หญิง", mixed: "ผสม" };
+
+/** Athletes one color may enter in an event: quota people, or quota teams of team_size. */
+export const eventLimit = (e: Pick<SportsEvent, "quota" | "team_size">) => e.quota * (e.team_size ?? 1);
+
+export type SportsStudent = { id: string; prefix: string | null; classroomId: string; gradeLevelId: string };
+
+/** Soft warnings (the entry is still allowed): gender or grade level outside what the event asks for. */
+export function eventWarnings(e: Pick<SportsEvent, "gender">, gradeLevelIds: string[], s: Pick<SportsStudent, "prefix" | "gradeLevelId">): string[] {
+  const out: string[] = [];
+  const g = studentGender(s.prefix);
+  if (e.gender !== "mixed" && g && g !== GENDER_LABEL[e.gender]) out.push(`รายการสำหรับ${GENDER_LABEL[e.gender]}`);
+  if (gradeLevelIds.length > 0 && !gradeLevelIds.includes(s.gradeLevelId)) out.push("ระดับชั้นไม่ตรงกับรายการ");
+  return out;
+}
+
+/**
+ * Spread students over the colors so every color ends with the same share of each room and each gender.
+ * Within a room+gender group (shuffled) the next student goes to the color that has the fewest of that group,
+ * then the fewest overall, then the first. Returns studentId -> colorId.
+ */
+export function distributeColors(students: SportsStudent[], colorIds: string[], rng: () => number = Math.random): Map<string, string> {
+  const out = new Map<string, string>();
+  if (colorIds.length === 0) return out;
+  const total = new Map(colorIds.map((c) => [c, 0]));
+  const groups = new Map<string, SportsStudent[]>();
+  for (const s of students) {
+    const k = `${s.classroomId}|${studentGender(s.prefix) ?? "?"}`;
+    groups.set(k, [...(groups.get(k) ?? []), s]);
+  }
+  for (const k of [...groups.keys()].sort()) {
+    const list = groups.get(k)!;
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = list[i]!;
+      list[i] = list[j]!;
+      list[j] = tmp;
+    }
+    const here = new Map(colorIds.map((c) => [c, 0]));
+    for (const s of list) {
+      const pick = colorIds.reduce((best, c) => (here.get(c)! < here.get(best)! || (here.get(c) === here.get(best) && total.get(c)! < total.get(best)!) ? c : best));
+      out.set(s.id, pick);
+      here.set(pick, here.get(pick)! + 1);
+      total.set(pick, total.get(pick)! + 1);
+    }
+  }
+  return out;
+}
