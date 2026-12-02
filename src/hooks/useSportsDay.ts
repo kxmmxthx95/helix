@@ -210,8 +210,15 @@ export const useDeleteSportsEvent = () =>
   });
 
 export const useAddAthlete = () =>
-  useSportsMutation(async (v: { eventId: string; studentId: string }) => {
-    const { error } = await supabase.from("sports_athletes").insert({ event_id: v.eventId, student_id: v.studentId });
+  useSportsMutation(async (v: { eventId: string; studentId: string; teamNo: number }) => {
+    const { error } = await supabase.from("sports_athletes").insert({ event_id: v.eventId, student_id: v.studentId, team_no: v.teamNo });
+    if (error) fail(error);
+  });
+
+/** Changes the team of an athlete already entered (the database checks the team's room and the quota). */
+export const useMoveAthlete = () =>
+  useSportsMutation(async (v: { id: string; teamNo: number }) => {
+    const { error } = await supabase.from("sports_athletes").update({ team_no: v.teamNo }).eq("id", v.id);
     if (error) fail(error);
   });
 

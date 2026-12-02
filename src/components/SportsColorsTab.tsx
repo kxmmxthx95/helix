@@ -52,7 +52,7 @@ export function SportsColorsTab({ day, data, students, onPick }: { day: SportsDa
       <ColorSheet dayId={day.id} value={editing} onClose={() => setEditing(null)} />
       <ConfirmDialog
         open={!!deleting}
-        title={`ลบสี${deleting?.name ?? ""}?`}
+        title={`ลบ${deleting?.name ?? ""}?`}
         description="ลบได้เมื่อไม่มีนักเรียนอยู่ในสีนี้"
         pending={delColor.isPending}
         onCancel={() => setDeleting(null)}

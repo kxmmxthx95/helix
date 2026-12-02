@@ -37,7 +37,7 @@ export function SportsStudentsTab({ day, data, students, filter, onFilter }: { d
 
   const set = (p: Partial<StudentFilter>) => { onFilter({ ...filter, ...p }); setShown(PAGE); };
   const ok = (msg: string) => ({ onSuccess: () => { toast(msg); setPicked(new Set()); }, onError: (e: unknown) => toast(err(e), "error") });
-  const moveTo = (colorId: string) => assign.mutate({ dayId: day.id, assign: new Map([...picked].map((id) => [id, colorId])), existing }, ok(`ย้าย ${picked.size} คนเข้าสี${colorById.get(colorId)?.name ?? ""}แล้ว`));
+  const moveTo = (colorId: string) => assign.mutate({ dayId: day.id, assign: new Map([...picked].map((id) => [id, colorId])), existing }, ok(`ย้าย ${picked.size} คนเข้า${colorById.get(colorId)?.name ?? ""}แล้ว`));
   const takeOut = () => remove.mutate({ dayId: day.id, studentIds: [...picked].filter((id) => colorOf.has(id)) }, ok("เอาออกจากสีแล้ว"));
   const pick = (ids: string[], on: boolean) => setPicked((p) => { const n = new Set(p); for (const id of ids) on ? n.add(id) : n.delete(id); return n; });
 

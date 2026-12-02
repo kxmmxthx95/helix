@@ -30,7 +30,7 @@ const data: SportsDayData = {
   colors: [{ id: "red", sports_day_id: "d", name: "แดง", hex: "#ff0000", created_at: "" }],
   members: [{ sports_day_id: "d", student_id: "s1", color_id: "red", created_at: "" }],
   events: [{ id: "e", sports_day_id: "d", name: "วิ่ง 100 ม. หญิง", gender: "female", kind: "individual", team_size: null, quota: 2, created_at: "", gradeLevelIds: ["g1"] }],
-  athletes: [{ id: "a", event_id: "e", student_id: "s1", created_at: "" }],
+  athletes: [{ id: "a", event_id: "e", student_id: "s1", team_no: 1, created_at: "" }],
 };
 
 // jsdom has no matchMedia (Sheet asks for it).
@@ -51,7 +51,7 @@ it("renders the three tabs and the print sheet from one dataset", async () => {
   expect(colors.querySelector('[role="img"]')?.getAttribute("aria-label")).toContain("แดง 1"); // the balance bar
   expect(colors.textContent).toContain("ม.1/1"); // the room grid uses the room label, not the bare room number
   expect(colors.textContent).not.toContain("เด็กชายสมชาย"); // students are not listed on this tab
-  await act(async () => colors.querySelector<HTMLButtonElement>('button[aria-label="ดูรายชื่อสีแดง"]')!.click());
+  await act(async () => colors.querySelector<HTMLButtonElement>('button[aria-label="ดูรายชื่อแดง"]')!.click());
   expect(picks).toEqual([{ room: "", color: "red" }]);
 
   const list = await render(<SportsStudentsTab day={day} data={data} students={students} filter={NO_FILTER} onFilter={() => {}} />);
@@ -68,7 +68,8 @@ it("renders the three tabs and the print sheet from one dataset", async () => {
   expect(events.querySelector("table")?.textContent).toContain("โควตาต่อสี"); // the table view lists the same events
   expect(events.querySelector("table")?.textContent).toContain("วิ่ง 100 ม. หญิง");
   const athletes = await render(<SportsAthletesTab data={data} students={students} grades={grades} eventId="e" onEvent={() => {}} />);
-  expect(athletes.textContent).toContain("1/2");
+  expect(athletes.querySelector('[role="tab"]')?.textContent).toContain("แดง"); // one tab per color
+  expect(athletes.querySelector('[role="tab"]')?.textContent).toContain("1/2");
   expect(athletes.textContent).toContain("ว่าง"); // one open seat is drawn
   expect(athletes.textContent).toContain("รายการสำหรับหญิง"); // a boy entered in a women's event warns but is allowed
   await render(<SportsPrintSheet mode="athletes" day={day} data={data} students={students} grades={grades} onDone={() => {}} />);

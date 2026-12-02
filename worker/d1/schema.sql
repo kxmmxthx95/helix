@@ -1417,6 +1417,7 @@ CREATE TABLE sports_athletes (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   event_id TEXT NOT NULL,
   student_id TEXT NOT NULL,
+  team_no INTEGER NOT NULL DEFAULT 1 CHECK (team_no >= 1),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (id),
   FOREIGN KEY (event_id) REFERENCES sports_events(id) ON DELETE CASCADE,

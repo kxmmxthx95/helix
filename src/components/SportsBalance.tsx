@@ -83,7 +83,7 @@ export function SportsBalance({
               <button
                 key={c.id}
                 type="button"
-                aria-label={`ดูรายชื่อสี${c.name}`}
+                aria-label={`ดูรายชื่อ${c.name}`}
                 onClick={() => onPick({ room: "", color: c.id })}
                 className="flex min-w-0 items-center justify-center overflow-hidden whitespace-nowrap text-[13px] font-semibold outline-none transition-[flex-grow] duration-500 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-foreground motion-reduce:transition-none"
                 style={{ flexGrow: n, flexBasis: 0, background: c.hex, color: inkOn(c.hex) }}
@@ -111,15 +111,15 @@ export function SportsBalance({
             const g = gender.get(c.id) ?? { m: 0, f: 0 };
             return (
               <div key={c.id} className="flex min-w-0 items-center gap-1 rounded-xl border border-border bg-card py-1.5 pl-1.5 pr-1">
-                <button type="button" aria-label={`ดูรายชื่อสี${c.name}`} onClick={() => onPick({ room: "", color: c.id })} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <button type="button" aria-label={`ดูรายชื่อ${c.name}`} onClick={() => onPick({ room: "", color: c.id })} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <span className="h-9 w-9 shrink-0 rounded-lg ring-1 ring-inset ring-black/10" style={{ background: c.hex }} />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium">{c.name}</span>
                     <span className="block truncate text-xs tabular-nums text-muted-foreground">{n} คน · {share(n)}% · ช {g.m} ญ {g.f}</span>
                   </span>
                 </button>
-                <Button size="icon" variant="ghost" aria-label={`แก้ไขสี${c.name}`} onClick={() => onEdit(c)}><PencilIcon className="h-4 w-4" /></Button>
-                <Button size="icon" variant="ghost" aria-label={`ลบสี${c.name}`} onClick={() => onDelete(c)}><TrashIcon className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" aria-label={`แก้ไข${c.name}`} onClick={() => onEdit(c)}><PencilIcon className="h-4 w-4" /></Button>
+                <Button size="icon" variant="ghost" aria-label={`ลบ${c.name}`} onClick={() => onDelete(c)}><TrashIcon className="h-4 w-4" /></Button>
               </div>
             );
           })}
@@ -164,7 +164,7 @@ export function SportsBalance({
                           <td key={c.id} className="p-0.5 text-center">
                             <button
                               type="button"
-                              aria-label={`${r.room} สี${c.name} ${n} คน`}
+                              aria-label={`${r.room} ${c.name} ${n} คน`}
                               onClick={() => onPick({ room: r.classroomId, color: c.id })}
                               className={cn("h-8 w-full min-w-[3.25rem] rounded-md text-sm tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-ring", n === 0 && "text-muted-foreground/50")}
                               style={{ background: n && all ? `color-mix(in srgb, ${c.hex} ${Math.round((n / all) * 55)}%, transparent)` : undefined }}
