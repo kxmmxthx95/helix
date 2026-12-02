@@ -4933,6 +4933,11 @@
    "kind": "text"
   },
   {
+   "col": "team_no",
+   "kind": "int",
+   "default": "1"
+  },
+  {
    "col": "created_at",
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"

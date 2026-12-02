@@ -1,5 +1,6 @@
 import type { SportsColor } from "@/lib/database.types";
-import { gradeBadgeClass } from "@/lib/gradeLevels";
+import { gradeBadgeClass, gradeShortLabel } from "@/lib/gradeLevels";
+import { inkOn } from "@/lib/sportsDay";
 import { studentGender } from "@/routes/Roster";
 import { cn } from "@/lib/utils";
 
@@ -35,4 +36,29 @@ export function ColorPill({ color }: { color: Pick<SportsColor, "name" | "hex"> 
   ) : (
     <span className="inline-flex items-center gap-1.5 rounded-full bg-warning/10 px-2.5 py-1 text-xs font-medium text-warning"><span className="size-1.5 rounded-full bg-warning" />ยังไม่มีสี</span>
   );
+}
+
+/** Grade badges in the grade's own hue (the room badges' palette); "ทุกระดับชั้น" when the event has no grade limit. */
+export function GradeBadges({ codes }: { codes: string[] }) {
+  if (codes.length === 0) return <span className="text-xs text-muted-foreground">ทุกระดับชั้น</span>;
+  return <span className="flex flex-wrap gap-1">{codes.map((c) => <RoomBadge key={c} label={gradeShortLabel(c)} gradeCode={c} />)}</span>;
+}
+
+/** A color as a badge: filled with the color, ink picked for contrast. Carries whatever the caller shows (a count, not the name). */
+export function ColorBadge({ color, children, complete, "aria-label": label }: { color: Pick<SportsColor, "name" | "hex">; children: React.ReactNode; /** every team of this color is full: green, the way a full quota reads elsewhere */ complete?: boolean; "aria-label"?: string }) {
+  return (
+    <span aria-label={label} className="inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium tabular-nums" style={complete ? { background: "hsl(var(--success))", color: "#fff" } : { background: color.hex, color: inkOn(color.hex) }}>
+      {children}
+    </span>
+  );
+}
+
+/** Event gender as a badge in the roster's palette: sky for ชาย, pink for หญิง, violet for ผสม. */
+const GENDER_BADGE = {
+  male: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  female: "bg-pink-500/15 text-pink-700 dark:text-pink-300",
+  mixed: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+} as const;
+export function GenderBadge({ gender, label }: { gender: keyof typeof GENDER_BADGE; label: string }) {
+  return <span className={cn("inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[11px] font-medium", GENDER_BADGE[gender])}>{label}</span>;
 }

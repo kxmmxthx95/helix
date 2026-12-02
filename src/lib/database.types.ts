@@ -1323,7 +1323,8 @@ export type SportsEvent = {
   created_at: string;
 };
 export type SportsEventGradeLevel = { event_id: string; grade_level_id: string };
-export type SportsAthlete = { id: string; event_id: string; student_id: string; created_at: string };
+/** team_no: 1..quota, the team the athlete plays for (worker migration 0006). */
+export type SportsAthlete = { id: string; event_id: string; student_id: string; team_no: number; created_at: string };
 
 export type Room = {
   id: string;
@@ -1911,7 +1912,7 @@ export type Database = {
       sports_color_members: Table<SportsColorMember, InsertOf<SportsColorMember, "created_at">>;
       sports_events: Table<SportsEvent, InsertOf<SportsEvent, "id" | "created_at" | "gender" | "kind" | "team_size" | "quota">>;
       sports_event_grade_levels: Table<SportsEventGradeLevel, SportsEventGradeLevel>;
-      sports_athletes: Table<SportsAthlete, InsertOf<SportsAthlete, "id" | "created_at">>;
+      sports_athletes: Table<SportsAthlete, InsertOf<SportsAthlete, "id" | "created_at" | "team_no">>;
       score_items: Table<
         ScoreItem,
         InsertOf<ScoreItem, "description" | "due_date" | "publish_at" | "requires_submission" | "notified_at">

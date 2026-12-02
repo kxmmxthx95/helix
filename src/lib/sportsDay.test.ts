@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distributeColors, eventLimit, eventWarnings, fillByColor, inkOn, latestPerStudent, type SportsStudent } from "./sportsDay";
+import { distributeColors, eventLimit, eventWarnings, fillByColor, inkOn, latestPerStudent, teamBadge, teamState, type SportsStudent } from "./sportsDay";
 
 const mk = (n: number, classroomId: string, prefix: string, from = 0): SportsStudent[] =>
   Array.from({ length: n }, (_, i) => ({ id: `${classroomId}-${prefix}-${from + i}`, prefix, classroomId, gradeLevelId: "g" }));
@@ -50,5 +50,20 @@ describe("sports day logic", () => {
   it("a student enrolled twice in a year appears once, with the latest room", () => {
     const rows = [{ student_id: "a", room: "old" }, { student_id: "b", room: "x" }, { student_id: "a", room: "new" }];
     expect(latestPerStudent(rows)).toEqual([{ student_id: "a", room: "new" }, { student_id: "b", room: "x" }]);
+  });
+
+  it("team state: counts per team, the team being filled, and complete teams", () => {
+    const ev = { quota: 3, team_size: 2 };
+    expect(teamState(ev, [])).toEqual({ cap: 2, counts: [0, 0, 0], current: 0, complete: 0 });
+    const st = teamState(ev, [{ team_no: 1 }, { team_no: 1 }, { team_no: 2 }]);
+    expect(st).toEqual({ cap: 2, counts: [2, 1, 0], current: 1, complete: 1 });
+    expect(teamBadge(st)).toEqual({ n: 1, of: 2, done: false });
+    const full = teamState(ev, [1, 1, 2, 2, 3, 3].map((team_no) => ({ team_no })));
+    expect(full.current).toBe(-1);
+    expect(teamBadge(full)).toEqual({ n: 2, of: 2, done: true });
+  });
+
+  it("individual events: a team is one seat", () => {
+    expect(teamState({ quota: 2, team_size: null }, [{ team_no: 2 }]).cap).toBe(1);
   });
 });

@@ -43,7 +43,7 @@ describe("sports tables through the write API", () => {
   });
 
   it("creates a day, an event with grade levels, and removes a color", async () => {
-    expect(await write("teach", { op: "insert", table: "sports_days", values: { department_id: "d1", academic_year: 2569, name: "ใหม่", event_date: null }, returning: ["id"], single: true })).toBe(200);
+    expect(await write("teach", { op: "insert", table: "sports_days", values: { department_id: "d1", academic_year: 2569, name: "ใหม่", event_date: null }, returning: ["id"], single: "one" })).toBe(200);
     expect(await write("other", { op: "insert", table: "sports_days", values: { department_id: "d1", academic_year: 2569, name: "ผิดแผนก" } })).toBe(403);
     expect(await write("teach", { op: "insert", table: "sports_events", values: { sports_day_id: "sd", name: "วิ่ง", gender: "mixed", kind: "individual", team_size: null, quota: 1 } })).toBe(200);
   });

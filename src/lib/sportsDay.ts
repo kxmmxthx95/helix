@@ -76,3 +76,21 @@ export function latestPerStudent<T extends { student_id: string }>(rowsOldestFir
   for (const r of rowsOldestFirst) latest.set(r.student_id, r);
   return [...latest.values()];
 }
+
+/**
+ * Team state of one color in a team event: how many athletes each team holds (index 0 = team 1), the team being filled
+ * (first one with room, -1 when every team is full) and how many teams are complete.
+ */
+export type TeamState = { cap: number; counts: number[]; current: number; complete: number };
+export function teamState(event: Pick<SportsEvent, "quota" | "team_size">, colorAthletes: { team_no: number }[]): TeamState {
+  const cap = event.team_size ?? 1;
+  const counts = Array.from({ length: event.quota }, () => 0);
+  for (const a of colorAthletes) if (a.team_no >= 1 && a.team_no <= event.quota) counts[a.team_no - 1]! += 1;
+  const current = counts.findIndex((n) => n < cap);
+  return { cap, counts, current, complete: counts.filter((n) => n >= cap).length };
+}
+
+/** The badge a team event shows for one color: the team being filled as "n/size", or "size/size" once every team is full. */
+export function teamBadge(state: TeamState): { n: number; of: number; done: boolean } {
+  return state.current >= 0 ? { n: state.counts[state.current]!, of: state.cap, done: false } : { n: state.cap, of: state.cap, done: true };
+}

@@ -38,11 +38,32 @@ export function SportsPrintSheet({ mode, day, data, students, grades, onDone }: 
             <p style={{ textAlign: "center" }}>{title}</p>
             <p style={{ textAlign: "center", marginBottom: 8 }}>{GENDER_LABEL[e.gender]} · {gradesLabel(e.gradeLevelIds, grades)} · สีละ {quotaLabel(e)}</p>
             {data.colors.map((c) => {
-              const mine = data.athletes.filter((a) => a.event_id === e.id && colorOf.get(a.student_id) === c.id).map((a) => byId.get(a.student_id)).filter((s): s is SportsRosterStudent => !!s);
+              const athletes = data.athletes.filter((a) => a.event_id === e.id && colorOf.get(a.student_id) === c.id);
+              const list = (xs: typeof athletes) => xs.map((a) => byId.get(a.student_id)).filter((s): s is SportsRosterStudent => !!s);
+              const head = (label: string) => (
+                <div style={{ fontWeight: 700, marginBottom: 2 }}><span style={{ display: "inline-block", width: 12, height: 12, background: c.hex, marginRight: 6 }} />{label}</div>
+              );
+              if (e.kind === "individual") {
+                const mine = list(athletes);
+                return (
+                  <div key={c.id} style={{ marginBottom: 10, breakInside: "avoid" }}>
+                    {head(`${c.name} (${mine.length}/${eventLimit(e)})`)}
+                    {mine.length ? table(mine.map((s) => ({ code: s.code, name: s.name, room: s.room }))) : <div style={{ fontSize: 13 }}>—</div>}
+                  </div>
+                );
+              }
+              // Team event: one block per team, in team order, with the team's count against its size.
+              const teams = Array.from({ length: e.quota }, (_, k) => list(athletes.filter((a) => a.team_no === k + 1)));
+              const complete = teams.filter((t) => t.length >= (e.team_size ?? 1)).length;
               return (
-                <div key={c.id} style={{ marginBottom: 10, breakInside: "avoid" }}>
-                  <div style={{ fontWeight: 700, marginBottom: 2 }}><span style={{ display: "inline-block", width: 12, height: 12, background: c.hex, marginRight: 6 }} />{c.name} ({mine.length}/{eventLimit(e)})</div>
-                  {mine.length ? table(mine.map((s) => ({ code: s.code, name: s.name, room: s.room }))) : <div style={{ fontSize: 13 }}>—</div>}
+                <div key={c.id} style={{ marginBottom: 10 }}>
+                  {head(`${c.name} · ทีมครบ ${complete}/${e.quota}`)}
+                  {teams.map((mine, k) => (
+                    <div key={k} style={{ marginBottom: 6, breakInside: "avoid" }}>
+                      <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 2 }}>ทีม {k + 1} ({mine.length}/{e.team_size})</div>
+                      {mine.length ? table(mine.map((s) => ({ code: s.code, name: s.name, room: s.room }))) : <div style={{ fontSize: 13 }}>—</div>}
+                    </div>
+                  ))}
                 </div>
               );
             })}

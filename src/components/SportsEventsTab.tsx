@@ -3,19 +3,21 @@ import { ChevronForward, PencilIcon, Plus, Search, TrashIcon } from "@/component
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Sheet } from "@/components/Sheet";
 import { ViewToggle, defaultView } from "@/components/ViewToggle";
-import { Chip, ColorDot } from "@/components/SportsParts";
+import { Chip, ColorBadge, ColorDot, GenderBadge, GradeBadges } from "@/components/SportsParts";
 import { useToast } from "@/components/Toast";
 import { Button, Card, EmptyState, Field, Input, Select } from "@/components/ui";
 import { useDeleteSportsEvent, useSaveSportsEvent, type SportsDayData, type SportsEventDraft, type SportsEventRow } from "@/hooks/useSportsDay";
-import type { GradeLevel, SportsDay, SportsEventGender, SportsEventKind } from "@/lib/database.types";
+import type { GradeLevel, SportsColor, SportsDay, SportsEventGender, SportsEventKind } from "@/lib/database.types";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { cn } from "@/lib/utils";
-import { GENDER_LABEL, eventLimit, fillByColor } from "@/lib/sportsDay";
+import { GENDER_LABEL, eventLimit, teamBadge, teamState } from "@/lib/sportsDay";
 
 const err = (e: unknown) => (e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
 const EMPTY: SportsEventDraft = { name: "", gender: "mixed", kind: "individual", team_size: null, quota: 1, gradeLevelIds: [] };
 
 export const gradesLabel = (ids: string[], grades: GradeLevel[]) => (ids.length === 0 ? "ทุกระดับชั้น" : grades.filter((g) => ids.includes(g.id)).map((g) => gradeShortLabel(g.code)).join(", "));
+/** Grade codes of an event, in the order the grade list gives them (empty = every grade). */
+export const gradeCodes = (ids: string[], grades: GradeLevel[]) => grades.filter((g) => ids.includes(g.id)).map((g) => g.code);
 export const quotaLabel = (e: Pick<SportsEventRow, "kind" | "quota" | "team_size">) => (e.kind === "team" ? `${e.quota} ทีม (ทีมละ ${e.team_size} คน)` : `${e.quota} คน`);
 
 export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay; data: SportsDayData; grades: GradeLevel[]; onOpen: (eventId: string) => void }) {
@@ -29,6 +31,18 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
   const colorOf = useMemo(() => new Map(data.members.map((m) => [m.student_id, m.color_id])), [data.members]);
   const entered = (id: string) => data.athletes.filter((a) => a.event_id === id).length;
   const edit = (e: SportsEventRow) => { const { gradeLevelIds, name, gender, kind, team_size, quota } = e; setEditing({ id: e.id, draft: { name, gender, kind, team_size, quota, gradeLevelIds } }); };
+  /** What a color shows for an event: a team event counts teams (the team being filled), an individual one counts people. */
+  const display = (e: SportsEventRow, c: SportsColor) => {
+    const mine = data.athletes.filter((a) => a.event_id === e.id && colorOf.get(a.student_id) === c.id);
+    if (e.kind === "team") {
+      const st = teamState(e, mine);
+      const b = teamBadge(st);
+      return { n: b.n, of: b.of, done: b.done, ratio: st.complete / e.quota, open: st.current >= 0 };
+    }
+    const n = mine.length;
+    const of = eventLimit(e);
+    return { n, of, done: n >= of, ratio: n / of, open: n < of };
+  };
   const shown = data.events.filter((e) => (!gender || e.gender === gender) && (!q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase())));
 
   return (
@@ -54,16 +68,14 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
       ) : (
         <div className={cn("grid gap-3 sm:grid-cols-2 2xl:grid-cols-3", view === "table" && "lg:hidden")}>
           {shown.map((e) => {
-            const limit = eventLimit(e);
-            const fill = fillByColor(e.id, data.athletes, colorOf);
-            const open = data.colors.filter((c) => (fill.get(c.id) ?? 0) < limit).length;
+            const open = data.colors.filter((c) => display(e, c).open).length;
             return (
               <Card key={e.id} className="flex min-w-0 flex-col gap-3 p-4">
                 <div className="flex items-start gap-1">
                   <div className="min-w-0 flex-1">
                     <h3 className="truncate text-[15px] font-semibold">{e.name}</h3>
                     <div className="mt-1.5 flex flex-wrap gap-1">
-                      <Chip>{GENDER_LABEL[e.gender]}</Chip>
+                      <GenderBadge gender={e.gender} label={GENDER_LABEL[e.gender]} />
                       <Chip>{e.kind === "team" ? `ทีม ${e.team_size} คน` : "เดี่ยว"}</Chip>
                       <Chip>{gradesLabel(e.gradeLevelIds, grades)}</Chip>
                     </div>
@@ -79,15 +91,15 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
                   </div>
                   <ul className="space-y-1">
                     {data.colors.map((c) => {
-                      const n = fill.get(c.id) ?? 0;
+                      const d = display(e, c);
                       return (
                         <li key={c.id} className="flex items-center gap-2 text-xs">
                           <ColorDot hex={c.hex} />
                           <span className="w-14 shrink-0 truncate">{c.name}</span>
-                          <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${c.name} ${n} จาก ${limit}`}>
-                            <span className="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${Math.min(100, (n / limit) * 100)}%`, background: c.hex }} />
+                          <span className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary" role="img" aria-label={`${c.name} ${d.n} จาก ${d.of}`}>
+                            <span className="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${Math.min(100, d.ratio * 100)}%`, background: c.hex }} />
                           </span>
-                          <span className={cn("w-9 shrink-0 text-right tabular-nums", n >= limit ? "font-medium text-success" : "text-muted-foreground")}>{n}/{limit}</span>
+                          <span className={cn("w-9 shrink-0 text-right tabular-nums", d.done ? "font-medium text-success" : "text-muted-foreground")}>{d.n}/{d.of}</span>
                         </li>
                       );
                     })}
@@ -119,25 +131,21 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
                 </thead>
                 <tbody>
                   {shown.map((e) => {
-                    const limit = eventLimit(e);
-                    const fill = fillByColor(e.id, data.athletes, colorOf);
                     return (
                       <tr key={e.id} className="h-14 border-t border-border first:border-t-0">
                         <td className="px-4 py-0">
                           <p className="truncate text-sm font-medium">{e.name}</p>
                           <p className="text-xs text-muted-foreground">{e.kind === "team" ? `ทีม ${e.team_size} คน` : "เดี่ยว"} · ลงแล้ว {entered(e.id)} คน</p>
                         </td>
-                        <td className="px-4 py-0"><Chip>{GENDER_LABEL[e.gender]}</Chip></td>
-                        <td className="px-4 py-0 text-muted-foreground">{gradesLabel(e.gradeLevelIds, grades)}</td>
+                        <td className="px-4 py-0"><GenderBadge gender={e.gender} label={GENDER_LABEL[e.gender]} /></td>
+                        <td className="px-4 py-0"><GradeBadges codes={gradeCodes(e.gradeLevelIds, grades)} /></td>
                         <td className="px-4 py-0">{quotaLabel(e)}</td>
                         <td className="px-4 py-0">
                           <div className="flex flex-wrap gap-1.5">
                             {data.colors.map((c) => {
-                              const n = fill.get(c.id) ?? 0;
+                              const d = display(e, c);
                               return (
-                                <span key={c.id} title={c.name} className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs tabular-nums", n >= limit ? "bg-success/10 font-medium text-success" : "bg-secondary text-muted-foreground")}>
-                                  <ColorDot hex={c.hex} />{n}/{limit}
-                                </span>
+                                <ColorBadge key={c.id} color={c} complete={e.kind === "team" && d.done} aria-label={e.kind === "team" ? `${c.name} ผู้เล่นในทีม ${d.n} จาก ${d.of}, ${d.done ? "ครบทุกทีม" : "ทีมที่กำลังจัด"}` : `${c.name} ${d.n} จาก ${d.of}`}>{d.n}/{d.of}</ColorBadge>
                               );
                             })}
                           </div>

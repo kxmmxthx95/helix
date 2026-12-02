@@ -12,7 +12,7 @@ function ins(table: string, v: Record<string, unknown>) {
   run(`INSERT INTO ${table} (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map(() => "?").join(",")})`, ...Object.values(row));
 }
 const member = (student: string, color: string) => ins("sports_color_members", { sports_day_id: "sd", student_id: student, color_id: color });
-const athlete = (event: string, student: string) => ins("sports_athletes", { event_id: event, student_id: student });
+const athlete = (event: string, student: string, team = 1) => ins("sports_athletes", { event_id: event, student_id: student, team_no: team });
 
 beforeEach(() => {
   raw = schemaDb({ rules: true }).raw;
@@ -31,7 +31,7 @@ beforeEach(() => {
 
 describe("sports day (กีฬาสี)", () => {
   it("the migration carries the trigger file verbatim", () => {
-    const m = readFileSync(new URL("../../d1/migrations/0004_sports_day.sql", import.meta.url), "utf8");
+    const m = readFileSync(new URL("../../d1/migrations/0006_sports_athlete_team.sql", import.meta.url), "utf8");
     expect(m).toContain(readFileSync(new URL("../../d1/triggers-sports.sql", import.meta.url), "utf8"));
   });
 
@@ -74,22 +74,55 @@ describe("sports day (กีฬาสี)", () => {
     member("s3", "blue");
     athlete("run", "s1");
     expect(() => athlete("run", "s1")).toThrow(/already entered/);
-    expect(() => athlete("run", "s2")).toThrow(/quota reached/); // quota 1 for red
+    expect(() => athlete("run", "s2")).toThrow(/team is full/); // quota 1 team of 1 for red
     athlete("run", "s3"); // blue has its own quota
     athlete("foot", "s1");
     athlete("foot", "s2"); // team of 2 x quota 1
   });
 
-  it("quota cannot drop below the athletes already entered; an entry cannot be moved; a color cannot change under an athlete", () => {
+  it("quota cannot drop below the teams in use; an entry cannot change event or student; a color cannot change under an athlete", () => {
     member("s1", "red");
     member("s2", "red");
     run("UPDATE sports_events SET quota = 2 WHERE id = 'run'");
-    athlete("run", "s1");
-    athlete("run", "s2");
-    expect(() => run("UPDATE sports_events SET quota = 1 WHERE id = 'run'")).toThrow(/below the athletes/);
+    athlete("run", "s1", 1);
+    athlete("run", "s2", 2);
+    expect(() => run("UPDATE sports_events SET quota = 1 WHERE id = 'run'")).toThrow(/a team would be over/);
     expect(() => run("UPDATE sports_athletes SET student_id = 's3' WHERE student_id = 's2'")).toThrow(/cannot be moved/);
     expect(() => run("UPDATE sports_color_members SET color_id = 'blue' WHERE student_id = 's1'")).toThrow(/already an athlete/);
+    expect(() => run("DELETE FROM sports_color_members WHERE student_id = 's1'")).toThrow(/remove the entries first/);
     run("DELETE FROM sports_athletes WHERE student_id = 's1'");
     run("UPDATE sports_color_members SET color_id = 'blue' WHERE student_id = 's1'");
+  });
+
+  it("a team takes team_size athletes of its color, and no more; team numbers run 1..quota", () => {
+    for (const s of ["s1", "s2", "s3"]) member(s, "red");
+    run("UPDATE sports_events SET quota = 2 WHERE id = 'foot'");
+    athlete("foot", "s1", 1);
+    athlete("foot", "s2", 1);
+    expect(() => athlete("foot", "s3", 1)).toThrow(/team is full/); // team 1 holds 2
+    athlete("foot", "s3", 2);
+    expect(() => run("UPDATE sports_events SET quota = 1 WHERE id = 'foot'")).toThrow(/a team would be over/); // team 2 would be beyond the quota
+    expect(() => run("UPDATE sports_athletes SET team_no = 0 WHERE student_id = 's1'")).toThrow(/CHECK/);
+  });
+
+  it("moving an athlete to another team checks that team's room and the quota; the team is not counted against itself", () => {
+    for (const s of ["s1", "s2", "s3"]) member(s, "red");
+    run("UPDATE sports_events SET quota = 2 WHERE id = 'foot'");
+    athlete("foot", "s1", 1);
+    athlete("foot", "s2", 1);
+    athlete("foot", "s3", 2);
+    expect(() => run("UPDATE sports_athletes SET team_no = 1 WHERE student_id = 's3'")).toThrow(/team is full/);
+    expect(() => run("UPDATE sports_athletes SET team_no = 3 WHERE student_id = 's3'")).toThrow(/beyond/);
+    run("UPDATE sports_athletes SET team_no = 2 WHERE student_id = 's1'"); // moving within a team with room is fine
+    run("UPDATE sports_athletes SET team_no = 1 WHERE student_id = 's1'");
+    expect((raw.prepare("SELECT team_no FROM sports_athletes WHERE student_id = 's1'").get() as { team_no: number }).team_no).toBe(1);
+  });
+
+  it("shrinking team_size below a team's count is refused; growing it is fine", () => {
+    for (const s of ["s1", "s2"]) member(s, "red");
+    athlete("foot", "s1", 1);
+    athlete("foot", "s2", 1);
+    expect(() => run("UPDATE sports_events SET team_size = 1 WHERE id = 'foot'")).toThrow(/a team would be over/);
+    run("UPDATE sports_events SET team_size = 3 WHERE id = 'foot'");
   });
 });
