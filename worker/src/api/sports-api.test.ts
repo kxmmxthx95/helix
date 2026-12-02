@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiEnv } from "./query";
 import type { WriteRequest } from "./protocol";
 import { schemaDb } from "./testdb";
-import { handleWrite } from "./write";
+import { handleWrite, mapError } from "./write";
 
 let raw: ReturnType<typeof schemaDb>["raw"];
 let env: ApiEnv;
@@ -46,5 +46,15 @@ describe("sports tables through the write API", () => {
     expect(await write("teach", { op: "insert", table: "sports_days", values: { department_id: "d1", academic_year: 2569, name: "ใหม่", event_date: null }, returning: ["id"], single: "one" })).toBe(200);
     expect(await write("other", { op: "insert", table: "sports_days", values: { department_id: "d1", academic_year: 2569, name: "ผิดแผนก" } })).toBe(403);
     expect(await write("teach", { op: "insert", table: "sports_events", values: { sports_day_id: "sd", name: "วิ่ง", gender: "mixed", kind: "individual", team_size: null, quota: 1 } })).toBe(200);
+  });
+});
+
+describe("trigger errors reach the caller", () => {
+  it("a RAISE(ABORT) from D1 is a 400 P0001 carrying the message, a plain SQL error stays a 500", () => {
+    const status = (m: string) => { try { mapError(new Error(m)); } catch (e: any) { return [e.status, e.code, e.message]; } };
+    expect(status("D1_ERROR: team is full: SQLITE_CONSTRAINT")).toEqual([400, "P0001", "team is full"]);
+    expect(status("D1_ERROR: a team would be over the new size: SQLITE_CONSTRAINT_TRIGGER")).toEqual([400, "P0001", "a team would be over the new size"]);
+    expect(() => mapError(new Error("D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR"))).toThrow(/too complex/); // a bug, not a user error: not an ApiFailure
+    expect(status("D1_ERROR: UNIQUE constraint failed: x.y: SQLITE_CONSTRAINT")).toEqual([409, "23505", "duplicate key value violates unique constraint"]); // specific mappings win
   });
 });

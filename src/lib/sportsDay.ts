@@ -1,4 +1,5 @@
 import type { SportsEvent, SportsEventGender } from "@/lib/database.types";
+import { gradeShortLabel } from "@/lib/gradeLevels";
 import { studentGender } from "@/routes/Roster";
 
 // กีฬาสี rules shared by the screens. The hard rules (one color per student, quota, color needed) live in worker/d1/triggers-sports.sql.
@@ -93,4 +94,68 @@ export function teamState(event: Pick<SportsEvent, "quota" | "team_size">, color
 /** The badge a team event shows for one color: the team being filled as "n/size", or "size/size" once every team is full. */
 export function teamBadge(state: TeamState): { n: number; of: number; done: boolean } {
   return state.current >= 0 ? { n: state.counts[state.current]!, of: state.cap, done: false } : { n: state.cap, of: state.cap, done: true };
+}
+
+/** "ม.1–3" for consecutive grades of one stage, the codes joined otherwise, "ทุกระดับชั้น" for none (no limit). */
+export function gradeSpan(codes: string[]): string {
+  if (codes.length === 0) return "ทุกระดับชั้น";
+  const parsed = codes.map((c) => /^([MPK])(\d+)$/i.exec(c.trim()));
+  if (parsed.some((m) => !m)) return codes.map(gradeShortLabel).join(", ");
+  const stage = parsed[0]![1]!.toUpperCase();
+  const nums = parsed.map((m) => Number(m![2])).sort((a, b) => a - b);
+  const same = parsed.every((m) => m![1]!.toUpperCase() === stage);
+  const run = nums.every((n, i) => i === 0 || n === nums[i - 1]! + 1);
+  if (!same || !run || nums.length < 2) return codes.map(gradeShortLabel).join(", ");
+  return `${gradeShortLabel(`${stage}${nums[0]}`)}–${nums[nums.length - 1]}`;
+}
+
+const THAI_ERRORS: [RegExp, string][] = [
+  [/student has no color/, "นักเรียนคนนี้ยังไม่มีสีในงานนี้"],
+  [/already entered in this event/, "นักเรียนคนนี้ลงรายการนี้แล้ว"],
+  [/team is beyond/, "เลขทีมเกินจำนวนทีมของรายการ"],
+  [/team is full/, "ทีมนี้เต็มแล้ว"],
+  [/cannot be moved/, "เปลี่ยนรายการหรือนักเรียนของแถวนี้ไม่ได้ ให้ลบแล้วเพิ่มใหม่"],
+  [/a team would be over/, "ลดจำนวนทีมหรือผู้เล่นต่อทีมไม่ได้ เพราะมีนักกีฬาลงไว้เกิน ย้ายหรือเอานักกีฬาออกก่อน"],
+  [/already an athlete/, "นักเรียนคนนี้เป็นนักกีฬาอยู่ เอาออกจากรายการก่อนจึงจะเปลี่ยนสีได้"],
+  [/is an athlete in this sports day/, "นักเรียนคนนี้เป็นนักกีฬาอยู่ เอาออกจากรายการก่อนจึงจะเอาออกจากสีได้"],
+];
+/** The database rules of the sports day raise English messages; the screens show them in Thai (anything else is passed through). */
+export function thaiSportsError(message: string): string {
+  return THAI_ERRORS.find(([re]) => re.test(message))?.[1] ?? message;
+}
+
+export type ShrinkAthlete = { id: string; student_id: string; team_no: number; created_at: string };
+export type ShrinkPlan = { moves: { id: string; studentId: string; from: number; to: number }[]; removes: { id: string; studentId: string; from: number }[] };
+
+/**
+ * What it takes to fit an event's athletes into smaller teams (a lower quota and/or team size). Per color, a team keeps its first
+ * `size` athletes (by entry time); the rest, and everyone in a team beyond the quota, move to the first team with room, or are removed
+ * when none has. Athletes without a color are left alone.
+ */
+export function planEventShrink(next: { quota: number; team_size: number | null }, athletes: ShrinkAthlete[], colorOf: Map<string, string>): ShrinkPlan {
+  const cap = next.team_size ?? 1;
+  const plan: ShrinkPlan = { moves: [], removes: [] };
+  const byColor = new Map<string, ShrinkAthlete[]>();
+  for (const a of athletes) {
+    const c = colorOf.get(a.student_id);
+    if (c) byColor.set(c, [...(byColor.get(c) ?? []), a]);
+  }
+  for (const list of byColor.values()) {
+    list.sort((a, b) => a.team_no - b.team_no || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+    const kept = Array.from({ length: next.quota }, () => 0);
+    const displaced: ShrinkAthlete[] = [];
+    for (const a of list) {
+      if (a.team_no <= next.quota && kept[a.team_no - 1]! < cap) kept[a.team_no - 1]! += 1;
+      else displaced.push(a);
+    }
+    for (const a of displaced) {
+      const to = kept.findIndex((n) => n < cap);
+      if (to < 0) plan.removes.push({ id: a.id, studentId: a.student_id, from: a.team_no });
+      else {
+        kept[to]! += 1;
+        plan.moves.push({ id: a.id, studentId: a.student_id, from: a.team_no, to: to + 1 });
+      }
+    }
+  }
+  return plan;
 }

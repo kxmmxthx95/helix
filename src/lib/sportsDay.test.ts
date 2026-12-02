@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { distributeColors, eventLimit, eventWarnings, fillByColor, inkOn, latestPerStudent, teamBadge, teamState, type SportsStudent } from "./sportsDay";
+import { distributeColors, eventLimit, eventWarnings, fillByColor, gradeSpan, planEventShrink, thaiSportsError, inkOn, latestPerStudent, teamBadge, teamState, type SportsStudent } from "./sportsDay";
 
 const mk = (n: number, classroomId: string, prefix: string, from = 0): SportsStudent[] =>
   Array.from({ length: n }, (_, i) => ({ id: `${classroomId}-${prefix}-${from + i}`, prefix, classroomId, gradeLevelId: "g" }));
@@ -65,5 +65,40 @@ describe("sports day logic", () => {
 
   it("individual events: a team is one seat", () => {
     expect(teamState({ quota: 2, team_size: null }, [{ team_no: 2 }]).cap).toBe(1);
+  });
+
+  it("grade span: a run reads as a range, anything else as a list", () => {
+    expect(gradeSpan([])).toBe("ทุกระดับชั้น");
+    expect(gradeSpan(["M1", "M2", "M3"])).toBe("ม.1–3");
+    expect(gradeSpan(["M6", "M4", "M5"])).toBe("ม.4–6");
+    expect(gradeSpan(["M1", "M3"])).toBe("ม.1, ม.3");
+    expect(gradeSpan(["M3"])).toBe("ม.3");
+    expect(gradeSpan(["M3", "P4"])).toBe("ม.3, ป.4");
+  });
+
+  it("database rule messages are shown in Thai, unknown ones pass through", () => {
+    expect(thaiSportsError("team is full")).toBe("ทีมนี้เต็มแล้ว");
+    expect(thaiSportsError("a team would be over the new size or beyond the new team count")).toContain("ลดจำนวนทีม");
+    expect(thaiSportsError("student is an athlete in this sports day, remove the entries first")).toContain("เอาออกจากสี");
+    expect(thaiSportsError("student is already an athlete, remove the entries before changing color")).toContain("เปลี่ยนสี");
+    expect(thaiSportsError("something else")).toBe("something else");
+  });
+
+  it("shrinking: displaced athletes move to the first team with room, then are removed", () => {
+    const at = (id: string, student_id: string, team_no: number, t: number) => ({ id, student_id, team_no, created_at: `2026-01-0${t}` });
+    const colorOf = new Map(["a", "b", "c", "d", "e", "f"].map((s) => [s, "red"]));
+    // red, size 2, six teams: team 1 has a,b; team 2 has c; team 3 has d,e; team 4 has f
+    const athletes = [at("1", "a", 1, 1), at("2", "b", 1, 2), at("3", "c", 2, 3), at("4", "d", 3, 4), at("5", "e", 3, 5), at("6", "f", 4, 6)];
+    // quota 2: team 2 has room for one, so d moves there; e and f have nowhere to go
+    const plan = planEventShrink({ quota: 2, team_size: 2 }, athletes, colorOf);
+    expect(plan.moves).toEqual([{ id: "4", studentId: "d", from: 3, to: 2 }]);
+    expect(plan.removes.map((r) => r.studentId)).toEqual(["e", "f"]);
+    // nothing to do when everything already fits
+    expect(planEventShrink({ quota: 6, team_size: 2 }, athletes, colorOf)).toEqual({ moves: [], removes: [] });
+    // smaller teams: team 1 keeps its first two of three, the third moves to team 2 when it has room
+    const three = [at("1", "a", 1, 1), at("2", "b", 1, 2), at("3", "c", 1, 3)];
+    expect(planEventShrink({ quota: 2, team_size: 2 }, three, colorOf).moves).toEqual([{ id: "3", studentId: "c", from: 1, to: 2 }]);
+    // an athlete without a color is left alone
+    expect(planEventShrink({ quota: 1, team_size: 1 }, [at("9", "zz", 5, 1)], colorOf)).toEqual({ moves: [], removes: [] });
   });
 });

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CalendarIcon, MoreIcon, Plus, PrintIcon, TrashIcon } from "@/components/icons";
+import { MoreIcon, Plus, PrintIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { SportsAthletesTab } from "@/components/SportsAthletesTab";
 import { NO_FILTER, type StudentFilter } from "@/components/SportsBalance";
@@ -26,7 +26,6 @@ const TABS: { key: Tab; label: string }[] = [
   { key: "athletes", label: "นักกีฬา" },
 ];
 const err = (e: unknown) => (e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
-const thaiDate = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("th-TH", { day: "numeric", month: "long", year: "numeric" });
 
 export function SportsDay() {
   const { profile } = useAuth();
@@ -62,13 +61,6 @@ export function SportsDay() {
               <Select value={day?.id ?? ""} onChange={(e) => setDayId(e.target.value)} aria-label="งานกีฬาสี" className="max-w-sm !text-[15px] font-semibold">
                 {days.map((d) => <option key={d.id} value={d.id}>{d.name} (ปี {d.academic_year})</option>)}
               </Select>
-              {day && (
-                <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                  <span>ปีการศึกษา {day.academic_year}</span>
-                  {day.event_date && <><span aria-hidden>·</span><span className="inline-flex items-center gap-1"><CalendarIcon className="h-3.5 w-3.5" />จัดวันที่ {thaiDate(day.event_date)}</span></>}
-                  {data && <><span aria-hidden>·</span><span className="tabular-nums">{students.length} คนในงาน</span></>}
-                </p>
-              )}
             </>
           ) : (
             <h1 className="text-lg font-semibold">กีฬาสี</h1>
@@ -98,7 +90,7 @@ export function SportsDay() {
             ) : active === "students" ? (
               <SportsStudentsTab day={day} data={data} students={students} filter={filter} onFilter={setFilter} />
             ) : active === "events" ? (
-              <SportsEventsTab day={day} data={data} grades={grades} onOpen={(id) => go("athletes", id)} />
+              <SportsEventsTab day={day} data={data} grades={grades} students={students} onOpen={(id) => go("athletes", id)} />
             ) : (
               <SportsAthletesTab data={data} students={students} grades={grades} eventId={params.get("event") ?? ""} onEvent={(id) => go("athletes", id)} />
             )}

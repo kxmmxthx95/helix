@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SportsAthlete, SportsColor, SportsColorMember, SportsDay, SportsEvent } from "@/lib/database.types";
 import { studentAvatarUrl } from "@/hooks/useAvatar";
 import { gradeShortLabel } from "@/lib/gradeLevels";
-import { latestPerStudent, type SportsStudent } from "@/lib/sportsDay";
+import { latestPerStudent, thaiSportsError, type ShrinkPlan, type SportsStudent } from "@/lib/sportsDay";
 import { supabase } from "@/lib/supabase";
 
 // กีฬาสี (worker migration 0004). The hard rules are DB triggers; these hooks only move rows.
@@ -23,7 +23,8 @@ async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ da
 }
 const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
 const fail = (error: unknown) => {
-  throw error instanceof Error ? error : new Error((error as { message?: string })?.message ?? "บันทึกไม่สำเร็จ");
+  const message = error instanceof Error ? error.message : ((error as { message?: string })?.message ?? "บันทึกไม่สำเร็จ");
+  throw new Error(thaiSportsError(message));
 };
 
 export function useSportsDays(departmentId: string | null) {
@@ -182,11 +183,20 @@ export const useRemoveFromColors = () =>
 
 export type SportsEventDraft = Pick<SportsEvent, "name" | "gender" | "kind" | "team_size" | "quota"> & { gradeLevelIds: string[] };
 
+/** `plan` (from planEventShrink) is carried out first, so the event's new, smaller shape never meets an athlete that no longer fits. Not atomic: a failure midway leaves a state that is valid under the old shape. */
 export const useSaveSportsEvent = () =>
-  useSportsMutation(async (v: { id?: string; dayId: string; draft: SportsEventDraft }) => {
+  useSportsMutation(async (v: { id?: string; dayId: string; draft: SportsEventDraft; plan?: ShrinkPlan }) => {
     const { gradeLevelIds, ...row } = v.draft;
     const body = { ...row, name: row.name.trim() };
     let id = v.id;
+    for (const m of v.plan?.moves ?? []) {
+      const { error } = await supabase.from("sports_athletes").update({ team_no: m.to }).eq("id", m.id);
+      if (error) return fail(error);
+    }
+    for (const part of chunks((v.plan?.removes ?? []).map((r) => r.id))) {
+      const { error } = await supabase.from("sports_athletes").delete().in("id", part);
+      if (error) return fail(error);
+    }
     if (id) {
       const { error } = await supabase.from("sports_events").update(body).eq("id", id);
       if (error) return fail(error);

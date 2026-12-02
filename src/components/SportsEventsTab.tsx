@@ -6,11 +6,11 @@ import { ViewToggle, defaultView } from "@/components/ViewToggle";
 import { Chip, ColorBadge, ColorDot, GenderBadge, GradeBadges } from "@/components/SportsParts";
 import { useToast } from "@/components/Toast";
 import { Button, Card, EmptyState, Field, Input, Select } from "@/components/ui";
-import { useDeleteSportsEvent, useSaveSportsEvent, type SportsDayData, type SportsEventDraft, type SportsEventRow } from "@/hooks/useSportsDay";
+import { useDeleteSportsEvent, useSaveSportsEvent, type SportsDayData, type SportsEventDraft, type SportsEventRow, type SportsRosterStudent } from "@/hooks/useSportsDay";
 import type { GradeLevel, SportsColor, SportsDay, SportsEventGender, SportsEventKind } from "@/lib/database.types";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { cn } from "@/lib/utils";
-import { GENDER_LABEL, eventLimit, teamBadge, teamState } from "@/lib/sportsDay";
+import { GENDER_LABEL, eventLimit, planEventShrink, teamBadge, teamState, type ShrinkPlan } from "@/lib/sportsDay";
 
 const err = (e: unknown) => (e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
 const EMPTY: SportsEventDraft = { name: "", gender: "mixed", kind: "individual", team_size: null, quota: 1, gradeLevelIds: [] };
@@ -20,17 +20,33 @@ export const gradesLabel = (ids: string[], grades: GradeLevel[]) => (ids.length 
 export const gradeCodes = (ids: string[], grades: GradeLevel[]) => grades.filter((g) => ids.includes(g.id)).map((g) => g.code);
 export const quotaLabel = (e: Pick<SportsEventRow, "kind" | "quota" | "team_size">) => (e.kind === "team" ? `${e.quota} ทีม (ทีมละ ${e.team_size} คน)` : `${e.quota} คน`);
 
-export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay; data: SportsDayData; grades: GradeLevel[]; onOpen: (eventId: string) => void }) {
+export function SportsEventsTab({ day, data, grades, students, onOpen }: { day: SportsDay; data: SportsDayData; grades: GradeLevel[]; students: SportsRosterStudent[]; onOpen: (eventId: string) => void }) {
   const toast = useToast();
   const del = useDeleteSportsEvent();
+  const save = useSaveSportsEvent();
   const [editing, setEditing] = useState<{ id?: string; draft: SportsEventDraft } | null>(null);
   const [deleting, setDeleting] = useState<SportsEventRow | null>(null);
+  const [pending, setPending] = useState<{ id?: string; draft: SportsEventDraft; plan: ShrinkPlan } | null>(null);
   const [q, setQ] = useState("");
   const [gender, setGender] = useState<SportsEventGender | "">("");
   const [view, setView] = useState<"cards" | "table">(defaultView);
   const colorOf = useMemo(() => new Map(data.members.map((m) => [m.student_id, m.color_id])), [data.members]);
   const entered = (id: string) => data.athletes.filter((a) => a.event_id === id).length;
   const edit = (e: SportsEventRow) => { const { gradeLevelIds, name, gender, kind, team_size, quota } = e; setEditing({ id: e.id, draft: { name, gender, kind, team_size, quota, gradeLevelIds } }); };
+  const names = new Map(students.map((x) => [x.id, x.name]));
+  const doSave = (id: string | undefined, draft: SportsEventDraft, plan?: ShrinkPlan) =>
+    save.mutate({ id, dayId: day.id, draft, plan }, { onSuccess: () => { setEditing(null); setPending(null); }, onError: (e) => { toast(err(e), "error"); setPending(null); } });
+  /** Editing an event down to a smaller shape: show who has to move or leave first, and carry it out once confirmed. */
+  const submit = (draft: SportsEventDraft) => {
+    const id = editing?.id;
+    const plan = id ? planEventShrink(draft, data.athletes.filter((a) => a.event_id === id), colorOf) : { moves: [], removes: [] };
+    if (plan.moves.length || plan.removes.length) setPending({ id, draft, plan });
+    else doSave(id, draft);
+  };
+  const who = (xs: { studentId: string }[], detail: (x: never) => string) => {
+    const shownNames = xs.slice(0, 6).map((x) => `${names.get(x.studentId) ?? "นักเรียน"}${detail(x as never)}`).join(", ");
+    return xs.length > 6 ? `${shownNames} และอีก ${xs.length - 6} คน` : shownNames;
+  };
   /** What a color shows for an event: a team event counts teams (the team being filled), an individual one counts people. */
   const display = (e: SportsEventRow, c: SportsColor) => {
     const mine = data.athletes.filter((a) => a.event_id === e.id && colorOf.get(a.student_id) === c.id);
@@ -115,7 +131,7 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
         </div>
       )}
       {view === "table" && shown.length > 0 && (
-        <Card className="hidden overflow-hidden p-0 lg:block">
+        <div className="hidden overflow-hidden lg:block">
           <div className="table-panel rounded-none border-0 shadow-none">
             <div className="table-panel-scroll scrollbar-hidden">
               <table className="w-full text-[13px]">
@@ -164,9 +180,21 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
               </table>
             </div>
           </div>
-        </Card>
+        </div>
       )}
-      <EventSheet dayId={day.id} value={editing} grades={grades} onClose={() => setEditing(null)} />
+      <EventSheet value={editing} grades={grades} saving={save.isPending} onSubmit={submit} onClose={() => setEditing(null)} />
+      <ConfirmDialog
+        open={!!pending}
+        title="ปรับนักกีฬาให้พอดีกับขนาดใหม่?"
+        description={pending ? [
+          pending.plan.moves.length ? `ย้ายไปทีมที่ว่าง ${pending.plan.moves.length} คน: ${who(pending.plan.moves, (m: { from: number; to: number }) => ` (ทีม ${m.from} → ${m.to})`)}` : "",
+          pending.plan.removes.length ? `เอาออกจากรายการ ${pending.plan.removes.length} คน (ไม่มีทีมว่าง): ${who(pending.plan.removes, (r: { from: number }) => ` (ทีม ${r.from})`)}` : "",
+        ].filter(Boolean).join(" · ") : undefined}
+        confirmLabel="ยืนยันและบันทึก"
+        pending={save.isPending}
+        onCancel={() => setPending(null)}
+        onConfirm={() => pending && doSave(pending.id, pending.draft, pending.plan)}
+      />
       <ConfirmDialog
         open={!!deleting}
         title={`ลบรายการ ${deleting?.name ?? ""}?`}
@@ -179,9 +207,7 @@ export function SportsEventsTab({ day, data, grades, onOpen }: { day: SportsDay;
   );
 }
 
-function EventSheet({ dayId, value, grades, onClose }: { dayId: string; value: { id?: string; draft: SportsEventDraft } | null; grades: GradeLevel[]; onClose: () => void }) {
-  const toast = useToast();
-  const save = useSaveSportsEvent();
+function EventSheet({ value, grades, saving, onSubmit, onClose }: { value: { id?: string; draft: SportsEventDraft } | null; grades: GradeLevel[]; saving: boolean; onSubmit: (draft: SportsEventDraft) => void; onClose: () => void }) {
   const [d, setD] = useState<SportsEventDraft>(EMPTY);
   const [seen, setSeen] = useState<typeof value>(null);
   if (value !== seen) {
@@ -196,7 +222,7 @@ function EventSheet({ dayId, value, grades, onClose }: { dayId: string; value: {
       open={!!value}
       onOpenChange={(o) => !o && onClose()}
       title={value?.id ? "แก้ไขรายการ" : "เพิ่มรายการแข่งขัน"}
-      footer={<Button className="w-full" disabled={!valid || save.isPending} onClick={() => save.mutate({ id: value?.id, dayId, draft: d }, { onSuccess: onClose, onError: (e) => toast(err(e), "error") })}>บันทึก</Button>}
+      footer={<Button className="w-full" disabled={!valid || saving} onClick={() => onSubmit(d)}>บันทึก</Button>}
     >
       <div className="space-y-3">
         <Field label="ชื่อรายการ" required><Input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="เช่น วิ่ง 100 ม." /></Field>
