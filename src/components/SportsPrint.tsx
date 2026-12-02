@@ -29,7 +29,7 @@ export function SportsPrintSheet({ mode, day, data, students, grades, onDone }: 
             <h1 style={{ fontSize: 20, fontWeight: 700, textAlign: "center" }}>รายชื่อนักเรียน {c.name}</h1>
             <div style={{ height: 8, background: c.hex, margin: "6px 0" }} />
             <p style={{ textAlign: "center", marginBottom: 8 }}>{title}</p>
-            {table(students.filter((s) => colorOf.get(s.id) === c.id).map((s) => ({ code: s.code, name: s.name, room: s.classroomName })))}
+            {table(students.filter((s) => colorOf.get(s.id) === c.id).map((s) => ({ code: s.code, name: s.name, room: s.room })))}
           </div>
         ))
       : data.events.map((e) => (
@@ -42,7 +42,7 @@ export function SportsPrintSheet({ mode, day, data, students, grades, onDone }: 
               return (
                 <div key={c.id} style={{ marginBottom: 10, breakInside: "avoid" }}>
                   <div style={{ fontWeight: 700, marginBottom: 2 }}><span style={{ display: "inline-block", width: 12, height: 12, background: c.hex, marginRight: 6 }} />{c.name} ({mine.length}/{eventLimit(e)})</div>
-                  {mine.length ? table(mine.map((s) => ({ code: s.code, name: s.name, room: s.classroomName }))) : <div style={{ fontSize: 13 }}>—</div>}
+                  {mine.length ? table(mine.map((s) => ({ code: s.code, name: s.name, room: s.room }))) : <div style={{ fontSize: 13 }}>—</div>}
                 </div>
               );
             })}
