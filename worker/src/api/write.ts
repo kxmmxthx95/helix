@@ -153,7 +153,7 @@ function deleteStatements(r: WriteRequest, p: NonNullable<ReturnType<typeof writ
   return [{ sql: `DELETE FROM ${q(r.table)} WHERE rowid IN (SELECT "__row".rowid FROM ${q(r.table)} AS "__row" WHERE ${visible.sql})${returning(r.table, r)}`, params: visible.params, ret: !!r.returning }];
 }
 
-function mapError(e: unknown): never {
+export function mapError(e: unknown): never {
   const m = String((e as Error)?.message ?? e);
   if (/malformed JSON/i.test(m)) throw new ApiFailure(403, "42501", "new row violates row-level security policy");
   if (/integer overflow/i.test(m)) throw new ApiFailure(406, "PGRST116", "JSON object requested, multiple (or no) rows returned");
@@ -162,6 +162,8 @@ function mapError(e: unknown): never {
   if (/NOT NULL constraint/i.test(m)) throw new ApiFailure(400, "23502", "null value in column violates not-null constraint");
   if (/CHECK constraint/i.test(m)) throw new ApiFailure(400, "23514", "new row violates check constraint");
   if (/ON CONFLICT clause does not match/i.test(m)) throw new ApiFailure(400, "42P10", "there is no unique or exclusion constraint matching the ON CONFLICT specification");
+  // a RAISE(ABORT, '…') from a trigger reaches us as "D1_ERROR: <message>: SQLITE_CONSTRAINT…": answer 400 P0001 with the message (as a Postgres `raise exception`), not a bare 500
+  if (/SQLITE_CONSTRAINT/.test(m)) throw new ApiFailure(400, "P0001", m.replace(/^D1_ERROR: /, "").replace(/: SQLITE_CONSTRAINT.*$/, "").trim());
   throw e;
 }
 

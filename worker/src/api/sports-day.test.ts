@@ -125,4 +125,17 @@ describe("sports day (กีฬาสี)", () => {
     expect(() => run("UPDATE sports_events SET team_size = 1 WHERE id = 'foot'")).toThrow(/a team would be over/);
     run("UPDATE sports_events SET team_size = 3 WHERE id = 'foot'");
   });
+
+  it("once the displaced athletes are moved or removed, the smaller shape is accepted", () => {
+    for (const s of ["s1", "s2", "s3"]) member(s, "red");
+    run("UPDATE sports_events SET quota = 3 WHERE id = 'foot'");
+    athlete("foot", "s1", 1);
+    athlete("foot", "s2", 2);
+    athlete("foot", "s3", 3);
+    expect(() => run("UPDATE sports_events SET quota = 1 WHERE id = 'foot'")).toThrow(/a team would be over/);
+    run("UPDATE sports_athletes SET team_no = 1 WHERE student_id = 's2'"); // moved into team 1 (size 2 has room)
+    run("DELETE FROM sports_athletes WHERE student_id = 's3'"); // no room left: removed
+    run("UPDATE sports_events SET quota = 1 WHERE id = 'foot'");
+    expect((raw.prepare("SELECT quota FROM sports_events WHERE id = 'foot'").get() as { quota: number }).quota).toBe(1);
+  });
 });

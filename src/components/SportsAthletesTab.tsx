@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
 import { Search, X } from "@/components/icons";
-import { Chip, ColorDot, RoomBadge } from "@/components/SportsParts";
+import { Chip, ColorDot, GenderBadge, RoomBadge } from "@/components/SportsParts";
 import { useToast } from "@/components/Toast";
 import { Avatar, Card, EmptyState, Input, Select } from "@/components/ui";
-import { gradesLabel, quotaLabel } from "@/components/SportsEventsTab";
+import { gradeCodes, gradesLabel, quotaLabel } from "@/components/SportsEventsTab";
 import { useAddAthlete, useMoveAthlete, useRemoveAthlete, type SportsDayData, type SportsRosterStudent } from "@/hooks/useSportsDay";
 import type { GradeLevel, SportsAthlete } from "@/lib/database.types";
-import { GENDER_LABEL, eventLimit, eventWarnings, teamBadge, teamState } from "@/lib/sportsDay";
+import { GENDER_LABEL, eventLimit, eventWarnings, gradeSpan, teamBadge, teamState } from "@/lib/sportsDay";
 import { cn } from "@/lib/utils";
 
 const err = (e: unknown) => (e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
@@ -46,6 +46,11 @@ export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: 
     return { n: complete, of: e.quota * data.colors.length };
   };
   const top = progress(event);
+  /** How far one color is in an event, 0..1: complete teams over the quota for a team event, people over seats for an individual one. */
+  const colorRatio = (e: typeof event, colorId: string) => {
+    const athletes = data.athletes.filter((a) => a.event_id === e.id && colorOf.get(a.student_id) === colorId);
+    return e.kind === "team" ? teamState(e, athletes).complete / e.quota : Math.min(1, athletes.length / eventLimit(e));
+  };
   const color = data.colors.find((c) => c.id === colorId) ?? data.colors[0]!;
   const mine = colorAthletes(color.id);
   const st = teamState(event, mine);
@@ -119,15 +124,25 @@ export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: 
           {rail.map((e) => {
             const { n, of: cap } = progress(e);
             const on = e.id === event.id;
+            const done = n >= cap;
             return (
               <li key={e.id} className="shrink-0 lg:shrink">
-                <button type="button" aria-current={on} onClick={() => onEvent(e.id)} className={cn("flex w-full min-w-[10rem] flex-col gap-1 rounded-xl border px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-accent bg-accent-soft" : "border-border bg-card hover:bg-muted")}>
-                  <span className={cn("truncate text-sm font-medium", on && "text-accent")}>{e.name}</span>
-                  <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="min-w-0 flex-1 truncate">{GENDER_LABEL[e.gender]} · {gradesLabel(e.gradeLevelIds, grades)}</span>
-                    <span className="tabular-nums">{n}/{cap}</span>
+                <button type="button" aria-current={on} onClick={() => onEvent(e.id)} className={cn("flex w-full min-w-[12rem] flex-col gap-2 rounded-xl border px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring", on ? "border-accent bg-accent-soft" : "border-border bg-card hover:bg-muted")}>
+                  <span className="flex items-start gap-2">
+                    <span className={cn("min-w-0 flex-1 text-sm font-semibold leading-snug", on && "text-accent")}>{e.name}</span>
+                    {done ? <span className="shrink-0 rounded-full bg-success/10 px-2 py-0.5 text-[11px] font-medium text-success">ครบ</span> : <span className="shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground">{n}/{cap}</span>}
                   </span>
-                  <span className="h-1 overflow-hidden rounded-full bg-secondary"><span className="block h-full rounded-full bg-foreground/60" style={{ width: `${Math.min(100, (n / cap) * 100)}%` }} /></span>
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <GenderBadge gender={e.gender} label={GENDER_LABEL[e.gender]} />
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">{e.kind === "team" ? `ทีมละ ${e.team_size} คน` : "เดี่ยว"} · {gradeSpan(gradeCodes(e.gradeLevelIds, grades))}</span>
+                  </span>
+                  <span className="flex gap-1" role="img" aria-label={data.colors.map((c) => `${c.name} ${Math.round(colorRatio(e, c.id) * 100)}%`).join(", ")}>
+                    {data.colors.map((c) => (
+                      <span key={c.id} className="h-1.5 flex-1 overflow-hidden rounded-full bg-secondary">
+                        <span className="block h-full rounded-full transition-[width] duration-500 motion-reduce:transition-none" style={{ width: `${colorRatio(e, c.id) * 100}%`, background: c.hex }} />
+                      </span>
+                    ))}
+                  </span>
                 </button>
               </li>
             );

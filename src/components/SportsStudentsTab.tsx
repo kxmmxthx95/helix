@@ -3,7 +3,7 @@ import { Search, X } from "@/components/icons";
 import { NO_COLOR, NO_FILTER, type StudentFilter } from "@/components/SportsBalance";
 import { ColorPill, GenderChip, RoomBadge } from "@/components/SportsParts";
 import { useToast } from "@/components/Toast";
-import { Avatar, Button, Card, EmptyState, Input, Select } from "@/components/ui";
+import { Avatar, Button, EmptyState, Input, Select } from "@/components/ui";
 import { compareRooms, useAssignColors, useRemoveFromColors, type SportsDayData, type SportsRosterStudent } from "@/hooks/useSportsDay";
 import type { SportsDay } from "@/lib/database.types";
 import { gradeShortLabel } from "@/lib/gradeLevels";
@@ -46,7 +46,7 @@ export function SportsStudentsTab({ day, data, students, filter, onFilter }: { d
 
   return (
     <div className="space-y-4">
-      <Card className="overflow-hidden p-0">
+      <div className="overflow-hidden">
         <div className="toolbar border-b border-border px-4 py-3">
           <h2 className="mr-auto text-[15px] font-semibold">รายชื่อนักเรียน <span className="font-normal tabular-nums text-muted-foreground">{filtered ? `${rows.length} / ${students.length}` : students.length}</span></h2>
           <Select value={filter.grade} onChange={(e) => set({ grade: e.target.value, room: "" })} aria-label="ระดับชั้น" className="w-full sm:w-36">
@@ -136,7 +136,7 @@ export function SportsStudentsTab({ day, data, students, filter, onFilter }: { d
             {rows.length > shown && <div className="border-t border-border py-3 text-center"><Button size="sm" variant="outline" onClick={() => setShown((n) => n + PAGE)}>แสดงเพิ่ม ({shown} จาก {rows.length})</Button></div>}
           </>
         )}
-      </Card>
+      </div>
 
       {picked.size > 0 && (
         <div role="region" aria-label="ย้ายนักเรียนที่เลือก" className="sticky bottom-3 z-20 mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl bg-raised p-2 pl-4 shadow-float animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none">

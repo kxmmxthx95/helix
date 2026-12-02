@@ -61,7 +61,7 @@ it("renders the three tabs and the print sheet from one dataset", async () => {
   const filtered = await render(<SportsStudentsTab day={day} data={data} students={students} filter={{ ...NO_FILTER, color: "none" }} onFilter={() => {}} />);
   expect(filtered.textContent).toContain("เด็กหญิงสมหญิง"); // s2 has no color
   expect(filtered.textContent).not.toContain("เด็กชายสมชาย");
-  const events = await render(<SportsEventsTab day={day} data={data} grades={grades} onOpen={() => {}} />);
+  const events = await render(<SportsEventsTab day={day} data={data} grades={grades} students={students} onOpen={() => {}} />);
   expect(events.textContent).toContain("วิ่ง 100 ม. หญิง");
   expect(events.textContent).toContain("2 คน");
   await act(async () => events.querySelector<HTMLButtonElement>('button[aria-label="มุมมองตาราง"]')!.click());
