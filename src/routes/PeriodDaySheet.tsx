@@ -53,6 +53,8 @@ function DayList({ day, open, onPick }: { day: SheetDay; open: boolean; onPick: 
   const isToday = day.date === todayIso();
   const nowMin = bangkokMinutes(new Date());
   const takenCount = day.periods.filter((p) => taken.has(p.entryId)).length;
+  // Red only once a period has ended without being checked; before that it is just progress.
+  const overdue = isToday && day.periods.some((p) => !taken.has(p.entryId) && nowMin >= minutesOf(p.time.split("–")[1] ?? ""));
   return (
     <section>
       <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
@@ -62,7 +64,7 @@ function DayList({ day, open, onPick }: { day: SheetDay; open: boolean; onPick: 
             {thaiDate(day.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })}
           </span>
         </h3>
-        <span className={cn("shrink-0 text-xs", !isToday ? "text-muted-foreground" : takenCount === day.periods.length ? "text-success" : "text-destructive")}>
+        <span className={cn("shrink-0 text-xs tabular-nums", !isToday ? "text-muted-foreground" : takenCount === day.periods.length ? "text-success" : overdue ? "text-destructive" : "text-muted-foreground")}>
           {isToday ? `เช็คแล้ว ${takenCount}/${day.periods.length} คาบ` : `${day.periods.length} คาบ`}
         </span>
       </div>
@@ -72,38 +74,52 @@ function DayList({ day, open, onPick }: { day: SheetDay; open: boolean; onPick: 
           const started = !isToday || nowMin >= minutesOf(from);
           const current = isToday && started && nowMin < minutesOf(to);
           const done = taken.has(p.entryId);
-          const status = done ? null : !started ? "ยังไม่ถึงเวลา" : isToday ? (current ? "กำลังสอน · รอเช็คชื่อ" : "รอเช็คชื่อ") : null;
+          const waiting = isToday && started && !current && !done;
           return (
             <li key={p.entryId}>
               <button
                 type="button"
                 disabled={!started}
                 onClick={() => onPick(p.entryId)}
-                className="relative flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-not-allowed disabled:hover:bg-card"
+                className="flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent disabled:cursor-not-allowed disabled:hover:bg-card"
               >
-                <span aria-hidden className="absolute inset-y-3 left-0 w-1 rounded-r-full" style={{ backgroundColor: p.hex }} />
-                <span className="min-w-0 flex-1">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base font-semibold tabular-nums",
+                    !started ? "bg-muted text-muted-foreground" : current ? "bg-accent text-accent-foreground" : done ? "bg-success/15 text-success" : "bg-muted text-foreground",
+                  )}
+                >
+                  {p.ordinal}
+                </span>
+                <span className={cn("min-w-0 flex-1", !started && "opacity-60")}>
                   <span className="block break-words text-[15px] font-medium leading-snug text-foreground">{p.subjectName}</span>
-                  <span className="mt-1.5 flex flex-col items-start gap-1">
-                    <span
-                      style={{ "--tint": p.hex } as React.CSSProperties}
-                      className="rounded-md border border-[var(--tint)] bg-card px-2 py-0.5 text-xs font-medium text-[color-mix(in_srgb,var(--tint)_55%,hsl(var(--foreground)))]"
-                    >
-                      {p.subjectCode}
-                    </span>
-                    <span className={cn("rounded-md border border-current bg-card px-2 py-0.5 text-xs font-medium", levelTone(p.room).replace(/bg-\S+/g, ""))}>{p.room}</span>
-                    <span className="rounded-md border border-accent bg-card px-2 py-0.5 text-xs font-medium text-accent">
-                      คาบ {p.ordinal} · {p.time}
-                    </span>
+                  <span
+                    style={{ "--tint": p.hex } as React.CSSProperties}
+                    className="mt-1 inline-flex rounded-md bg-[color-mix(in_srgb,var(--tint)_18%,transparent)] px-1.5 py-0.5 text-xs font-medium tabular-nums text-[color-mix(in_srgb,var(--tint)_55%,hsl(var(--foreground)))]"
+                  >
+                    {p.subjectCode}
                   </span>
-                  {status && <span className={cn("mt-1.5 block text-[13px]", current ? "text-accent" : "text-muted-foreground")}>{status}</span>}
+                  <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span className="tabular-nums">{p.time}</span>
+                    <span className={cn("rounded-md px-1.5 py-0.5 font-medium", levelTone(p.room))}>{p.room}</span>
+                  </span>
                 </span>
                 {done ? (
                   <span role="img" aria-label="เช็คแล้ว" className="shrink-0 text-success">
                     <CheckmarkCircleIcon className="h-5 w-5" />
                   </span>
                 ) : (
-                  <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  <span className="flex shrink-0 items-center gap-1 text-xs">
+                    {!started ? (
+                      <span className="text-muted-foreground">ยังไม่ถึงเวลา</span>
+                    ) : current ? (
+                      <span className="rounded-full bg-accent/15 px-2 py-0.5 font-medium text-accent">กำลังสอน</span>
+                    ) : waiting ? (
+                      <span className="text-warning">รอเช็คชื่อ</span>
+                    ) : null}
+                    {started && <ChevronForward className="h-4 w-4 text-muted-foreground" />}
+                  </span>
                 )}
               </button>
             </li>
