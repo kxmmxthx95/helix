@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { Search, X } from "@/components/icons";
-import { Chip, ColorDot, GenderBadge, RoomBadge } from "@/components/SportsParts";
+import { Chip, ColorDot, GenderBadge, GradeBadges, RoomBadge } from "@/components/SportsParts";
 import { useToast } from "@/components/Toast";
 import { Avatar, Card, EmptyState, Input, Select } from "@/components/ui";
-import { gradeCodes, gradesLabel, quotaLabel } from "@/components/SportsEventsTab";
-import { useAddAthlete, useMoveAthlete, useRemoveAthlete, type SportsDayData, type SportsRosterStudent } from "@/hooks/useSportsDay";
+import { gradeCodes } from "@/components/SportsEventsTab";
+import { useAddAthlete, useRemoveAthlete, type SportsDayData, type SportsRosterStudent } from "@/hooks/useSportsDay";
 import type { GradeLevel, SportsAthlete } from "@/lib/database.types";
 import { GENDER_LABEL, eventLimit, eventWarnings, gradeSpan, teamBadge, teamState } from "@/lib/sportsDay";
 import { cn } from "@/lib/utils";
@@ -15,7 +15,6 @@ const SLOTS = 4; // empty seats drawn per color; the rest are counted
 export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: { data: SportsDayData; students: SportsRosterStudent[]; grades: GradeLevel[]; eventId: string; onEvent: (id: string) => void }) {
   const toast = useToast();
   const add = useAddAthlete();
-  const move = useMoveAthlete();
   const remove = useRemoveAthlete();
   const [search, setSearch] = useState<Record<string, string>>({});
   const [colorId, setColorId] = useState("");
@@ -35,7 +34,6 @@ export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: 
   const isTeam = event.kind === "team";
   const here = data.athletes.filter((a) => a.event_id === event.id);
   const entered = new Set(here.map((a) => a.student_id));
-  const seats = limit * data.colors.length;
   const rail = data.events.filter((e) => !q.trim() || e.name.toLowerCase().includes(q.trim().toLowerCase()));
   const colorAthletes = (colorId: string): SportsAthlete[] => here.filter((a) => colorOf.get(a.student_id) === colorId);
   /** Progress of an event as one number pair: team events count complete teams, individual events count people. */
@@ -45,7 +43,6 @@ export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: 
     const complete = data.colors.reduce((sum, c) => sum + teamState(e, athletes.filter((a) => colorOf.get(a.student_id) === c.id)).complete, 0);
     return { n: complete, of: e.quota * data.colors.length };
   };
-  const top = progress(event);
   /** How far one color is in an event, 0..1: complete teams over the quota for a team event, people over seats for an individual one. */
   const colorRatio = (e: typeof event, colorId: string) => {
     const athletes = data.athletes.filter((a) => a.event_id === e.id && colorOf.get(a.student_id) === colorId);
@@ -88,20 +85,6 @@ export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: 
           {times > 1 && <Chip>ลง {times} รายการ</Chip>}
           {s && <RoomBadge label={s.room} gradeCode={s.gradeCode} />}
         </div>
-        {isTeam && (
-          <Select
-            aria-label={`ทีมของ ${s?.name ?? "นักเรียน"}`}
-            value={String(a.team_no)}
-            disabled={move.isPending}
-            className="w-28 shrink-0"
-            onChange={(e) => move.mutate({ id: a.id, teamNo: Number(e.target.value) }, { onError: err2 })}
-          >
-            {Array.from({ length: event.quota }, (_, k) => {
-              const others = st.counts[k]! - (a.team_no === k + 1 ? 1 : 0);
-              return <option key={k} value={k + 1} disabled={others >= st.cap && a.team_no !== k + 1}>ทีม {k + 1}</option>;
-            })}
-          </Select>
-        )}
         <button type="button" aria-label={`เอา ${s?.name ?? "นักเรียน"} ออก`} className="tappable rounded-md p-1.5 text-muted-foreground outline-none hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" disabled={remove.isPending} onClick={() => remove.mutate(a.id, { onError: err2 })}><X className="h-4 w-4" /></button>
       </li>
     );
@@ -154,12 +137,8 @@ export function SportsAthletesTab({ data, students, grades, eventId, onEvent }: 
         <div>
           <h2 className="text-lg font-semibold">{event.name}</h2>
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            <Chip>{GENDER_LABEL[event.gender]}</Chip>
-            <Chip>{gradesLabel(event.gradeLevelIds, grades)}</Chip>
-            <Chip>สีละ {quotaLabel(event)}</Chip>
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {isTeam ? `ทีมครบ ${top.n} จาก ${top.of} ทีม · ผู้เล่น ${here.length} คน` : `ลงแล้ว ${here.length} จาก ${seats} ที่นั่ง`}
-            </span>
+            <GenderBadge gender={event.gender} label={GENDER_LABEL[event.gender]} />
+            <GradeBadges codes={gradeCodes(event.gradeLevelIds, grades)} />
           </div>
         </div>
 
