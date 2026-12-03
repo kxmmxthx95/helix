@@ -113,6 +113,7 @@ export function Timetable() {
   const [periodSettingsOpen, setPeriodSettingsOpen] = useState(false);
   const [roomsOpen, setRoomsOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [freeOpen, setFreeOpen] = useState(false);
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [pinnedVersion, setPinnedVersion] = useState(""); // "" = the timetable in force today
 
@@ -229,6 +230,7 @@ export function Timetable() {
 
         {departmentId && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <ToolButton icon={Users} label="ครูว่างคาบนี้" onClick={() => setFreeOpen(true)} />
             <ToolButton icon={DownloadOutlineIcon} label="ส่งออก PDF" onClick={() => setExportOpen(true)} />
             {mayEditHere && <ToolButton icon={SettingsOutlineIcon} label="ตั้งค่าคาบเวลา" onClick={() => setPeriodSettingsOpen(true)} />}
             {mayEdit && (
@@ -263,6 +265,17 @@ export function Timetable() {
 
       {departmentId && mayEdit && (
         <TimetableVersionsSheet open={versionsOpen} onOpenChange={setVersionsOpen} departmentId={departmentId} onOpen={setPinnedVersion} />
+      )}
+
+      {departmentId && (
+        <FreeTeachersSheet
+          open={freeOpen}
+          onOpenChange={setFreeOpen}
+          departmentId={departmentId}
+          academicYear={academicYear}
+          term={scheduleTerm}
+          teachers={teachers}
+        />
       )}
 
       {departmentId && (
@@ -1121,7 +1134,7 @@ function TeacherWorkspace({
             {tab === "hours" && (
               <div className="space-y-3 rounded-xl border border-border bg-card p-4">
                 <p className="text-sm text-muted-foreground">
-                  จัดลงตารางแล้ว <span className="font-semibold text-foreground">{entries.length}</span> จาก{" "}
+                  จัดลงตารางแล้ว <span className="font-semibold text-foreground">{countPlacedSlots(entries)}</span> จาก{" "}
                   <span className="font-semibold text-foreground">{mine?.periods ?? 0}</span> คาบ/สัปดาห์
                 </p>
                 <ul className="space-y-2">
@@ -2191,6 +2204,92 @@ function PlaceSheet({
             </li>
           )}
         </ul>
+      </div>
+    </Sheet>
+  );
+}
+
+/** Pick a day and a teaching period: every teacher of the department with no class in that slot. */
+function FreeTeachersSheet({
+  open,
+  onOpenChange,
+  departmentId,
+  academicYear,
+  term,
+  teachers,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  departmentId: string;
+  academicYear: number;
+  term: number | null;
+  teachers: ProfileRow[];
+}) {
+  const { data: periods = [] } = useDepartmentPeriods(departmentId);
+  const { data: entries = [], isLoading } = useDepartmentSchedule(departmentId, academicYear, term, open);
+  const { data: assignments = [] } = useDepartmentTeachingAssignments(departmentId, academicYear, term);
+  const { data: externals = [] } = useExternalTeachers();
+  const [day, setDay] = useState(1);
+  const [pickedNo, setPickedNo] = useState<number | null>(null);
+
+  // Same numbering as the grid: teaching periods counted across the days, so "คาบ 3" means the same row everywhere.
+  const teachingNos = [...new Set(periods.filter((p) => p.period_type === "teaching").map((p) => p.period_no))].sort((a, b) => a - b);
+  const periodNo = pickedNo ?? teachingNos[0] ?? 0;
+  const labelOf = (no: number) => teachingNos.indexOf(no) + 1;
+
+  const busy = new Set(entries.filter((e) => e.day_of_week === day && e.period_no === periodNo).flatMap((e) => whoKey(e.teaching_assignment) ?? []));
+  const usedExternals = new Set(assignments.flatMap((a) => (a.external_teacher_id ? [a.external_teacher_id] : [])));
+  const roster = [
+    ...teachers.map((t) => ({ key: t.id, name: profileFullName(t) })),
+    ...externals.filter((x) => usedExternals.has(x.id)).map((x) => ({ key: EXT + x.id, name: x.name })),
+  ];
+  const free = roster.filter((t) => !busy.has(t.key)).sort((a, b) => a.name.localeCompare(b.name, "th"));
+
+  return (
+    <Sheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title="ครูว่างคาบนี้"
+      description="เลือกวันและคาบ เพื่อดูครูที่ไม่มีคาบสอนในเวลานั้น"
+    >
+      <div className="space-y-4">
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="วัน">
+            <Select value={day} onChange={(e) => setDay(Number(e.target.value))}>
+              {ALL_DAYS.map((d) => (
+                <option key={d} value={d}>
+                  {DAY_LABEL[d]}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="คาบ">
+            <Select value={periodNo} onChange={(e) => setPickedNo(Number(e.target.value))}>
+              {teachingNos.map((no) => (
+                <option key={no} value={no}>
+                  คาบ {labelOf(no)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+
+        {isLoading ? (
+          <Spinner />
+        ) : free.length === 0 ? (
+          <p className="rounded-xl bg-muted px-3 py-4 text-center text-sm text-muted-foreground">ไม่มีครูว่างในคาบนี้</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-xl border border-border">
+            {free.map((t) => (
+              <li key={t.key} className="px-3 py-2 text-sm">
+                {t.name}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="text-xs text-muted-foreground">
+          ว่าง {free.length} จาก {roster.length} คน
+        </p>
       </div>
     </Sheet>
   );
