@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MoreIcon, Plus, PrintIcon, TrashIcon } from "@/components/icons";
+import { FitnessIcon, FlagIcon, GraduationCap, MoreIcon, PaletteIcon, Plus, PrintIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { SportsAthletesTab } from "@/components/SportsAthletesTab";
 import { NO_FILTER, type StudentFilter } from "@/components/SportsBalance";
@@ -19,11 +19,11 @@ import type { SportsDay as SportsDayRow } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
 
 type Tab = "colors" | "students" | "events" | "athletes";
-const TABS: { key: Tab; label: string }[] = [
-  { key: "colors", label: "สี" },
-  { key: "students", label: "นักเรียน" },
-  { key: "events", label: "รายการแข่งขัน" },
-  { key: "athletes", label: "นักกีฬา" },
+const TABS: { key: Tab; label: string; Icon: typeof PaletteIcon }[] = [
+  { key: "colors", label: "สี", Icon: PaletteIcon },
+  { key: "students", label: "นักเรียน", Icon: GraduationCap },
+  { key: "events", label: "รายการแข่งขัน", Icon: FlagIcon },
+  { key: "athletes", label: "นักกีฬา", Icon: FitnessIcon },
 ];
 const err = (e: unknown) => (e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
 
@@ -77,6 +77,7 @@ export function SportsDay() {
           <div role="tablist" aria-label="ส่วนของงานกีฬาสี" className="flex gap-1 border-b border-border">
             {TABS.map((t) => (
               <button key={t.key} id={`sd-tab-${t.key}`} role="tab" aria-selected={active === t.key} aria-controls="sd-panel" onClick={() => go(t.key)} className={cn("-mb-px flex flex-1 items-center justify-center gap-1.5 border-b-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", active === t.key ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+                <t.Icon className="h-4 w-4" />
                 {t.label}
                 {counts[t.key] != null && <span className={cn("rounded-full px-1.5 text-xs tabular-nums", active === t.key ? "bg-secondary" : "bg-muted")}>{counts[t.key]}</span>}
               </button>
