@@ -162,6 +162,8 @@ def parse_cond(text: str) -> exp.Expression:
     text = re.sub(r"\(([\w.]+(?:\s*,\s*[\w.]+)+)\)\s+(is\s+(?:not\s+)?distinct\s+from)\s+\(([\w.]+(?:\s*,\s*[\w.]+)+)\)", rowcmp, text, flags=re.I)
     text = re.sub(r"starts_with\(\s*([^,()]+?)\s*,\s*([^()]+?)\s*\)", r"(substr(\1, 1, length(\2)) = \2)", text, flags=re.I)
     text = re.sub(r"\btime\s+'([\d:]+)'", r"'\1'", text, flags=re.I)
+    # `x::time` -> the HH:MM text of x (a plain cast leaves the full datetime, which then compares wrongly against '08:00')
+    text = re.sub(r"\b(\w+)::time\b", r"strftime('%H:%M', \1)", text, flags=re.I)
     return sqlglot.parse_one(f"SELECT 1 WHERE {text}", read="postgres").args["where"].this
 
 
