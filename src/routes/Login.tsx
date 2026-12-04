@@ -13,14 +13,6 @@ const inputClass =
 export function Login() {
   const { signIn, resetPassword } = useAuth();
   const [mode, setMode] = useState<Mode>("signin");
-  // Login is always dark, but html bg follows the app theme (--shell, light = #f2f2f7):
-  // iOS bars/strips outside the fixed layer would show light. Force black while mounted.
-  useEffect(() => {
-    const els = [document.documentElement, document.body];
-    const prev = els.map((e) => e.style.backgroundColor);
-    for (const e of els) e.style.backgroundColor = "#000";
-    return () => els.forEach((e, i) => (e.style.backgroundColor = prev[i] ?? ""));
-  }, []);
   const [loginId, setLoginId] = useState("");
   const [password, setPassword] = useState("");
   const [nationalId, setNationalId] = useState("");
@@ -71,7 +63,7 @@ export function Login() {
 
   return (
     // Login is always light-on-iridescence (dark ink on a bright shader); ignores app ThemeProvider.
-    <div className="fixed inset-0 flex flex-col overflow-hidden overscroll-none bg-black shadow-[0_0_0_100vmax_#000]">
+    <div className="login-screen relative isolate flex min-h-full flex-col">
       <div className="pointer-events-none absolute inset-0" aria-hidden>
         <Suspense fallback={null}>
           <Iridescence
@@ -83,7 +75,7 @@ export function Login() {
         </Suspense>
       </div>
 
-      <div className="relative z-10 flex flex-1 items-center justify-center px-5">
+      <div className="login-screen-content relative flex flex-1 items-center justify-center">
         <motion.div
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}

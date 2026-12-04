@@ -591,6 +591,18 @@
   }
 }
 
+/* iOS can use the document background for areas outside the web app viewport. */
+:is(html, body):has(.login-screen) {
+  background-color: #79bff0;
+}
+
+.login-screen-content {
+  padding: max(1.25rem, env(safe-area-inset-top, 0px))
+    max(1.25rem, env(safe-area-inset-right, 0px))
+    max(1.25rem, env(safe-area-inset-bottom, 0px))
+    max(1.25rem, env(safe-area-inset-left, 0px));
+}
+
 /* Safe-area helpers for the fixed shell (viewport-fit=cover + iOS island / home indicator) */
 .pb-safe {
   padding-bottom: env(safe-area-inset-bottom, 0px);
