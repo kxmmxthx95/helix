@@ -64,7 +64,7 @@ export function Login() {
   return (
     // Login is always light-on-iridescence (dark ink on a bright shader); ignores app ThemeProvider.
     <div className="login-screen relative isolate flex min-h-full flex-col">
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
+      <div className="login-screen-background pointer-events-none absolute inset-0" aria-hidden>
         <Suspense fallback={null}>
           <Iridescence
             color="#8099cc"

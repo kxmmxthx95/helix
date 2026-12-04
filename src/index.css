@@ -596,6 +596,24 @@
   background-color: #79bff0;
 }
 
+@media (display-mode: standalone) and (pointer: coarse) {
+  .login-screen-background {
+    /* Fade the shader into the document color that iOS paints beyond the viewport. */
+    --edge-fade: clamp(2rem, 8svh, 5rem);
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      rgb(0 0 0 / 16%) calc(var(--edge-fade) * 0.25),
+      rgb(0 0 0 / 84%) calc(var(--edge-fade) * 0.75),
+      #000 var(--edge-fade),
+      #000 calc(100% - var(--edge-fade)),
+      rgb(0 0 0 / 84%) calc(100% - var(--edge-fade) * 0.75),
+      rgb(0 0 0 / 16%) calc(100% - var(--edge-fade) * 0.25),
+      transparent
+    );
+  }
+}
+
 .login-screen-content {
   padding: max(1.25rem, env(safe-area-inset-top, 0px))
     max(1.25rem, env(safe-area-inset-right, 0px))
