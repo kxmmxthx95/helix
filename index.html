@@ -30,6 +30,13 @@
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
     <script>
+      // A device that was paired to a POS terminal (key set on /pos-login, cleared when an admin unpairs it) opens at the POS sign-in, not the school login.
+      // Keep the key name in sync with POS_TERMINAL_KEY in src/lib/posPin.ts.
+      try {
+        if (location.pathname === "/" && !location.search && !location.hash && localStorage.getItem("helix-pos-terminal")) location.replace("/pos-login");
+      } catch (e) {
+        /* storage blocked: stay on the school login */
+      }
       // Opened from the POS sign-in or the POS itself: install as its own "Helix POS" app (public/pos.webmanifest).
       if (/^\/(pos-login|card-topup)/.test(location.pathname)) {
         var m = document.querySelector('link[rel="manifest"]');
