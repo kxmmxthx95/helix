@@ -489,15 +489,6 @@ const pageVariants = {
  * Outer frame never scrolls — only the main pane does.
  */
 export function AppShell() {
-  // iOS paints the strip below the web view (home-indicator / window edge) with the body colour:
-  // match the shell so it blends with the sidebar instead of flashing white.
-  useEffect(() => {
-    const prev = document.body.style.backgroundColor;
-    document.body.style.backgroundColor = "hsl(var(--shell))";
-    return () => {
-      document.body.style.backgroundColor = prev;
-    };
-  }, []);
   return (
     <MobileHeaderProvider>
       <AppShellInner />
@@ -748,7 +739,7 @@ function AppShellInner() {
   return (
     <div
       className={cn(
-        "fixed inset-0 flex overflow-hidden overscroll-none [@media(display-mode:standalone)]:min-h-[100lvh] max-lg:flex-col max-lg:gap-0 max-lg:p-0 lg:flex-row lg:p-2",
+        "app-shell fixed inset-0 flex overflow-hidden overscroll-none [@media(display-mode:standalone)]:min-h-[100lvh] max-lg:flex-col max-lg:gap-0 max-lg:p-0 lg:flex-row lg:p-2",
         // iPad/touch: full-bleed, no floating-card frame (p-2 strip showed as a bottom border)
         "[@media(pointer:coarse)]:p-0 [@media(pointer:coarse)]:gap-0 lg:[@media(pointer:coarse)]:pt-[env(safe-area-inset-top,0px)] lg:[@media(pointer:coarse)]:pb-[env(safe-area-inset-bottom,0px)]",
         collapsed ? "lg:gap-0" : "lg:gap-2",

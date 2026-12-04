@@ -178,6 +178,12 @@
       background-color: hsl(var(--background));
     }
   }
+  @media (min-width: 1024px) {
+    /* The desktop app frame extends the sidebar color to the window edges. */
+    body:has(.app-shell) {
+      background-color: hsl(var(--shell));
+    }
+  }
 
   body {
     @apply bg-background text-foreground antialiased;
