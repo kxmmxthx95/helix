@@ -405,7 +405,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           aria-label={k === "⌫" ? "ลบ" : k === "C" ? "ล้าง" : k}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => press(k)}
-          className={cn("tappable pos-key min-h-0 rounded-2xl border-2 border-border bg-card text-3xl font-bold tall:text-4xl tabular-nums transition-colors active:bg-muted", k === "C" && "border-destructive/50 bg-destructive/10 text-destructive", k === "⌫" && "bg-muted")}
+          className={cn("tappable pos-key min-h-0 rounded-2xl border-2 border-border bg-card text-3xl font-bold tall:text-4xl tabular-nums transition-colors active:bg-muted", k === "C" && "pos-key-clear border-destructive/50 text-destructive", k === "⌫" && "bg-muted")}
         >
           {k}
         </button>
@@ -510,14 +510,14 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               {mode === "topup" && (
                 <>
                   <div className="flex items-center justify-center gap-4">
-                    <svg viewBox="0 0 120 76" className="w-14 shrink-0 text-amber-500" aria-hidden>
+                    <svg viewBox="0 0 120 76" className="w-14 shrink-0 text-accent" aria-hidden>
                       <rect x="1.5" y="1.5" width="117" height="73" rx="9" fill="none" stroke="currentColor" strokeWidth="3" />
                       <rect x="1.5" y="14" width="117" height="14" fill="currentColor" opacity="0.5" />
                       <rect x="12" y="44" width="20" height="14" rx="3" fill="currentColor" opacity="0.35" />
                     </svg>
-                    {/* Blinking amber light = reader is waiting for the student's barcode. */}
+                    {/* Blinking blue light = reader is waiting for the student's barcode. */}
                     <span className="relative flex size-4 shrink-0" role="status" aria-label="รอสแกนบาร์โค้ดนักเรียน">
-                      <span className="relative inline-flex size-4 rounded-full bg-amber-400 motion-safe:animate-pulse" />
+                      <span className="relative inline-flex size-4 rounded-full bg-accent motion-safe:animate-pulse" />
                     </span>
                     <p className="text-left font-heading text-3xl font-semibold">สแกนบัตรนักเรียนเพื่อเติมเงิน</p>
                   </div>
@@ -535,15 +535,15 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         </section>
 
         {/* Amount keypad: sale amount / cart, or the cash top-up amount while mode === "topup" */}
-        <section className="flex min-h-0 flex-col gap-2 overflow-hidden rounded-2xl border-2 border-border bg-background p-3 tall:gap-3 tall:p-4">
+        <section className={cn("flex min-h-0 flex-col gap-2 overflow-hidden rounded-2xl border-2 p-3 tall:gap-3 tall:p-4", mode === "topup" ? "border-accent bg-accent-soft" : "border-border bg-background")}>
           {mode === "topup" ? (
             <>
               <div className="rounded-xl border-2 border-border bg-card px-4 py-1 text-right tall:py-3">
                 <p className="font-heading text-5xl font-bold tabular-nums tall:text-7xl">{topupAmount || "0"} ฿</p>
               </div>
               {keypad}
-              <Button size="lg" className="pos-cta h-14 text-2xl font-bold tall:h-20 tall:text-3xl" disabled={!student || topupValue === null || !online || topup.isPending} onClick={() => setConfirmOpen(true)}>
-                {topupValue === null ? "ยืนยันเติมเงิน" : `ยืนยันเติมเงิน ${formatBaht(topupValue)} ฿`}
+              <Button size="lg" variant="accent" className="pos-cta h-14 text-2xl font-bold tall:h-20 tall:text-3xl" disabled={!student || topupValue === null || !online || topup.isPending} onClick={() => setConfirmOpen(true)}>
+                ยืนยันเติมเงิน
               </Button>
               <Button variant="outline" className="h-14 text-lg" onClick={() => (setStudent(null), setEntry(""), setTopupAmount(""))}>
                 ล้างทั้งหมด
@@ -561,15 +561,21 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                   {keypad}
                 </>
               )}
-              {price !== null && price > SALE_MAX && <p className="text-base font-medium text-destructive">ยอดรวมเกิน {SALE_MAX} บาทต่อรายการ — ลดสินค้า</p>}
               <Button size="lg" className="pos-cta h-14 text-2xl font-bold tall:h-20 tall:text-3xl" disabled={!priceOk || paying || !online} onClick={() => setPayOpen(true)}>
-                {paying ? <Spinner /> : price === null ? "ตัดเงิน" : `ยืนยันตัดเงิน ${formatBaht(price)} ฿`}
+                {paying ? <Spinner /> : "ยืนยันตัดเงิน"}
               </Button>
-              {!paying && (
-                <p className="text-center text-base font-medium text-muted-foreground tall:text-lg" aria-live="polite">
-                  {!online ? "ออฟไลน์ — รอเชื่อมต่ออินเทอร์เน็ต" : !priceOk ? "① เลือกสินค้า หรือกดยอดเงิน" : "② กดปุ่มด้านบน แล้วแตะบัตรนักเรียน"}
-                </p>
-              )}
+              {/* Fixed-height slot (same as the top-up clear button) so the keypad is the same size on both screens. */}
+              <div className="flex h-14 items-center justify-center" aria-live="polite">
+                {price !== null && price > SALE_MAX ? (
+                  <p className="text-center text-base font-medium text-destructive">ยอดรวมเกิน {SALE_MAX} บาทต่อรายการ — ลดสินค้า</p>
+                ) : (
+                  !paying && (
+                    <p className="text-center text-base font-medium text-muted-foreground tall:text-lg">
+                      {!online ? "ออฟไลน์ — รอเชื่อมต่ออินเทอร์เน็ต" : !priceOk ? "① เลือกสินค้า หรือกดยอดเงิน" : "② กดปุ่มด้านบน แล้วแตะบัตรนักเรียน"}
+                    </p>
+                  )
+                )}
+              </div>
             </>
           )}
         </section>
@@ -694,11 +700,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
     >
       <div className="absolute inset-0 z-0 bg-shell" aria-hidden />
       {sidebar}
-      <div className="relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
-        <header className="relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-3 border-b border-border bg-card px-4 pt-safe">
+      <div className={cn("relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", view === "topup" ? "bg-accent-soft" : "bg-background")}>
+        <header className={cn("relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-3 border-b px-4 pt-safe", view === "topup" ? "border-accent/30 bg-accent-soft" : "border-border bg-card")}>
           {toggleButton}
           {onSale ? (
-            <div role="tablist" aria-label="งานหน้าเคาน์เตอร์" className="flex min-w-0 gap-1 rounded-2xl bg-muted p-1 lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2">
+            <div role="tablist" aria-label="งานหน้าเคาน์เตอร์" className={cn("flex min-w-0 gap-1 rounded-2xl p-1 lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2", view === "topup" ? "bg-card" : "bg-muted")}>
               {VIEWS.filter((v) => isCounterView(v.key)).map(({ key, label, icon: Icon }) => (
                 <button
                   key={key}
@@ -708,7 +714,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                   onClick={() => (key === "topup" ? openTopup() : setView(key))}
                   className={cn(
                     "tappable flex h-12 min-w-0 items-center gap-2 rounded-xl px-4 text-xl font-semibold transition-colors sm:px-6",
-                    view === key ? "bg-primary text-primary-foreground shadow-card" : "text-foreground hover:bg-fill-strong",
+                    view === key
+                      ? key === "topup"
+                        ? "bg-accent text-accent-foreground shadow-card" // top-up = blue, so it never reads as the green sale tab
+                        : "bg-primary text-primary-foreground shadow-card"
+                      : "text-foreground hover:bg-fill-strong",
                   )}
                 >
                   <Icon className="h-6 w-6 shrink-0" />
@@ -724,7 +734,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               role="status"
               className={cn(
                 "hidden h-12 items-center gap-2 rounded-full px-4 text-base font-semibold md:flex",
-                online ? "bg-success text-white" : "bg-destructive text-white",
+                online ? (view === "topup" ? "bg-accent text-accent-foreground" : "bg-success text-white") : "bg-destructive text-white",
               )}
             >
               <span className="size-3 rounded-full bg-white" aria-hidden />

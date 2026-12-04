@@ -448,6 +448,10 @@
   .pos-key {
     box-shadow: 0 3px 0 hsl(var(--border));
   }
+  /* Red tint laid on the card colour (opaque), so the clear key stays red on any panel tint. */
+  .pos-key-clear {
+    background: linear-gradient(hsl(var(--destructive) / 0.1), hsl(var(--destructive) / 0.1)), hsl(var(--card));
+  }
   .pos-key:active {
     transform: translateY(2px);
     box-shadow: 0 1px 0 hsl(var(--border));
