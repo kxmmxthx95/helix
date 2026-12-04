@@ -6,6 +6,20 @@ import App from "@/App";
 import { applyIfIdle, applyWaitingIfIdle } from "@/lib/swUpdate";
 import "@/index.css";
 
+// A deploy deletes the old hashed chunks, so a tab still running the old build fails to load a lazy route
+// ("Failed to load …/assets/X.js"). Recover once per tab session: drop the stale service worker and its caches, then reload into the new build.
+window.addEventListener("vite:preloadError", (e) => {
+  e.preventDefault();
+  if (sessionStorage.getItem("helix-chunk-reload")) return;
+  sessionStorage.setItem("helix-chunk-reload", "1");
+  void Promise.all([
+    navigator.serviceWorker?.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))),
+    caches.keys().then((ks) => Promise.all(ks.map((k) => caches.delete(k)))),
+  ])
+    .catch(() => {})
+    .finally(() => location.reload());
+});
+
 // registerType "prompt": new SW waits; we activate + reload it ourselves, only when the user
 // has been idle (no input for IDLE_MS) and the outbox is empty. Browser only re-checks sw.js on
 // navigation, so also poll; an always-open page never hides, so idle is tracked from input, not visibility.
