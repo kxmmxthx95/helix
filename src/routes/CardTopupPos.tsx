@@ -940,7 +940,7 @@ function ProductGridImpl({
           </button>
         ))}
       </div>
-      <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-3 content-start gap-2 overflow-y-auto lg:grid-cols-4 xl:grid-cols-5">
+      <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] content-start gap-2 overflow-y-auto">
         {shown.map((p) => (
           <button
             key={p.id}
