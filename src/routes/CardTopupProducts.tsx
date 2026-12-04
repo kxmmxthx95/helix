@@ -244,6 +244,7 @@ export function ProductsTab() {
         open={!!form}
         onOpenChange={(o) => !o && setForm(null)}
         title={form?.id ? "แก้ไขสินค้า" : "เพิ่มสินค้า"}
+        className="max-w-4xl"
         footer={
           <div className="space-y-2">
             {form && !canSave && !save.isPending && (
@@ -261,62 +262,42 @@ export function ProductsTab() {
         }
       >
         {form && (
-          <form id="product-form" onSubmit={submit} className="space-y-6">
-            <div className="flex items-center gap-4">
-              <div className="flex size-32 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-2 border-dashed border-border bg-muted text-lg text-muted-foreground">
-                {form.preview ? <img src={form.preview} alt="" className="size-full object-cover" /> : "ไม่มีรูป"}
-              </div>
-              <div className="flex flex-col items-start gap-3">
-                <label className="tappable pos-key inline-flex h-16 cursor-pointer items-center rounded-xl border-2 border-primary bg-card px-6 text-xl font-semibold text-primary">
-                  {form.preview ? "เปลี่ยนรูป" : "เพิ่มรูปสินค้า"}
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    hidden
-                    onChange={(e) => {
-                      pickImage(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
-                  />
-                </label>
-                {form.preview && (
-                  <button type="button" className="tappable h-12 rounded-xl border-2 border-destructive/40 px-4 text-lg font-semibold text-destructive" onClick={() => setForm({ ...form, image: null, preview: null })}>
-                    ลบรูป
-                  </button>
-                )}
-              </div>
-            </div>
-            <label className="block space-y-2">
-              <span className="block text-xl font-semibold">
-                ชื่อสินค้า <span className="text-destructive" aria-hidden>*</span>
-              </span>
-              <Input className="h-16 border-2 text-2xl md:text-2xl" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </label>
-            <label className="block space-y-2">
-              <span className="block text-xl font-semibold">
-                ราคา <span className="text-destructive" aria-hidden>*</span>
-                <span className="ml-2 text-lg font-normal text-muted-foreground">
-                  ({SALE_MIN}–{SALE_MAX} บาท)
-                </span>
-              </span>
-              <span className="relative block">
-                <Input
-                  className="h-16 border-2 pr-14 text-right text-3xl font-bold tabular-nums md:text-3xl"
-                  inputMode="numeric"
-                  autoComplete="off"
-                  value={form.price}
-                  onChange={(e) => setForm({ ...form, price: e.target.value.replace(/\D/g, "").slice(0, 3) })}
-                />
-                <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-2xl font-semibold text-muted-foreground" aria-hidden>
-                  ฿
-                </span>
-              </span>
-            </label>
-            <div className="space-y-2">
+          <div className="md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:gap-6">
+            <form id="product-form" onSubmit={submit} className="space-y-4">
               <label className="block space-y-2">
-                <span className="block text-xl font-semibold">หมวดหมู่</span>
-                <Input className="h-16 border-2 text-2xl md:text-2xl" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="พิมพ์ใหม่ เช่น เครื่องดื่ม" />
+                <span className="block text-lg font-semibold">
+                  ชื่อสินค้า <span className="text-destructive" aria-hidden>*</span>
+                </span>
+                <Input className="h-14 border-2 text-xl md:text-xl" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
+
+              <div className="grid gap-4 md:grid-cols-[11rem_minmax(0,1fr)]">
+                <label className="block space-y-2">
+                  <span className="block text-lg font-semibold">
+                    ราคา <span className="text-destructive" aria-hidden>*</span>
+                    <span className="ml-1 font-normal text-muted-foreground">
+                      ({SALE_MIN}–{SALE_MAX})
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Input
+                      className="h-14 flex-1 border-2 text-right font-mono text-3xl font-bold tabular-nums md:text-3xl"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      value={form.price}
+                      onChange={(e) => setForm({ ...form, price: e.target.value.replace(/\D/g, "").slice(0, 3) })}
+                    />
+                    <span className="text-2xl font-semibold text-muted-foreground" aria-hidden>
+                      ฿
+                    </span>
+                  </span>
+                </label>
+                <label className="block space-y-2">
+                  <span className="block text-lg font-semibold">หมวดหมู่</span>
+                  <Input className="h-14 border-2 text-xl md:text-xl" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="พิมพ์ใหม่ เช่น เครื่องดื่ม" />
+                </label>
+              </div>
+
               {categories.length > 0 && (
                 <div className="flex flex-wrap gap-2" role="group" aria-label="เลือกหมวดหมู่ที่มีอยู่">
                   {categories.map((c) => (
@@ -325,23 +306,77 @@ export function ProductsTab() {
                       type="button"
                       aria-pressed={form.category === c}
                       onClick={() => setForm({ ...form, category: c })}
-                      className={cn("tappable h-14 rounded-full border-2 px-5 text-xl font-semibold", form.category === c ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card")}
+                      className={cn("tappable h-12 rounded-full border-2 px-4 text-lg font-semibold", form.category === c ? "border-accent bg-accent text-accent-foreground" : "border-border bg-card")}
                     >
                       {c}
                     </button>
                   ))}
                 </div>
               )}
-            </div>
-            {form.id && <Switch label="เปิดขาย" checked={form.active} onChange={(active) => setForm({ ...form, active })} />}
-            {!form.id && <p className="rounded-xl bg-muted px-4 py-3 text-lg">ระบบสร้างรหัสบาร์โค้ดให้อัตโนมัติหลังบันทึก — เปิดแก้ไขอีกครั้งเพื่อพิมพ์ป้าย</p>}
-          </form>
-        )}
-        {/* Barcode label lives with the product now (the per-row "ป้าย" button is gone). */}
-        {editing && (
-          <div className="mt-6 space-y-2 border-t border-border pt-4">
-            <p className="text-lg font-semibold">ป้ายบาร์โค้ด · {editing.code}</p>
-            <LabelPreview product={editing} />
+
+              {/* Status is a colour AND a word: green เปิดขาย / dark ปิดขาย. */}
+              {form.id && (
+                <div className="space-y-2" role="radiogroup" aria-label="สถานะการขาย">
+                  <span className="block text-lg font-semibold">สถานะการขาย</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([true, false] as const).map((on) => (
+                      <button
+                        key={String(on)}
+                        type="button"
+                        role="radio"
+                        aria-checked={form.active === on}
+                        onClick={() => setForm({ ...form, active: on })}
+                        className={cn(
+                          "tappable h-14 rounded-xl border-2 text-xl font-semibold transition-colors",
+                          form.active !== on ? "border-border bg-card" : on ? "border-primary bg-primary text-primary-foreground" : "border-foreground bg-foreground text-background",
+                        )}
+                      >
+                        {on ? "เปิดขาย" : "ปิดขาย"}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </form>
+
+            <aside className="mt-6 space-y-4 md:mt-0 md:border-l-2 md:border-dashed md:border-border md:pl-6" aria-label="รูปและป้ายสินค้า">
+              <div className="flex items-center gap-3">
+                <div className="flex size-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted text-base text-muted-foreground">
+                  {form.preview ? <img src={form.preview} alt="" className="size-full object-cover" /> : "ไม่มีรูป"}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <label className="tappable inline-flex h-12 cursor-pointer items-center rounded-xl border-2 border-primary bg-card px-4 text-lg font-semibold text-primary">
+                    {form.preview ? "เปลี่ยนรูป" : "เพิ่มรูปสินค้า"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      hidden
+                      onChange={(e) => {
+                        pickImage(e.target.files?.[0]);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                  {form.preview && (
+                    <button type="button" className="tappable h-12 rounded-xl border-2 border-destructive/40 px-4 text-lg font-semibold text-destructive" onClick={() => setForm({ ...form, image: null, preview: null })}>
+                      ลบรูป
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {editing ? (
+                <div className="space-y-3">
+                  <div className="flex items-baseline justify-between gap-3">
+                    <p className="text-lg font-bold">ป้ายสินค้า</p>
+                    <p className="font-mono text-lg text-muted-foreground">{editing.code}</p>
+                  </div>
+                  <LabelPreview product={editing} />
+                </div>
+              ) : (
+                <p className="rounded-xl bg-muted px-4 py-3 text-lg">ระบบสร้างรหัสบาร์โค้ดให้อัตโนมัติหลังบันทึก — เปิดแก้ไขอีกครั้งเพื่อพิมพ์ป้าย</p>
+              )}
+            </aside>
           </div>
         )}
       </Modal>
@@ -356,17 +391,18 @@ function LabelPreview({ product }: { product: PosProduct }) {
     if (bars.current) JsBarcode(bars.current, product.code, { format: "CODE128", height: 70, fontSize: 14, margin: 8 });
   }, [product.code]);
   return (
-    <div className="space-y-3">
-      <div className="space-y-1 rounded-lg border border-border bg-white p-3 text-center text-black">
+    <div className="space-y-4">
+      {/* The dashed frame is the cut line: this is the tag as it will be printed. */}
+      <div className="space-y-1 rounded-xl border-2 border-dashed border-foreground/40 bg-white p-5 text-center text-black">
         <p className="text-xl font-semibold">{product.name}</p>
         <svg ref={bars} role="img" aria-label={`บาร์โค้ด ${product.code}`} className="mx-auto max-w-full" />
-        <p className="text-2xl font-bold">{product.price} บาท</p>
+        <p className="font-mono text-3xl font-bold tabular-nums">{product.price} บาท</p>
       </div>
-      <div className="flex gap-3">
-        <Button className="h-14 flex-1 text-lg" onClick={() => printLabels([product])}>
-          พิมพ์
+      <div className="grid grid-cols-2 gap-3">
+        <Button variant="outline" className="h-14 border-2 text-lg font-semibold" onClick={() => printLabels([product])}>
+          พิมพ์ป้าย
         </Button>
-        <Button variant="outline" className="h-14 flex-1 text-lg" onClick={() => downloadLabelPng(product)}>
+        <Button variant="outline" className="h-14 border-2 text-lg font-semibold" onClick={() => downloadLabelPng(product)}>
           ดาวน์โหลด PNG
         </Button>
       </div>
