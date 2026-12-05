@@ -21,11 +21,8 @@ export const BUCKETS: Record<string, BucketRule> = {
   "pos-products": { public: true, upsert: true, maxBytes: 2 * MB, mimes: IMG },
   "school-assets": { public: true, upsert: true },
   "tuition-invoices": { public: false, maxBytes: 10 * MB, mimes: ["application/pdf"] },
-  // These two never go to R2 (SUPABASE_BUCKETS): the worker is only their gateway.
+  // Never goes to R2 (SUPABASE_BUCKETS): the worker is only its gateway.
   "subject-covers": { public: true, upsert: true, maxBytes: 10 * MB, mimes: IMG },
-  "subject-documents": { public: false, maxBytes: 30 * MB, mimes: [
-    "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "image/png", "image/jpeg", "image/webp", "image/gif"] },
 };
 
 export const DEFAULT_MAX_BYTES = 50 * MB;

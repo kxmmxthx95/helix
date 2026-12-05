@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PlanLesson, PlanSubject, PlanTopic } from "@/lib/database.types";
-import { docFileSignedUrl } from "@/hooks/useDocuments";
 import { supabase } from "@/lib/supabase";
 
 // ผังการเรียน — see migration 0088. Everything shares one query-key root so any write refreshes all views.
@@ -31,14 +30,9 @@ export function usePlanSubjects(departmentId: string | null) {
   });
 }
 
-/** A linked document; `file` is null when the viewer may not read it (doc_files RLS). */
-export type PlanLinkedFile = {
-  linkId: string;
-  file: { id: string; title: string; file_name: string; file_path: string; mime_type: string } | null;
-};
-export type PlanTopicNode = PlanTopic & { files: PlanLinkedFile[] };
+export type PlanTopicNode = PlanTopic;
 export type PlanLessonTag = { linkId: string; subject: { id: string; code: string; name_th: string } };
-export type PlanLessonNode = PlanLesson & { topics: PlanTopicNode[]; files: PlanLinkedFile[]; tags: PlanLessonTag[] };
+export type PlanLessonNode = PlanLesson & { topics: PlanTopicNode[]; tags: PlanLessonTag[] };
 
 /** Every lesson of one subject across all grades, topics nested, in display order. */
 export function usePlanOutline(subjectId: string | null) {
@@ -49,29 +43,21 @@ export function usePlanOutline(subjectId: string | null) {
       const { data, error } = await supabase
         .from("plan_lessons")
         .select(
-          "*, plan_lesson_subjects(id, subjects(id, code, name_th)), plan_lesson_files(id, doc_files(id, title, file_name, file_path, mime_type)), plan_topics(*, plan_topic_files(id, doc_files(id, title, file_name, file_path, mime_type)))",
+          "*, plan_lesson_subjects(id, subjects(id, code, name_th)), plan_topics(*)",
         )
         .eq("subject_id", subjectId!)
         .order("sort_order")
         .order("created_at");
       if (error) throw error;
-      type Raw = PlanTopic & { plan_topic_files: { id: string; doc_files: PlanLinkedFile["file"] }[] };
       type RawLesson = PlanLesson & {
-        plan_topics: Raw[];
-        plan_lesson_files: { id: string; doc_files: PlanLinkedFile["file"] }[];
+        plan_topics: PlanTopic[];
         plan_lesson_subjects: { id: string; subjects: PlanLessonTag["subject"] | null }[];
       };
       const rows = data as unknown as RawLesson[];
-      return rows.map(({ plan_topics, plan_lesson_files, plan_lesson_subjects, ...l }) => ({
+      return rows.map(({ plan_topics, plan_lesson_subjects, ...l }) => ({
         ...l,
         tags: plan_lesson_subjects.flatMap((t) => (t.subjects ? [{ linkId: t.id, subject: t.subjects }] : [])),
-        files: plan_lesson_files.map((f) => ({ linkId: f.id, file: f.doc_files })),
-        topics: plan_topics
-          .sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
-          .map(({ plan_topic_files, ...t }) => ({
-            ...t,
-            files: plan_topic_files.map((f) => ({ linkId: f.id, file: f.doc_files })),
-          })),
+        topics: plan_topics.sort((a, b) => a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at)),
       }));
     },
   });
@@ -318,81 +304,6 @@ export function useImportPlan(departmentId: string) {
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["plan"] }),
   });
-}
-
-// ---------------------------------------------------------------- doc links
-
-export type DocFileChoice = {
-  id: string;
-  title: string;
-  fileName: string;
-  filePath: string;
-  uploadedBy: string | null;
-  /** "รหัส ชื่อวิชา" / grade code / บทเรียน — "" when the document's lesson is not readable. */
-  subjectLabel: string;
-  gradeCode: string;
-  lessonName: string;
-  /** subjects.department_id / learning_area_id of the document's subject ("" when unreadable). */
-  departmentId: string;
-  areaId: string;
-};
-
-/** Every document the viewer can read, flattened with "วิชา · ชั้น · บทเรียน" context, for the link picker. */
-export function useDocFileChoices(enabled: boolean) {
-  return useQuery({
-    queryKey: ["plan", "doc_file_choices"],
-    enabled,
-    queryFn: async (): Promise<DocFileChoice[]> => {
-      const { data, error } = await supabase
-        .from("doc_files")
-        .select("id, title, file_name, file_path, uploaded_by, doc_lessons(name, grade_levels(code), subjects(code, name_th, department_id, learning_area_id))")
-        .order("created_at", { ascending: false })
-        .limit(500);
-      if (error) throw error;
-      type Raw = {
-        id: string;
-        title: string;
-        file_name: string;
-        file_path: string;
-        uploaded_by: string | null;
-        doc_lessons: { name: string; grade_levels: { code: string } | null; subjects: { code: string; name_th: string; department_id: string; learning_area_id: string } | null } | null;
-      };
-      return (data as unknown as Raw[]).map((f) => ({
-        id: f.id,
-        title: f.title,
-        fileName: f.file_name,
-        filePath: f.file_path,
-        uploadedBy: f.uploaded_by,
-        subjectLabel: f.doc_lessons?.subjects ? `${f.doc_lessons.subjects.code} ${f.doc_lessons.subjects.name_th}` : "",
-        gradeCode: f.doc_lessons?.grade_levels?.code ?? "",
-        lessonName: f.doc_lessons?.name ?? "",
-        departmentId: f.doc_lessons?.subjects?.department_id ?? "",
-        areaId: f.doc_lessons?.subjects?.learning_area_id ?? "",
-      }));
-    },
-  });
-}
-
-export const useLinkPlanFile = () =>
-  useWrite((v: { topic_id: string; doc_file_id: string }) => supabase.from("plan_topic_files").insert(v));
-export const useLinkPlanLessonFile = () =>
-  useWrite((v: { lesson_id: string; doc_file_id: string }) => supabase.from("plan_lesson_files").insert(v));
-export const useUnlinkPlanLessonFile = () =>
-  useWrite((linkId: string) => supabase.from("plan_lesson_files").delete().eq("id", linkId));
-export const useUnlinkPlanFile = () =>
-  useWrite((linkId: string) => supabase.from("plan_topic_files").delete().eq("id", linkId));
-
-/** Opens a linked file in a new tab; the blank tab is opened synchronously so popup blockers allow it. */
-export async function openDocFile(path: string): Promise<boolean> {
-  const tab = window.open("", "_blank");
-  const url = await docFileSignedUrl(path);
-  if (!url) {
-    tab?.close();
-    return false;
-  }
-  if (tab) tab.location.href = url;
-  else window.location.href = url;
-  return true;
 }
 
 export const useTagPlanLesson = () =>

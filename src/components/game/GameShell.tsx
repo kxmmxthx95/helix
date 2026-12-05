@@ -11,7 +11,6 @@ import {
   CloudOff,
   DocumentTextIcon,
   HomeIcon,
-  LibraryIcon,
   ListIcon,
   LogOut,
   MenuIcon,
@@ -42,7 +41,6 @@ const TITLES: Record<string, string> = {
   "/my-curriculum": "ผังการเรียน",
   "/academic-events": "ปฏิทินกิจกรรม",
   "/practice": "แบบฝึกหัด",
-  "/documents": "เอกสาร",
   "/profile": "โปรไฟล์",
   "/card-topup": "บัตรเติมเงิน",
   "/subjects": "คลังรายวิชา",
@@ -61,7 +59,6 @@ const SIDE: readonly NavItem[] = [
   { to: "/assignments", label: "งาน", icon: CheckboxOutlineIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/exams", label: "สอบ", icon: DocumentTextIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/practice", label: "แบบฝึกหัด", icon: BookIcon, section: "สอบและแบบฝึกหัด" },
-  { to: "/documents", label: "เอกสาร", icon: LibraryIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/card-topup", label: "บัตรเติมเงิน", icon: PricetagIcon, section: "การเงิน" },
   { to: "/profile", label: "โปรไฟล์", icon: ProfileIcon, section: "บัญชี" },
 ];

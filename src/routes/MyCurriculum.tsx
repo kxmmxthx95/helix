@@ -1,16 +1,13 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Component, lazy, Suspense, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { BookIcon, CheckmarkCircleIcon, ChevronBack, ChevronForward, DocumentTextIcon, DownloadIcon, RibbonIcon, Search } from "@/components/icons";
+import { BookIcon, CheckmarkCircleIcon, ChevronBack, ChevronForward, RibbonIcon, Search } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
-import { useToast } from "@/components/Toast";
-import { Button, Skeleton } from "@/components/ui";
+import { Skeleton } from "@/components/ui";
 import { useLearningAreas } from "@/hooks/useCurriculum";
 import { useCurrentTerm } from "@/hooks/useAcademicTerms";
 import { useDeptClassroomOverview, type OverviewSubject } from "@/hooks/useDeptClassroomOverview";
-import { downloadDocFile } from "@/hooks/useDocuments";
 import { useMyCurrentClassroom } from "@/hooks/useExams";
-import { openDocFile } from "@/hooks/usePlan";
 import { useDepartments } from "@/hooks/useProfiles";
 import { useSceneMode } from "@/lib/sceneMode";
 import { cn } from "@/lib/utils";
@@ -203,7 +200,6 @@ function AreaRow({ label, items, onOpen, reduce }: { label: string; items: Overv
 /** นักเรียน: ผังการเรียนของวิชาในห้องตัวเอง (เทอมล่าสุด) — read-only, same data as the dept overview (migration 0133). */
 export function MyCurriculum() {
   const { myStudent } = useAuth();
-  const toast = useToast();
   const reduce = useReducedMotion();
   const { data: areas = [] } = useLearningAreas();
   const areaName = new Map(areas.map((a) => [a.id, a.name]));
@@ -267,7 +263,6 @@ export function MyCurriculum() {
   if (open) {
     const st = areaOf(open.code);
     const n = open.lessons.length;
-    const lessonFiles = lesson ? lesson.files.flatMap((f) => (f.file ? [f.file] : [])) : [];
     const full = rich && n > 0;
     return (
       <Zone flush={full}>
@@ -319,7 +314,6 @@ export function MyCurriculum() {
             {open.lessons.map((l, i) => {
               const off = OFFSETS[i % OFFSETS.length] ?? 0;
               const next = OFFSETS[(i + 1) % OFFSETS.length] ?? 0;
-              const fc = l.files.filter((f) => f.file).length;
               return (
                 <motion.li
                   key={l.id}
@@ -348,7 +342,7 @@ export function MyCurriculum() {
                     <div className="relative z-10 mt-1 w-full rounded-lg bg-background px-2 py-1">
                       <div className="line-clamp-2 text-center text-[15px] font-semibold leading-snug">{l.name}</div>
                       <div className="text-center text-[12px] text-muted-foreground">
-                        {l.topics.length} หัวข้อ · {fc} ไฟล์
+                        {l.topics.length} หัวข้อ
                       </div>
                     </div>
                   </div>
@@ -381,42 +375,6 @@ export function MyCurriculum() {
                       </li>
                     ))}
                   </ol>
-                )}
-              </section>
-              <section>
-                <h3 className="mb-1.5 px-1 text-[13px] font-medium uppercase text-muted-foreground">ไฟล์</h3>
-                {lessonFiles.length === 0 ? (
-                  <p className="px-1 text-[15px] text-muted-foreground">ยังไม่มีไฟล์</p>
-                ) : (
-                  <ul className="divide-y divide-border overflow-hidden rounded-[14px] bg-card">
-                    {lessonFiles.map((f) => (
-                      <li key={f.id} className="flex items-center gap-3 px-4 py-2.5">
-                        <DocumentTextIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate text-[15px]" title={f.file_name}>
-                          {f.title || f.file_name}
-                        </span>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={async () => {
-                            if (!(await openDocFile(f.file_path))) toast("เปิดเอกสารไม่สำเร็จ", "error");
-                          }}
-                        >
-                          เปิด
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          aria-label={`ดาวน์โหลด ${f.file_name}`}
-                          onClick={async () => {
-                            if (!(await downloadDocFile(f.file_path, f.file_name))) toast("ดาวน์โหลดไม่สำเร็จ", "error");
-                          }}
-                        >
-                          <DownloadIcon className="h-4 w-4" /> ดาวน์โหลด
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
                 )}
               </section>
             </div>

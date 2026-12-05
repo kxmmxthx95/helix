@@ -62,17 +62,6 @@ describe("small writers", () => {
     await rpc("save_push_subscription", "stu", { p_endpoint: "E", p_p256dh: "k2", p_auth: "a2" });
     expect(rows("SELECT profile_id p, p256dh k FROM push_subscriptions")).toEqual([{ p: "stu", k: "k2" }]);
   });
-
-  it("review of a teacher's document: valid status, note needed to return, reviewer rights, stamps reviewer", async () => {
-    ins("doc_files", { id: "f", uploaded_by: "tch", file_path: "p" });
-    const call = (as: string, st: string, note = "") => rpc("review_doc_file", as, { p_file_id: "f", p_status: st, p_note: note });
-    expect(await call("head", "bogus")).toMatchObject({ ok: false, message: "invalid review status" });
-    expect(await call("head", "returned", "  ")).toMatchObject({ ok: false, message: "a note is required when returning a file" });
-    expect(await call("stu", "approved")).toMatchObject({ ok: false, message: "not allowed" });
-    const done = await call("head", "returned", " fix typos ");
-    expect(done).toEqual({ ok: true, data: null });
-    expect(rows("SELECT review_status s, review_note n, reviewed_by b FROM doc_files")).toEqual([{ s: "returned", n: "fix typos", b: "head" }]);
-  });
 });
 
 describe("practice exam", () => {

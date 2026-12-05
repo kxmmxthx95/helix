@@ -1,16 +1,14 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { AppsIcon, BookIcon, CheckboxIcon, ChevronForward, ClipboardIcon, CopyIcon, DocumentTextIcon, GripIcon, LibraryIcon, LinkIcon, ListIcon, PaletteIcon, Plus, PricetagIcon, PrintIcon, Search, SquareIcon, TrashIcon, Upload, X } from "@/components/icons";
+import { AppsIcon, BookIcon, CheckboxIcon, ChevronForward, ClipboardIcon, CopyIcon, GripIcon, LibraryIcon, ListIcon, PaletteIcon, Plus, PricetagIcon, PrintIcon, Search, SquareIcon, Upload, X } from "@/components/icons";
 import { ImportPlanSheet } from "@/components/ImportPlanSheet";
-import { FileTile } from "@/components/FileTile";
 import { Modal } from "@/components/Modal";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, Card, EmptyState, Input, Select, Skeleton, Spinner } from "@/components/ui";
 import { useLearningAreas, useSubjects } from "@/hooks/useCurriculum";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
-import { useGradeLevels } from "@/hooks/useCurriculumStructure";
-import { useAllGradeLevels } from "@/hooks/useDocuments";
+import { useAllGradeLevels, useGradeLevels } from "@/hooks/useCurriculumStructure";
 import {
   useCreatePlanLesson,
   useCreatePlanSubject,
@@ -19,25 +17,17 @@ import {
   useDeletePlanLesson,
   useDeletePlanSubject,
   useDeletePlanTopic,
-  useDocFileChoices,
-  useLinkPlanFile,
-  useLinkPlanLessonFile,
   useTagPlanLesson,
   useStylePlanSubject,
   useUntagPlanLesson,
-  useUnlinkPlanFile,
-  useUnlinkPlanLessonFile,
-  openDocFile,
   usePlanOutline,
   usePlanSubjects,
   useRenamePlanLesson,
   useRenamePlanSubject,
   useRenamePlanTopic,
   useReorderPlanTopics,
-  type DocFileChoice,
   type PlanLessonNode,
   type PlanLessonTag,
-  type PlanLinkedFile,
   type PlanTopicNode,
   type PlanSubjectSummary,
 } from "@/hooks/usePlan";
@@ -657,9 +647,6 @@ function LessonCard({
   const createTopic = useCreatePlanTopic();
   const renameTopic = useRenamePlanTopic();
   const removeTopic = useDeletePlanTopic();
-  const linkFile = useLinkPlanLessonFile();
-  const unlinkFile = useUnlinkPlanLessonFile();
-  const [picking, setPicking] = useState(false);
   const [tagging, setTagging] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [copying, setCopying] = useState(false);
@@ -774,15 +761,6 @@ function LessonCard({
             >
               <PricetagIcon className="h-3 w-3" />
             </Button>
-            <Button
-              className="active:scale-100"
-              size="icon"
-              variant="ghost"
-              aria-label={`เชื่อมเอกสารกับบทเรียน ${lesson.name}`}
-              onClick={() => setPicking(true)}
-            >
-              <LinkIcon className="h-3 w-3" />
-            </Button>
             <EditableName noMotion value={lesson.name} onSave={(name) => renameLesson.mutate({ id: lesson.id, name })} />
             <Button
               className="active:scale-100"
@@ -799,11 +777,6 @@ function LessonCard({
       </div>
 
       {copying && <CopyLessonModal lesson={lesson} subjectId={subjectId} targets={copyTargets} onClose={() => setCopying(false)} />}
-      {open && lesson.files.length > 0 && (
-        <div className="px-3 pb-2">
-          <LinkedFiles files={lesson.files} mayEdit={mayEdit} onUnlink={(id, done) => unlinkFile.mutate(id, done)} />
-        </div>
-      )}
       {mayEdit && (
         <SubjectTagPicker
           open={tagging}
@@ -820,26 +793,6 @@ function LessonCard({
               return true;
             } catch {
               toast("บันทึกแท็กไม่สำเร็จ", "error");
-              return false;
-            }
-          }}
-        />
-      )}
-      {mayEdit && (
-        <DocPicker
-          open={picking}
-          onClose={() => setPicking(false)}
-          title={lesson.name}
-          files={lesson.files}
-          onApply={async (add, remove) => {
-            try {
-              await Promise.all([
-                ...add.map((doc_file_id) => linkFile.mutateAsync({ lesson_id: lesson.id, doc_file_id })),
-                ...remove.map((linkId) => unlinkFile.mutateAsync(linkId)),
-              ]);
-              return true;
-            } catch {
-              toast("บันทึกเอกสารไม่สำเร็จ", "error");
               return false;
             }
           }}
@@ -917,11 +870,6 @@ function TopicRow({
   onDelete: () => void;
   deleting: boolean;
 }) {
-  const [picking, setPicking] = useState(false);
-  const unlink = useUnlinkPlanFile();
-  const link = useLinkPlanFile();
-  const toast = useToast();
-
   return (
     <li
       className={cn("flex flex-col gap-1 py-1 text-xs", dragging && "opacity-40")}
@@ -951,14 +899,6 @@ function TopicRow({
         <span className="min-w-0 flex-1 truncate">{topic.name}</span>
         {mayEdit && (
           <>
-            <button
-              type="button"
-              aria-label={`เชื่อมเอกสารกับหัวข้อ ${topic.name}`}
-              onClick={() => setPicking(true)}
-              className="shrink-0 text-muted-foreground hover:text-foreground"
-            >
-              <LinkIcon className="h-3.5 w-3.5" />
-            </button>
             <EditableName noMotion value={topic.name} onSave={onRename} />
             <button
               type="button"
@@ -972,310 +912,7 @@ function TopicRow({
           </>
         )}
       </div>
-      <LinkedFiles files={topic.files} mayEdit={mayEdit} onUnlink={(id, done) => unlink.mutate(id, done)} indent />
-      {mayEdit && (
-        <DocPicker
-          open={picking}
-          onClose={() => setPicking(false)}
-          title={topic.name}
-          files={topic.files}
-          onApply={async (add, remove) => {
-            try {
-              await Promise.all([
-                ...add.map((doc_file_id) => link.mutateAsync({ topic_id: topic.id, doc_file_id })),
-                ...remove.map((linkId) => unlink.mutateAsync(linkId)),
-              ]);
-              return true;
-            } catch {
-              toast("บันทึกเอกสารไม่สำเร็จ", "error");
-              return false;
-            }
-          }}
-        />
-      )}
     </li>
-  );
-}
-
-type Done = { onSuccess?: () => void; onError?: () => void };
-
-/** Linked-file chips under a บทเรียน or หัวข้อ; unreadable files show as a muted placeholder (doc_files RLS). */
-function LinkedFiles({
-  files,
-  mayEdit,
-  onUnlink,
-  indent,
-}: {
-  files: PlanLinkedFile[];
-  mayEdit: boolean;
-  onUnlink: (linkId: string, done: Done) => void;
-  indent?: boolean;
-}) {
-  const toast = useToast();
-  if (files.length === 0) return null;
-  async function open(path: string) {
-    if (!(await openDocFile(path))) toast("เปิดไฟล์ไม่สำเร็จ", "error");
-  }
-  return (
-    <ul className={cn("flex flex-wrap gap-1.5 text-xs", indent && "pl-11")}>
-      {files.map(({ linkId, file }) => (
-        <li key={linkId} className="flex items-center gap-1 rounded-full bg-muted py-0.5 pl-2 pr-1 text-[11px]">
-          {file ? (
-            <button type="button" onClick={() => open(file.file_path)} className="flex items-center gap-1 hover:underline">
-              <DocumentTextIcon className="h-3 w-3" /> <span className="max-w-[16rem] truncate">{file.title}</span>
-            </button>
-          ) : (
-            <span className="flex items-center gap-1 text-muted-foreground">
-              <DocumentTextIcon className="h-3 w-3" /> ไม่มีสิทธิ์ดูไฟล์นี้
-            </span>
-          )}
-          {mayEdit && (
-            <button
-              type="button"
-              aria-label="ยกเลิกการเชื่อมเอกสาร"
-              onClick={() => onUnlink(linkId, { onError: () => toast("ยกเลิกไม่สำเร็จ", "error") })}
-              className="text-muted-foreground hover:text-destructive"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * Link uploaded documents to a บทเรียน/หัวข้อ. Same drawer shape as the subject-tag picker: opens with the
- * current links ticked, confirming adds the newly ticked and removes the un-ticked in one go. Links the viewer
- * cannot read (no choice row) are left alone.
- */
-export function DocPicker({
-  open,
-  onClose,
-  title,
-  files,
-  onApply,
-  canDelete,
-  onDelete,
-}: {
-  open: boolean;
-  onClose: () => void;
-  title: string;
-  files: PlanLinkedFile[];
-  onApply: (add: string[], remove: string[]) => Promise<boolean>;
-  /** Opt-in permanent delete: a trash button on the rows `canDelete` accepts; `onDelete` resolves true once the file is gone. */
-  canDelete?: (c: DocFileChoice) => boolean;
-  onDelete?: (c: DocFileChoice) => Promise<boolean>;
-}) {
-  const [search, setSearch] = useState("");
-  const [filter, setFilter] = useState<TagFilter>("all");
-  const [subjectFilter, setSubjectFilter] = useState("");
-  const [gradeFilter, setGradeFilter] = useState("");
-  const [sort, setSort] = useState<"new" | "name">("new");
-  const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [saving, setSaving] = useState(false);
-  const [limit, setLimit] = useState(PICKER_PAGE);
-  const { data: choices = [], isLoading } = useDocFileChoices(open);
-
-  const linked = new Map(files.flatMap((f) => (f.file ? [[f.file.id, f.linkId] as const] : [])));
-
-  // Start from the current links each time the drawer opens.
-  useEffect(() => {
-    if (open) setSelected(new Set(linked.keys()));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-seed on open only, not on every refetch
-  }, [open]);
-  useEffect(() => setLimit(PICKER_PAGE), [search, filter, subjectFilter, gradeFilter, sort]);
-
-  const subjectOptions = [...new Set(choices.map((c) => c.subjectLabel).filter(Boolean))].sort((a, b) => a.localeCompare(b, "th"));
-  const gradeOptions = [...new Set(choices.map((c) => c.gradeCode).filter(Boolean))].sort();
-  const q = search.trim().toLowerCase();
-  const shown = choices
-    .filter((c) => !q || `${c.title} ${c.fileName} ${c.subjectLabel} ${c.lessonName}`.toLowerCase().includes(q))
-    .filter((c) => !subjectFilter || c.subjectLabel === subjectFilter)
-    .filter((c) => !gradeFilter || c.gradeCode === gradeFilter)
-    .filter((c) => filter === "all" || (filter === "on") === selected.has(c.id));
-  if (sort === "name") shown.sort((a, b) => a.title.localeCompare(b.title, "th"));
-  const chips: [TagFilter, string, number][] = [
-    ["all", "ทั้งหมด", choices.length],
-    ["on", "เลือกแล้ว", choices.filter((c) => selected.has(c.id)).length],
-    ["off", "ยังไม่เลือก", choices.filter((c) => !selected.has(c.id)).length],
-  ];
-
-  // A deleted file must not stay ticked, or saving would try to link it.
-  const toggleOff = (id: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
-
-  function toggle(id: string) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }
-
-  async function save() {
-    const add = [...selected].filter((id) => !linked.has(id));
-    const remove = [...linked].filter(([id]) => !selected.has(id)).map(([, linkId]) => linkId);
-    setSaving(true);
-    const ok = add.length + remove.length === 0 || (await onApply(add, remove));
-    setSaving(false);
-    if (ok) onClose();
-  }
-
-  const changed = selected.size !== linked.size || [...selected].some((id) => !linked.has(id));
-
-  return (
-    <Sheet
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setSearch("");
-          setFilter("all");
-          setSubjectFilter("");
-          setGradeFilter("");
-          onClose();
-        }
-      }}
-      title="เชื่อมเอกสาร"
-      description={`เลือกเอกสารที่ครูอัปโหลดมาเชื่อมกับ "${title}"`}
-      footer={
-        <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xs text-muted-foreground">เลือกแล้ว {selected.size} เอกสาร</p>
-          {selected.size > 0 && (
-            <button type="button" onClick={() => setSelected(new Set())} className="text-xs text-accent hover:underline">
-              ล้างการเลือก
-            </button>
-          )}
-          <div className="ml-auto flex gap-2">
-            <Button variant="outline" onClick={onClose}>
-              ยกเลิก
-            </Button>
-            <Button onClick={save} disabled={!changed || saving}>
-              {saving ? (
-                <Spinner className="h-3 w-3" />
-              ) : (
-                <>
-                  <LinkIcon className="h-3.5 w-3.5" />
-                  บันทึกเอกสาร
-                </>
-              )}
-            </Button>
-          </div>
-        </div>
-      }
-    >
-      <div className="space-y-3">
-        <div className="relative">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            type="search"
-            className="pl-9"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="ค้นหาชื่อเอกสาร วิชา หรือบทเรียน..."
-            aria-label="ค้นหาเอกสาร"
-          />
-        </div>
-
-        <div className="scrollbar-hidden -mx-1 flex gap-2 overflow-x-auto px-1 py-1">
-          {chips.map(([key, label, n]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setFilter(key)}
-              className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs transition-colors",
-                filter === key
-                  ? "border-accent bg-accent/10 font-medium text-accent"
-                  : "border-transparent bg-muted text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {label} ({n})
-            </button>
-          ))}
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <Select className="w-full" value={subjectFilter} onChange={(e) => setSubjectFilter(e.target.value)} aria-label="วิชา" placeholder="ทุกวิชา">
-            {subjectOptions.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </Select>
-          <Select className="w-full" value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)} aria-label="ระดับชั้น" placeholder="ทุกระดับชั้น">
-            {gradeOptions.map((o) => (
-              <option key={o} value={o}>
-                {gradeShortLabel(o)}
-              </option>
-            ))}
-          </Select>
-        </div>
-        <Select className="w-full" value={sort} onChange={(e) => setSort(e.target.value as "new" | "name")} aria-label="เรียงลำดับ">
-          <option value="new">เรียงตาม ล่าสุด</option>
-          <option value="name">เรียงตาม ชื่อเอกสาร</option>
-        </Select>
-
-        {isLoading ? (
-          <Skeleton className="h-32 w-full" />
-        ) : (
-          <ul className="space-y-2">
-            {shown.slice(0, limit).map((c) => {
-              const checked = selected.has(c.id);
-              return (
-                <li key={c.id} className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => toggle(c.id)}
-                    aria-pressed={checked}
-                    className={cn(
-                      "flex min-w-0 flex-1 items-center gap-3 rounded-xl border p-3 text-left transition-colors",
-                      checked ? "border-accent/50 bg-accent/5" : "border-border hover:bg-muted/50",
-                    )}
-                  >
-                    {checked ? (
-                      <CheckboxIcon className="h-5 w-5 shrink-0 text-accent" />
-                    ) : (
-                      <SquareIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
-                    )}
-                    <FileTile fileName={c.fileName} />
-                    <div className="min-w-0 flex-1 font-sarabun leading-tight">
-                      <p className="truncate text-sm font-medium text-foreground">{c.title}</p>
-                      <p className="truncate text-xs text-muted-foreground">{c.subjectLabel || c.fileName}</p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {[c.gradeCode && gradeShortLabel(c.gradeCode), c.lessonName].filter(Boolean).join(" · ")}
-                      </p>
-                    </div>
-                  </button>
-                  {onDelete && canDelete?.(c) && (
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="shrink-0"
-                      aria-label={`ลบไฟล์ ${c.title}`}
-                      onClick={async () => {
-                        if (!confirm(`ลบไฟล์ "${c.title}" ถาวร? จะหายจากทุกบทเรียนและรายการพิมพ์`)) return;
-                        if (await onDelete(c)) toggleOff(c.id);
-                      }}
-                    >
-                      <TrashIcon className="h-4 w-4" />
-                    </Button>
-                  )}
-                </li>
-              );
-            })}
-            {shown.length === 0 && (
-              <li className="py-8 text-center text-sm text-muted-foreground">ไม่พบเอกสารที่ตรงเงื่อนไข</li>
-            )}
-          </ul>
-        )}
-        <ShowMore shown={Math.min(limit, shown.length)} total={shown.length} onMore={() => setLimit((n) => n + PICKER_PAGE)} />
-      </div>
-    </Sheet>
   );
 }
 

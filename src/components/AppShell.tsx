@@ -334,18 +334,6 @@ const TABS = [
     teacherOrManagerOrStudentOrParentOnly: true,
   },
   {
-    to: "/documents",
-    label: "เอกสารการสอน",
-    icon: DocumentTextIcon,
-    section: "สอบและแบบฝึกหัด",
-    managerOnly: false,
-    orgWideOnly: false,
-    deptManagerOnly: false,
-    academicManagerOnly: false,
-    teacherOrManagerOnly: false,
-    teacherOrManagerOrStudentOrParentOnly: true,
-  },
-  {
     to: "/assignments",
     label: "งาน",
     icon: CheckboxOutlineIcon,

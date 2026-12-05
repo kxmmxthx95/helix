@@ -11,7 +11,6 @@ const Assignments = lazy(() => import("@/routes/Assignments").then((m) => ({ def
 const Attendance = lazy(() => import("@/routes/Attendance").then((m) => ({ default: m.Attendance })));
 const BehaviorScore = lazy(() => import("@/routes/BehaviorScore").then((m) => ({ default: m.BehaviorScore })));
 const ExamBank = lazy(() => import("@/routes/ExamBank").then((m) => ({ default: m.ExamBank })));
-const Documents = lazy(() => import("@/routes/Documents").then((m) => ({ default: m.Documents })));
 const Exams = lazy(() => import("@/routes/Exams").then((m) => ({ default: m.Exams })));
 const ExamPractice = lazy(() => import("@/routes/Exams").then((m) => ({ default: m.ExamPractice })));
 const Practice = lazy(() => import("@/routes/Practice").then((m) => ({ default: m.Practice })));
@@ -110,7 +109,6 @@ function Gate() {
         <Route path="exams" element={<Exams />} />
         <Route path="exams/practice/:sessionId" element={<ExamPractice />} />
         <Route path="practice" element={<Practice />} />
-        <Route path="documents" element={<Documents />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="period-attendance" element={<PeriodAttendance />} />
         <Route path="behavior" element={<BehaviorScore />} />

@@ -119,21 +119,3 @@ WHEN COALESCE(json_extract((SELECT settings FROM _ctx), '$."helix.exam_approval"
   UPDATE _ctx SET fixing = 0;
 END;
 
--- doc_print_requests_before: department comes from the file's subject, status starts 'pending'; identity columns never change;
--- status change to 'printed' stamps printed_by/at, any other status change clears them
-CREATE TRIGGER st_doc_print_requests_ins AFTER INSERT ON doc_print_requests FOR EACH ROW WHEN COALESCE((SELECT fixing FROM _ctx), 0) = 0 BEGIN
-  UPDATE _ctx SET fixing = 1;
-  UPDATE doc_print_requests SET status = 'pending', printed_by = NULL, printed_at = NULL,
-    department_id = (SELECT s.department_id FROM doc_files f JOIN doc_lessons l ON l.id = f.lesson_id JOIN subjects s ON s.id = l.subject_id WHERE f.id = NEW.doc_file_id)
-  WHERE rowid = NEW.rowid;
-  UPDATE _ctx SET fixing = 0;
-END;
-CREATE TRIGGER st_doc_print_requests_upd AFTER UPDATE ON doc_print_requests FOR EACH ROW WHEN COALESCE((SELECT fixing FROM _ctx), 0) = 0 BEGIN
-  UPDATE _ctx SET fixing = 1;
-  UPDATE doc_print_requests SET doc_file_id = OLD.doc_file_id, department_id = OLD.department_id, requested_by = OLD.requested_by,
-    printed_by = CASE WHEN NEW.status = OLD.status THEN NEW.printed_by WHEN NEW.status = 'printed' THEN (SELECT uid FROM _ctx LIMIT 1) END,
-    printed_at = CASE WHEN NEW.status = OLD.status THEN NEW.printed_at WHEN NEW.status = 'printed' THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') END
-  WHERE rowid = NEW.rowid;
-  UPDATE _ctx SET fixing = 0;
-END;
-

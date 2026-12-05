@@ -1,19 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { profileFullName } from "@/lib/database.types";
-import type { PlanLinkedFile } from "@/hooks/usePlan";
 import { subjectCoverUrl } from "@/hooks/useCurriculum";
 import { supabase } from "@/lib/supabase";
 
 // Dashboard ผู้บริหารแผนก: ห้อง → วิชา (teaching_assignments) → บทเรียน/หัวข้อย่อย (ผังการเรียน, via
 // plan_lesson_subjects tags, same grade level as the room). Read-only; scope comes from RLS.
 
-/** `file` = the first teaching document linked to the lesson that the viewer may read (doc_files RLS), else null. */
 export type OverviewLesson = {
   id: string;
   name: string;
-  /** Every linked document, in link order (file is null where doc_files RLS hides it). */
-  files: PlanLinkedFile[];
-  file: { linkId: string; id: string; name: string; path: string } | null;
   topics: { id: string; name: string }[] };
 /** One teacher with the fields avatarUrl() needs. */
 export type OverviewTeacher = { name: string; avatar_path: string | null; updated_at: string };
@@ -35,7 +30,6 @@ type TagRow = {
     name: string;
     sort_order: number;
     topics: { id: string; name: string; sort_order: number }[];
-    files: { id: string; created_at: string; doc_files: NonNullable<PlanLinkedFile["file"]> | null }[];
   };
 };
 
@@ -66,7 +60,7 @@ export function useDeptClassroomOverview(departmentId: string | null, academicYe
       if (subjectIds.length) {
         const { data: t, error: tErr } = await supabase
           .from("plan_lesson_subjects")
-          .select("subject_id, lesson:plan_lessons!inner(id, grade_level_id, name, sort_order, topics:plan_topics(id, name, sort_order), files:plan_lesson_files(id, created_at, doc_files(id, title, file_name, file_path, mime_type)))")
+          .select("subject_id, lesson:plan_lessons!inner(id, grade_level_id, name, sort_order, topics:plan_topics(id, name, sort_order))")
           .in("subject_id", subjectIds);
         if (tErr) throw tErr;
         tags = t as unknown as TagRow[];
@@ -93,20 +87,7 @@ export function useDeptClassroomOverview(departmentId: string | null, academicYe
               .filter((t) => t.subject_id === r.subject_id && t.lesson.grade_level_id === c.grade_level.id)
               .map((t) => t.lesson)
               .sort(bySort)
-              .map((l) => {
-                const files = [...l.files]
-                  .sort((a, b) => a.created_at.localeCompare(b.created_at))
-                  .map((f) => ({ linkId: f.id, file: f.doc_files }));
-                const first = files.find((f) => f.file);
-                const doc = first?.file;
-                return {
-                  id: l.id,
-                  name: l.name,
-                  files,
-                  file: doc ? { linkId: first!.linkId, id: doc.id, name: doc.file_name, path: doc.file_path } : null,
-                  topics: [...l.topics].sort(bySort),
-                };
-              }),
+              .map((l) => ({ id: l.id, name: l.name, topics: [...l.topics].sort(bySort) })),
           };
         room.subjects.set(r.subject_id, subject);
         if (r.teacher) {
