@@ -45,13 +45,15 @@ const AREA: Record<string, AreaStyle> = {
 };
 const OTHER: AreaStyle = { label: "อื่นๆ", card: "from-zinc-500 to-zinc-700", node: "from-zinc-500 to-zinc-700" };
 const EMPTY_CARD = "from-zinc-400 to-zinc-500 grayscale";
-const areaOf = (code: string) => AREA[code.trim().charAt(0)] ?? OTHER;
+/** What a subject card needs — OverviewSubject satisfies it; แบบฝึกหัด builds the same shape from the subject catalog. */
+export type CardSubject = Pick<OverviewSubject, "id" | "code" | "name" | "coverUrl" | "coverFocus" | "areaId"> & { lessons?: unknown[]; empty?: boolean };
+export const areaOf = (code: string) => AREA[code.trim().charAt(0)] ?? OTHER;
 /** Horizontal offsets (% of container width) for the winding path. */
 const OFFSETS = [0, 22, 30, 22, 0, -22, -30, -22];
 const ROW_H = 152;
 const SCENE_TOP = 60; // top bar height above the list in the full-bleed 3D view
-const chip = "inline-flex items-center rounded-full bg-secondary px-2.5 py-1 text-[13px] font-medium text-foreground";
-const blueChip = "inline-flex items-center rounded-full bg-accent px-2.5 py-1 text-[13px] font-semibold text-accent-foreground";
+export const chip = "inline-flex items-center rounded-full bg-secondary px-2.5 py-1 text-[13px] font-medium text-foreground";
+export const blueChip = "inline-flex items-center rounded-full bg-accent px-2.5 py-1 text-[13px] font-semibold text-accent-foreground";
 const ring = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent";
 const topicCount = (lessons: { topics: unknown[] }[]) => lessons.reduce((n, l) => n + l.topics.length, 0);
 const teachersOf = (t: string[]) => [...new Set(t)].join(", ");
@@ -62,8 +64,8 @@ function Zone({ children, flush }: { children: React.ReactNode; flush?: boolean 
 }
 
 /** Original decorative cover: area gradient + blurred orbs + diagonal stripes + a huge faint prefix letter. */
-function Cover({ s, className }: { s: OverviewSubject; className?: string }) {
-  const empty = s.lessons.length === 0;
+export function Cover({ s, className }: { s: CardSubject; className?: string }) {
+  const empty = s.empty ?? s.lessons?.length === 0;
   return (
     <div aria-hidden className={cn("absolute inset-0 overflow-hidden bg-gradient-to-br text-white", empty ? EMPTY_CARD : areaOf(s.code).card, className)}>
       <div className="absolute -right-10 -top-10 h-2/3 w-2/3 rounded-full bg-white/25 blur-2xl" />
@@ -76,92 +78,7 @@ function Cover({ s, className }: { s: OverviewSubject; className?: string }) {
   );
 }
 
-function Hero({ items, labels, onOpen, reduce }: { items: OverviewSubject[]; labels: Map<string, string>; onOpen: (id: string) => void; reduce: boolean | null }) {
-  const [raw, setIdx] = useState(0);
-  const n = items.length;
-  const idx = Math.min(raw, n - 1);
-  const go = (i: number) => setIdx(((i % n) + n) % n);
-  const arrow = cn("flex h-11 w-11 items-center justify-center rounded-full border border-border bg-card text-foreground transition-colors hover:bg-secondary disabled:opacity-30", ring);
-  return (
-    <section aria-label="วิชาแนะนำ" className="relative">
-      <div className="-mx-4 overflow-hidden py-2 lg:-mx-6">
-        <motion.div
-          className="relative mx-auto w-full"
-          style={{ perspective: 1200 }}
-          drag="x"
-          dragConstraints={{ left: 0, right: 0 }}
-          dragElastic={0.15}
-          onDragEnd={(_, i) => {
-            if (i.offset.x < -60) go(idx + 1);
-            else if (i.offset.x > 60) go(idx - 1);
-          }}
-        >
-          <div aria-hidden className="invisible mx-auto aspect-[3/4] w-[76%] sm:aspect-video sm:w-[56%] lg:w-[72%] lg:max-w-[820px]" />
-          {items.map((s, i) => {
-            let d = (((i - idx) % n) + n) % n;
-            if (d > n / 2) d -= n;
-            if (Math.abs(d) > 2) return null;
-            const a = Math.abs(d);
-            const sign = d < 0 ? -1 : 1;
-            return (
-              <motion.div
-                key={s.id}
-                className={cn("absolute inset-y-0 left-0 right-0 mx-auto aspect-[3/4] w-[76%] overflow-hidden rounded-3xl shadow-2xl shadow-black/40 sm:aspect-video sm:w-[56%] lg:w-[72%] lg:max-w-[820px]", a === 2 && "hidden sm:block")}
-                initial={false}
-                animate={{
-                  x: `${d * (a === 1 ? 60 : 46)}%`,
-                  scale: a === 0 ? 1 : a === 1 ? 0.8 : 0.65,
-                  rotateY: reduce ? 0 : -sign * (a === 0 ? 0 : a === 1 ? 28 : 34),
-                  opacity: a === 0 ? 1 : a === 1 ? 0.6 : 0.35,
-                  zIndex: 10 - a,
-                }}
-                transition={reduce ? { duration: 0 } : { type: "spring", stiffness: 260, damping: 28 }}
-              >
-                <Cover s={s} />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/20 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-5 text-white sm:p-7">
-                  <div className="text-[11px] font-semibold uppercase tracking-widest text-white/80">{labels.get(s.id)}</div>
-                  <h2 className="mt-1 line-clamp-2 text-[28px] font-bold leading-tight sm:text-[40px]">{s.name}</h2>
-                  <p className="mt-1 text-[14px] text-white/80">
-                    {s.lessons.length === 0 ? "ยังไม่มีด่าน" : `${s.lessons.length} ด่าน`} · {topicCount(s.lessons)} หัวข้อ{s.teachers.length > 0 && ` · ${teachersOf(s.teachers)}`}
-                  </p>
-                  {d === 0 && (
-                    <div className="mt-4 flex items-center gap-3">
-                      <button type="button" onClick={() => onOpen(s.id)} className={cn("h-11 rounded-full bg-white px-6 text-[15px] font-bold text-neutral-900 transition-transform active:scale-95", ring)}>
-                        เริ่มเลย
-                      </button>
-                      <button type="button" aria-label={`เปิดผังการเรียน ${s.name}`} onClick={() => onOpen(s.id)} className={cn("flex h-11 w-11 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30", ring)}>
-                        <ChevronForward className="h-5 w-5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-                {d !== 0 && <button type="button" aria-label={`ดูวิชา ${s.name}`} onClick={() => go(i)} className={cn("absolute inset-0 z-20 rounded-3xl", ring)} />}
-              </motion.div>
-            );
-          })}
-        </motion.div>
-      </div>
-      <div className="mt-3 flex items-center justify-center gap-4">
-        <button type="button" aria-label="วิชาก่อนหน้า" disabled={n <= 1} onClick={() => go(idx - 1)} className={arrow}>
-          <ChevronBack className="h-5 w-5" />
-        </button>
-        {items.length <= 12 && (
-          <div className="flex items-center gap-2">
-            {items.map((s, i) => (
-              <button key={s.id} type="button" aria-label={`วิชาที่ ${i + 1}`} aria-current={i === idx} onClick={() => go(i)} className={cn("h-2 rounded-full transition-all", i === idx ? "w-6 bg-accent" : "w-2 bg-foreground/20", ring)} />
-            ))}
-          </div>
-        )}
-        <button type="button" aria-label="วิชาถัดไป" disabled={n <= 1} onClick={() => go(idx + 1)} className={arrow}>
-          <ChevronForward className="h-5 w-5" />
-        </button>
-      </div>
-    </section>
-  );
-}
-
-function AreaRow({ label, items, onOpen, reduce }: { label: string; items: OverviewSubject[]; onOpen: (id: string) => void; reduce: boolean | null }) {
+export function AreaRow<T extends CardSubject>({ label, items, onOpen, reduce, meta }: { label: string; items: T[]; onOpen: (id: string) => void; reduce: boolean | null; meta: (s: T) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const scroll = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: reduce ? "auto" : "smooth" });
   const btn = cn("flex h-8 w-8 items-center justify-center rounded-full border border-border bg-card text-foreground hover:bg-secondary", ring);
@@ -185,10 +102,7 @@ function AreaRow({ label, items, onOpen, reduce }: { label: string; items: Overv
             </div>
             <span className="mt-2.5 inline-block rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase text-muted-foreground">{s.code}</span>
             <div className="mt-1 line-clamp-2 text-[17px] font-semibold leading-snug">{s.name}</div>
-            <div className="mt-2 flex items-center gap-2">
-              {s.lessons.length === 0 ? <span className={chip}>ยังไม่มีด่าน</span> : <span className={blueChip}>{s.lessons.length} ด่าน</span>}
-              <span className="text-[13px] text-muted-foreground">{topicCount(s.lessons)} หัวข้อ</span>
-            </div>
+            <div className="mt-2 flex items-center gap-2">{meta(s)}</div>
           </button>
         ))}
       </div>
@@ -389,7 +303,6 @@ export function MyCurriculum() {
   const shown = subjects
     .filter((s) => !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q))
     .sort((a, b) => Number(a.lessons.length === 0) - Number(b.lessons.length === 0) || a.name.localeCompare(b.name, "th"));
-  const labels = new Map(shown.map((s) => [s.id, labelOf(s)]));
   const groups = new Map<string, { label: string; items: OverviewSubject[] }>();
   for (const s of shown) {
     const key = s.areaId ?? `p:${s.code.trim().charAt(0)}`;
@@ -419,9 +332,20 @@ export function MyCurriculum() {
           <p className="py-16 text-center text-[15px] text-muted-foreground">ไม่พบวิชาที่ค้นหา</p>
         ) : (
           <>
-            <Hero key={q} items={shown} labels={labels} onOpen={setSubjectId} reduce={reduce} />
             {[...groups.entries()].map(([key, g]) => (
-              <AreaRow key={key} label={g.label} items={g.items} onOpen={setSubjectId} reduce={reduce} />
+              <AreaRow
+                key={key}
+                label={g.label}
+                items={g.items}
+                onOpen={setSubjectId}
+                reduce={reduce}
+                meta={(s) => (
+                  <>
+                    {s.lessons.length === 0 ? <span className={chip}>ยังไม่มีด่าน</span> : <span className={blueChip}>{s.lessons.length} ด่าน</span>}
+                    <span className="text-[13px] text-muted-foreground">{topicCount(s.lessons)} หัวข้อ</span>
+                  </>
+                )}
+              />
             ))}
           </>
         )}

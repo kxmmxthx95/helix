@@ -33,6 +33,24 @@ export function useTopicPracticeSet(topicId: string | null) {
   });
 }
 
+/** Teacher-curated set id + question count per ผังการเรียน topic (0174) — one query for a whole lesson card. Topics with no set are absent from the map. */
+export function useTopicPracticeCounts(topicIds: string[]) {
+  return useQuery({
+    queryKey: ["practice_sets", "counts_by_topic", topicIds],
+    enabled: topicIds.length > 0,
+    queryFn: async (): Promise<Map<string, { setId: string; count: number }>> => {
+      const { data, error } = await supabase
+        .from("practice_sets")
+        .select("id, topic_id, practice_set_questions(count)")
+        .in("topic_id", topicIds)
+        .eq("is_teacher_curated", true);
+      if (error) throw error;
+      type Row = { id: string; topic_id: string; practice_set_questions: { count: number }[] };
+      return new Map((data as unknown as Row[]).map((r) => [r.topic_id, { setId: r.id, count: r.practice_set_questions[0]?.count ?? 0 }]));
+    },
+  });
+}
+
 /** Topics by id — resolves a practice_set's displayed name (its topic's name) and its ผังการเรียน subject (for grouping topic-only sets) without a per-set query. */
 export type PracticeTopicInfo = { id: string; name: string; planSubjectId: string; planSubjectName: string };
 
@@ -75,7 +93,7 @@ export function useProfilesByIds(ids: string[]) {
   });
 }
 
-/** Subjects the student is currently taught (via their current classroom's teaching_assignments) — same source the RLS policy reads, used to scope both the available-sets list and the self-serve subject picker. */
+/** Subjects the student is currently taught (via their current classroom's teaching_assignments) — same source the RLS policy reads, used to scope the available-sets list. */
 export function useMySubjects(classroomId: string | null, academicYear: number | null) {
   return useQuery({
     queryKey: ["teaching_assignments", "subjects_for_classroom", classroomId, academicYear],
@@ -208,7 +226,10 @@ export function useSetPracticeSetQuestions() {
         if (insError) throw insError;
       }
     },
-    onSettled: (_data, _err, vars) => void qc.invalidateQueries({ queryKey: ["practice_set_questions", vars.setId] }),
+    onSettled: (_data, _err, vars) => {
+      void qc.invalidateQueries({ queryKey: ["practice_set_questions", vars.setId] });
+      void qc.invalidateQueries({ queryKey: ["practice_sets", "counts_by_topic"] }); // the lesson card's "N ข้อ"
+    },
   });
 }
 
@@ -277,49 +298,6 @@ export function useAvailablePracticeSets(subjectIds: string[]) {
       if (error) throw error;
       return data;
     },
-  });
-}
-
-/** Rolls a fresh self-serve set: 10 random bank questions matching subject/topic/difficulty, wrapped in a throwaway practice_set. */
-export function useCreateSelfServePracticeSet() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (draft: {
-      subject_id: string;
-      created_by: string;
-      topic: string | null;
-      difficulty: ExamQuestionDifficulty | null;
-    }): Promise<PracticeSet> => {
-      let query = supabase.from("exam_questions").select("id").eq("subject_id", draft.subject_id);
-      if (draft.topic) query = query.eq("topic", draft.topic);
-      if (draft.difficulty) query = query.eq("difficulty", draft.difficulty);
-      const { data: pool, error: poolError } = await query;
-      if (poolError) throw poolError;
-      if (pool.length === 0) throw new Error("ไม่มีโจทย์ตรงเงื่อนไข");
-
-      const questionIds = [...pool].sort(() => Math.random() - 0.5).slice(0, 10).map((q) => q.id);
-
-      const { data: inserted, error } = await supabase
-        .from("practice_sets")
-        .insert({
-          subject_id: draft.subject_id,
-          created_by: draft.created_by,
-          is_teacher_curated: false,
-          topic: draft.topic,
-          difficulty: draft.difficulty,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-
-      const { error: qError } = await supabase.from("practice_set_questions").insert(
-        questionIds.map((question_id, i) => ({ set_id: inserted.id, question_id, position: i })),
-      );
-      if (qError) throw qError;
-
-      return inserted as PracticeSet;
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["practice_sets"] }),
   });
 }
 

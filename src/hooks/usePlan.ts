@@ -31,7 +31,7 @@ export function usePlanSubjects(departmentId: string | null) {
 }
 
 export type PlanTopicNode = PlanTopic;
-export type PlanLessonTag = { linkId: string; subject: { id: string; code: string; name_th: string } };
+export type PlanLessonTag = { linkId: string; subject: { id: string; code: string; name_th: string; learning_area_id?: string } };
 export type PlanLessonNode = PlanLesson & { topics: PlanTopicNode[]; tags: PlanLessonTag[] };
 
 /** Every lesson of one subject across all grades, topics nested, in display order. */
@@ -43,7 +43,7 @@ export function usePlanOutline(subjectId: string | null) {
       const { data, error } = await supabase
         .from("plan_lessons")
         .select(
-          "*, plan_lesson_subjects(id, subjects(id, code, name_th)), plan_topics(*)",
+          "*, plan_lesson_subjects(id, subjects(id, code, name_th, learning_area_id)), plan_topics(*)",
         )
         .eq("subject_id", subjectId!)
         .order("sort_order")
