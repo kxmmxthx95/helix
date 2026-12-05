@@ -52,7 +52,7 @@ export function useTopicPracticeCounts(topicIds: string[]) {
 }
 
 /** Topics by id — resolves a practice_set's displayed name (its topic's name) and its ผังการเรียน subject (for grouping topic-only sets) without a per-set query. */
-export type PracticeTopicInfo = { id: string; name: string; planSubjectId: string; planSubjectName: string };
+export type PracticeTopicInfo = { id: string; name: string; planSubjectId: string; planSubjectName: string; taggedSubjectIds: string[]; order: [number, number] };
 
 export function usePracticeTopicsByIds(topicIds: string[]) {
   return useQuery({
@@ -61,15 +61,17 @@ export function usePracticeTopicsByIds(topicIds: string[]) {
     queryFn: async (): Promise<PracticeTopicInfo[]> => {
       const { data, error } = await supabase
         .from("plan_topics")
-        .select("id,name,plan_lessons(subject_id,plan_subjects(name))")
+        .select("id,name,sort_order,plan_lessons(sort_order,subject_id,plan_subjects(name),plan_lesson_subjects(subject_id))")
         .in("id", topicIds);
       if (error) throw error;
-      type Row = { id: string; name: string; plan_lessons: { subject_id: string; plan_subjects: { name: string } | null } | null };
+      type Row = { id: string; name: string; sort_order: number; plan_lessons: { sort_order: number; subject_id: string; plan_subjects: { name: string } | null; plan_lesson_subjects: { subject_id: string }[] } | null };
       return (data as unknown as Row[]).map((t) => ({
         id: t.id,
         name: t.name,
         planSubjectId: t.plan_lessons?.subject_id ?? "",
         planSubjectName: t.plan_lessons?.plan_subjects?.name ?? "—",
+        order: [t.plan_lessons?.sort_order ?? 0, t.sort_order],
+        taggedSubjectIds: t.plan_lessons?.plan_lesson_subjects.map((x) => x.subject_id) ?? [],
       }));
     },
   });

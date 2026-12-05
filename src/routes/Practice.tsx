@@ -64,6 +64,7 @@ import type {
   GradeLevel,
   PracticeSet,
   Student,
+  Subject,
 } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
 
@@ -373,6 +374,10 @@ function PlanOutline({
 }
 
 /** Meter fill by how much is covered: red under 40%, amber under 80%, green from 80% — the percentage is always printed beside it, so colour is not the only cue. */
+/** A lesson can be tagged with subjects of other grades (ม.4–6 share lessons); show only those suggested for the lesson's own grade. Subjects with no suggested grade stay. */
+const gradeTags = (l: PlanLessonNode) =>
+  l.tags.filter((t) => !t.subject.suggested_grade_level_id || t.subject.suggested_grade_level_id === l.grade_level_id);
+
 const coverageTone = (pct: number) => (pct < 40 ? "bg-destructive" : pct < 80 ? "bg-warning" : "bg-success");
 
 type TopicCounts = Map<string, { setId: string; count: number }> | undefined;
@@ -444,7 +449,7 @@ function PlanLessonCard({
         </span>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-base font-semibold leading-6">{lesson.name}</span>
-          {lesson.tags.map(({ linkId, subject }) => (
+          {gradeTags(lesson).map(({ linkId, subject }) => (
             <span key={linkId} title={subject.name_th} className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium uppercase", colors.shade(subject.learning_area_id, lesson.grade_level_id))}>
               {subject.code}
             </span>
@@ -514,7 +519,7 @@ function TopicPrint({ lesson, lessonNo, topic, onDone }: { lesson: PlanLessonNod
   if (!rows || !bank) return null;
   const byId = new Map(bank.map((q) => [q.id, q]));
   const questions = ids.map((id) => byId.get(id)).filter((q): q is ExamQuestionWithChoices => !!q);
-  const subjects = lesson.tags.map((t) => `${t.subject.code} ${t.subject.name_th}`).join(", ");
+  const subjects = gradeTags(lesson).map((t) => `${t.subject.code} ${t.subject.name_th}`).join(", ");
   return (
     <PrintQuestionSheet
       heading="แบบฝึกหัด"
@@ -929,6 +934,31 @@ function StudentPractice() {
   );
 }
 
+/** Cover strip heading an opened subject: the same cover as its card, with the code and how many topics have sets. */
+function SubjectBanner({ subject, name, count }: { subject?: Subject; name: string; count: number }) {
+  const url = subject ? subjectCoverUrl(subject) : null;
+  return (
+    <div className="relative h-28 overflow-hidden rounded-2xl bg-secondary ring-1 ring-border">
+      {url && (
+        <img
+          src={url}
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ objectPosition: `${subject?.cover_focus_x ?? 50}% ${subject?.cover_focus_y ?? 50}%` }}
+        />
+      )}
+      <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 text-white">
+        <div className="min-w-0">
+          {subject?.code && <p className="text-[11px] font-medium uppercase tracking-wide text-white/80">{subject.code}</p>}
+          <p className="truncate text-lg font-semibold leading-6">{name}</p>
+        </div>
+        <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur">{count} ชุด</span>
+      </div>
+    </div>
+  );
+}
+
 function PracticeHome({
   student,
   onOpen,
@@ -947,6 +977,7 @@ function PracticeHome({
     ...new Set(sets.map((s) => s.topic_id).filter((id): id is string => !!id)),
   ];
   const { data: topics = [] } = usePracticeTopicsByIds(topicIds);
+  const { data: qCounts = new Map<string, { setId: string; count: number }>() } = useTopicPracticeCounts(topicIds);
   const topicById = new Map(topics.map((t) => [t.id, t]));
   const setName = (s: PracticeSet) =>
     s.topic_id ? (topicById.get(s.topic_id)?.name ?? "—") : (s.title ?? "—");
@@ -954,30 +985,28 @@ function PracticeHome({
   // The open subject lives in the URL so the shell's top back button (and the browser's) can step back to the cards.
   const [params, setParams] = useSearchParams();
   const openSubjectId = params.get("subject");
-  const setOpenSubjectId = (id: string | null) => setParams(id ? { subject: id } : {});
+  const closeSubject = () => setParams({});
   const { profile: me } = useAuth();
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
   const [query, setQuery] = useState("");
   const reduce = useReducedMotion();
   const { data: areas = [] } = useLearningAreas();
 
-  // Group by catalog subject, or by ผังการเรียน subject for topic-only sets (subject_id null, 0174).
-  const groupKey = (s: PracticeSet) =>
-    s.subject_id ?? topicById.get(s.topic_id ?? "")?.planSubjectId ?? "";
+  // A set belongs to a catalog subject directly, or — topic-only sets (0174) — to every subject its lesson is tagged with that this student studies.
+  // A lesson tagged with subjects of several grades therefore lands only on the student's own subject cards.
+  const mine = new Set(subjectIds);
   const setsBySubject = new Map<string, PracticeSet[]>();
-  for (const s of sets)
-    setsBySubject.set(groupKey(s), [...(setsBySubject.get(groupKey(s)) ?? []), s]);
-  const groupName = new Map<string, string>([
-    ...subjects.map((s) => [s.id, s.name_th] as [string, string]),
-    ...topics.map((t) => [t.planSubjectId, t.planSubjectName] as [string, string]),
-  ]);
-  // Every subject the student studies gets a card, even with no sets yet; topic-only sets add their ผังการเรียน subject.
-  const subjectEntries = [
-    ...subjects.map((s) => ({ id: s.id, name_th: s.name_th })),
-    ...[...setsBySubject.keys()]
-      .filter((id) => !subjects.some((s) => s.id === id) && groupName.has(id))
-      .map((id) => ({ id, name_th: groupName.get(id)! })),
-  ];
+  const addSet = (id: string, s: PracticeSet) => setsBySubject.set(id, [...(setsBySubject.get(id) ?? []), s]);
+  for (const s of sets) {
+    if (s.subject_id) addSet(s.subject_id, s);
+    else for (const id of topicById.get(s.topic_id ?? "")?.taggedSubjectIds ?? []) if (mine.has(id)) addSet(id, s);
+  }
+  const groupName = new Map(subjects.map((s) => [s.id, s.name_th]));
+  // The name rides in history state so the student shell's header can show it on phones.
+  const openSubjectById = (id: string) => setParams({ subject: id }, { state: { title: groupName.get(id) } });
+
+  // Every subject the student studies gets a card, even with no sets yet.
+  const subjectEntries = subjects.map((s) => ({ id: s.id, name_th: s.name_th }));
 
   // Same cover cards as ผังการเรียน: one row per กลุ่มสาระ. Topic-only sets (no catalog subject) have no cover or area.
   const areaName = new Map(areas.map((a) => [a.id, a.name]));
@@ -1029,39 +1058,53 @@ function PracticeHome({
     );
   }
 
+  const orderOf = (s: PracticeSet) => topicById.get(s.topic_id ?? "")?.order ?? [0, 0];
+  const openSets = [...(setsBySubject.get(openSubjectId ?? "") ?? [])].sort((a, b) => orderOf(a)[0] - orderOf(b)[0] || orderOf(a)[1] - orderOf(b)[1]);
   const openSubject = openSubjectId ? { id: openSubjectId, name_th: groupName.get(openSubjectId) ?? "—" } : null;
 
   return (
     <div className="flex flex-1 flex-col space-y-4">
       {openSubject ? (
-        <div className="mx-auto w-full max-w-xl space-y-2">
-          {gameShell && <h2 className="text-lg font-semibold lg:hidden">{openSubject.name_th}</h2>}
-          <button
-            type="button"
-            onClick={() => setOpenSubjectId(null)}
-            className={cn("tappable flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground", gameShell && "max-lg:hidden")}
-          >
-            <ChevronBack className="h-3.5 w-3.5" /> {openSubject.name_th}
-          </button>
-          {(setsBySubject.get(openSubject.id) ?? []).length === 0 && (
+        <div className="mx-auto w-full max-w-xl space-y-4">
+          {/* Phones in the student shell get the name in the header and its back button; elsewhere this is the way back. */}
+          <div className={cn(gameShell && "hidden lg:block")}>
+            <button
+              type="button"
+              onClick={closeSubject}
+              className="tappable flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <ChevronBack className="h-3.5 w-3.5" /> วิชาทั้งหมด
+            </button>
+          </div>
+          <SubjectBanner subject={catalogById.get(openSubject.id)} name={openSubject.name_th} count={openSets.length} />
+          {openSets.length === 0 ? (
             <EmptyState title="ยังไม่มีชุดฝึกหัด" description="ครูยังไม่ได้สร้างแบบฝึกหัดของวิชานี้" />
+          ) : (
+            <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border">
+              {openSets.map((s, i) => {
+                const n = qCounts.get(s.topic_id ?? "")?.count;
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(s)}
+                      className="tappable group flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted active:bg-secondary"
+                    >
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-[15px] font-semibold tabular-nums text-accent">
+                        {i + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[15px] font-medium leading-snug">{setName(s)}</span>
+                        {n != null && <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">{n} ข้อ</span>}
+                      </span>
+                      <span className="shrink-0 text-sm font-medium text-accent">ฝึก</span>
+                      <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
           )}
-          <ul className="space-y-2">
-            {(setsBySubject.get(openSubject.id) ?? []).map((s) => (
-              <Card
-                key={s.id}
-                className="flex items-center justify-between gap-2 text-xs"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium">{setName(s)}</p>
-                  <p className="text-muted-foreground">{openSubject.name_th}</p>
-                </div>
-                <Button size="sm" onClick={() => onOpen(s)}>
-                  ฝึกเลย
-                </Button>
-              </Card>
-            ))}
-          </ul>
         </div>
       ) : subjectEntries.length === 0 ? (
         <EmptyState
@@ -1092,7 +1135,7 @@ function PracticeHome({
                 key={key}
                 label={g.label}
                 items={g.items}
-                onOpen={setOpenSubjectId}
+                onOpen={openSubjectById}
                 reduce={reduce}
                 meta={(s) => (s.empty ? <span className={chip}>ยังไม่มีชุด</span> : <span className={blueChip}>{setsBySubject.get(s.id)?.length ?? 0} ชุด</span>)}
               />
