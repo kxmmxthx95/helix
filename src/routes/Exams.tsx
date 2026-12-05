@@ -10,6 +10,7 @@ import { dayKey, isLive, roomClashes } from "@/lib/examRooms";
 import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth, usePauseIdleSignOut } from "@/auth/AuthProvider";
 import { preloadQuestionPromptView, QuestionPromptView } from "@/components/editor/LazyQuestionPromptView";
+import { CHOICE_LETTERS, PrintQuestionSheet } from "@/components/PrintQuestionSheet";
 import { AlertTriangle, BookIcon, CalendarIcon, ChevronForward, SettingsIcon, CheckmarkCircleIcon, ChevronBack, ClipboardIcon, DocumentTextIcon, ListIcon, LocationIcon, PrintIcon, Search, TimeIcon, PencilIcon, PeopleIcon, TrashIcon } from "@/components/icons";
 import { AnswerSheetCard } from "@/components/AnswerSheetCard";
 import { AnswerSheetScanCard } from "@/components/AnswerSheetScanCard";
@@ -1912,7 +1913,6 @@ function SecurityPanel({ session, attempts }: { session: ExamSession; attempts: 
 }
 
 /** One bank question as in คลังข้อสอบ: number, prompt, badges, choices with the correct ones ticked. */
-const CHOICE_LETTERS = ["ก", "ข", "ค", "ง", "จ", "ฉ"];
 
 function QuestionBody({ q, i }: { q: ExamQuestionWithChoices; i: number }) {
   return (
@@ -1948,58 +1948,23 @@ function QuestionBody({ q, i }: { q: ExamQuestionWithChoices; i: number }) {
   );
 }
 
-/** Full-screen preview of a room's questions on A4 paper (listed order, no shuffle), with a print button. Portals into <body>; index.css prints only the paper. */
+/** A room's questions on A4 paper (see PrintQuestionSheet): exam heading, subjects and schedule lines. */
 function PrintExamSheet({ session, questions, subjects, withKey, onDone }: { session: ExamSession; questions: ExamQuestionWithChoices[]; subjects: Subject[]; withKey: boolean; onDone: () => void }) {
   const opens = session.opens_at ? new Date(session.opens_at) : null;
   const when = opens ? `${opens.toLocaleDateString("th-TH", { dateStyle: "long" })} ${opens.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" })} น.` : "-";
   // The title already names the subjects (line 2 lists them), so drop them from line 1 and keep exam type, round and room.
   const heading = subjects.reduce((t, x) => t.replace(`${x.code} ${x.name_th}`, ""), session.title).replace(/(^|\s)·(?=\s|$)/g, " ").replace(/\s+/g, " ").trim() || session.title;
-  return createPortal(
-    <div className="print-sheet">
-      <div className="print-toolbar">
-        <Button size="sm" variant="outline" onClick={onDone}>ปิด</Button>
-        <Button size="sm" onClick={() => window.print()}><PrintIcon className="mr-1 h-4 w-4" />พิมพ์</Button>
-      </div>
-      <div className="paper">
-      <h1 style={{ fontSize: 18, fontWeight: 700, textAlign: "center" }}>{heading}{withKey && " (ฉบับเฉลย)"}</h1>
-      <p style={{ textAlign: "center" }}>วิชา {subjects.map((x) => `${x.code} ${x.name_th}`).join(", ") || "-"}</p>
-      <p style={{ textAlign: "center" }}>
-        {[`วันที่สอบ ${when}`, `เวลา ${session.duration_minutes ? `${session.duration_minutes} นาที` : "-"}`, `${questions.length} ข้อ`, `${questions.reduce((n, q) => n + q.points, 0)} คะแนน`].join("\u2003")}
-      </p>
-      {!withKey && (
-        <div style={{ display: "flex", alignItems: "flex-end", gap: 6, margin: "10px 0", borderBottom: "1px solid #000", paddingBottom: 6 }}>
-          {([["ชื่อ-สกุล", 5], ["เลขที่", 1], ["ห้อง", 1.5]] as const).map(([label, grow]) => (
-            <span key={label} style={{ display: "flex", alignItems: "flex-end", gap: 4, flex: grow }}>
-              {label}<span style={{ flex: 1, borderBottom: "1px dotted #000", height: "1em" }} />
-            </span>
-          ))}
-        </div>
-      )}
-      <ol style={{ listStyle: "none", padding: 0, margin: "12px 0 0" }}>
-        {questions.map((q, i) => (
-          <li key={q.id} style={{ breakInside: "avoid", marginBottom: 12, display: "flex", gap: 6 }}>
-            <span style={{ width: 22, flexShrink: 0 }}>{i + 1}.</span>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div className="print-prompt"><QuestionPromptView value={q.prompt_json} /></div>
-              {q.question_type === "short_answer" ? (
-                withKey ? <p className="key-correct" style={{ fontWeight: 700 }}>เฉลย: {q.correct_answer}</p> : <div style={{ borderBottom: "1px solid #000", height: 24 }} />
-              ) : (
-                <ul style={{ listStyle: "none", padding: 0, margin: "4px 0 0" }}>
-                  {q.choices.map((c, ci) => (
-                    <li key={c.id} className={withKey && c.is_correct ? "key-correct" : undefined} style={{ display: "flex", gap: 6, fontWeight: withKey && c.is_correct ? 700 : 400 }}>
-                      <span className="key-letter">{CHOICE_LETTERS[ci] ?? ci + 1}.</span>
-                      <span style={{ flex: 1 }}><QuestionPromptView value={c.label_json} /></span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </li>
-        ))}
-      </ol>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <PrintQuestionSheet
+      heading={heading}
+      lines={[
+        `วิชา ${subjects.map((x) => `${x.code} ${x.name_th}`).join(", ") || "-"}`,
+        [`วันที่สอบ ${when}`, `เวลา ${session.duration_minutes ? `${session.duration_minutes} นาที` : "-"}`, `${questions.length} ข้อ`, `${questions.reduce((n, q) => n + q.points, 0)} คะแนน`].join("\u2003"),
+      ]}
+      questions={questions}
+      withKey={withKey}
+      onDone={onDone}
+    />
   );
 }
 

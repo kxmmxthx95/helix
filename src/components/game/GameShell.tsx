@@ -97,8 +97,11 @@ function GameShellInner() {
   const isTopupForm = location.pathname.startsWith("/card-topup/");
   // Practice mode returns to the exam list with the filters the student had (passed via location.state).
   const isPractice = location.pathname.startsWith("/exams/practice/");
+  // แบบฝึกหัด keeps the open subject in the URL, so this one back button steps from a subject to the card list.
+  const isPracticeSubject = location.pathname === "/practice" && new URLSearchParams(location.search).has("subject");
   const backSearch = (location.state as { search?: string } | null)?.search ?? "";
-  const title = isTopupForm ? "เติมเงิน" : isPractice ? "สอบ" : (TITLES[location.pathname] ?? "");
+  const subjectTitle = isPracticeSubject ? (location.state as { title?: string } | null)?.title : undefined; // set by PracticeHome when it opens a subject
+  const title = isTopupForm ? "เติมเงิน" : isPractice ? "สอบ" : (subjectTitle ?? TITLES[location.pathname] ?? "");
   // iOS large title: collapses into the nav bar once the page scrolls under it.
   const [scrolled, setScrolled] = useState(false);
   // Every non-home page shows its title centered in the nav bar (the large title below is sr-only).
@@ -173,8 +176,8 @@ function GameShellInner() {
             {!isHome && (
               <button
                 type="button"
-                aria-label={isTopupForm ? "กลับบัตรเติมเงิน" : isPractice ? "กลับรายการสอบ" : "กลับหน้าแรก"}
-                onClick={() => (isPractice ? navigate({ pathname: "/exams", search: backSearch }) : navigate(isTopupForm ? "/card-topup" : "/"))}
+                aria-label={isTopupForm ? "กลับบัตรเติมเงิน" : isPractice ? "กลับรายการสอบ" : isPracticeSubject ? "กลับรายการวิชา" : "กลับหน้าแรก"}
+                onClick={() => (isPractice ? navigate({ pathname: "/exams", search: backSearch }) : navigate(isTopupForm ? "/card-topup" : isPracticeSubject ? "/practice" : "/"))}
                 className={cn("absolute left-2 flex h-10 w-10 items-center justify-center rounded-lg text-foreground active:opacity-40 lg:hidden", FOCUS)}
               >
                 <ChevronBack className="h-5 w-5" />
