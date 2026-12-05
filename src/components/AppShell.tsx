@@ -32,6 +32,7 @@ import {
   RefreshIcon,
   SettingsIcon,
   SportIcon,
+  UpdateIcon,
   ShieldIcon,
   Sun,
   TimeIcon,
@@ -46,7 +47,7 @@ import { Sheet } from "@/components/Sheet";
 import { MobileHeaderProvider, useMobileHeaderSlot } from "@/components/MobileHeaderSlot";
 import { useTheme } from "@/components/ThemeProvider";
 import { useToast } from "@/components/Toast";
-import { applyUpdate, checkForUpdate, pendingOps } from "@/lib/swUpdate";
+import { applyUpdate, checkForUpdate, pendingOps, useUpdateReady } from "@/lib/swUpdate";
 import { Avatar, Button, PageSpinner, Select } from "@/components/ui";
 import { avatarUrl, useUploadAvatar } from "@/hooks/useAvatar";
 import { useOutboxSync } from "@/hooks/useOutboxSync";
@@ -669,6 +670,7 @@ function AppShellInner() {
   );
 
   const [updating, setUpdating] = useState(false);
+  const updateReady = useUpdateReady();
   const updateApp = async () => {
     if (updating) return;
     setUpdating(true);
@@ -687,8 +689,9 @@ function AppShellInner() {
     }
   };
   const updateButton = (
-    <Button variant="ghost" size="icon" onClick={updateApp} disabled={updating} aria-label="อัปเดตแอป" title="อัปเดตแอป" className="text-muted-foreground">
-      <RefreshIcon className={cn("h-3.5 w-3.5", updating && "animate-spin")} />
+    <Button variant="ghost" size="icon" onClick={updateApp} disabled={updating} aria-label="อัปเดตแอป" title={updateReady ? "มีเวอร์ชันใหม่ กดเพื่ออัปเดต" : "อัปเดตแอป"} className="relative text-muted-foreground">
+      {updating ? <RefreshIcon className="h-3.5 w-3.5 animate-spin" /> : <UpdateIcon className="h-3.5 w-3.5" />}
+      {updateReady && <span aria-hidden className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" />}
     </Button>
   );
 
@@ -845,11 +848,12 @@ function AppShellInner() {
               type="button"
               onClick={updateApp}
               disabled={updating}
-              title="อัปเดตแอป"
+              title={updateReady ? "มีเวอร์ชันใหม่ กดเพื่ออัปเดต" : "อัปเดตแอป"}
               aria-label="อัปเดตแอป"
-              className={footerIconClass()}
+              className={cn(footerIconClass(), "relative")}
             >
-              <RefreshIcon className={cn("h-4 w-4", updating && "animate-spin")} />
+              {updating ? <RefreshIcon className="h-4 w-4 animate-spin" /> : <UpdateIcon className="h-4 w-4" />}
+              {updateReady && <span aria-hidden className="absolute right-1 top-1 h-2 w-2 rounded-full bg-destructive" />}
             </button>
             <button
               type="button"

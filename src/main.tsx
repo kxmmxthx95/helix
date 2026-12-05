@@ -3,7 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { registerSW } from "virtual:pwa-register";
 import App from "@/App";
-import { applyIfIdle, applyWaitingIfIdle } from "@/lib/swUpdate";
+import { applyIfIdle, applyWaitingIfIdle, markUpdateReady } from "@/lib/swUpdate";
 import "@/index.css";
 
 // A deploy deletes the old hashed chunks, so a tab still running the old build fails to load a lazy route
@@ -25,17 +25,18 @@ window.addEventListener("vite:preloadError", (e) => {
 // navigation, so also poll; an always-open page never hides, so idle is tracked from input, not visibility.
 const updateSW = registerSW({
   immediate: true,
+  onNeedRefresh: markUpdateReady,
   onRegisteredSW(_url, reg) {
     if (!reg) return;
     const apply = () => void updateSW(true);
     let lastActive = Date.now();
-    // Per-client 0-10 min extra idle so a deploy doesn't make every idle device reload + re-fetch at once.
-    const spread = Math.random() * 10 * 60 * 1000;
+    // Per-client 0-2 min extra idle so a deploy doesn't make every idle device reload + re-fetch at once.
+    const spread = Math.random() * 2 * 60 * 1000;
     const idle = () => Date.now() - lastActive - spread;
     for (const e of ["pointerdown", "keydown", "scroll", "touchstart"])
       window.addEventListener(e, () => (lastActive = Date.now()), { passive: true, capture: true });
     void applyIfIdle(reg, Infinity, apply); // cold start
-    setInterval(() => void reg.update().catch(() => {}), 10 * 60 * 1000);
+    setInterval(() => void reg.update().catch(() => {}), 5 * 60 * 1000);
     setInterval(() => void applyWaitingIfIdle(reg, idle(), apply), 60 * 1000);
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") void applyIfIdle(reg, idle(), apply);

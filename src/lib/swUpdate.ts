@@ -1,6 +1,17 @@
+import { useSyncExternalStore } from "react";
 import { idbStore } from "@/lib/outbox";
 
-export const IDLE_MS = 5 * 60 * 1000;
+export const IDLE_MS = 60 * 1000;
+
+// A new service worker is installed and waiting: lets the update button show a dot instead of hiding the news until idle.
+let updateReady = false;
+const listeners = new Set<() => void>();
+export const markUpdateReady = () => {
+  updateReady = true;
+  listeners.forEach((l) => l());
+};
+export const useUpdateReady = () =>
+  useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => updateReady);
 
 /** Reload only when user has been idle long enough and no offline writes are queued. */
 export const shouldReload = (idleMs: number, pendingOps: number) =>
