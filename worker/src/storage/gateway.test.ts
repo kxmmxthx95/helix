@@ -75,9 +75,8 @@ describe("storage gateway: permissions from D1, bytes in Supabase Storage", () =
   });
 
   it("a private bucket: who may sign decides who may download; the link works for anyone, once signed, and only for that object", async () => {
-    sb.objects.set("subject-documents/11111111-1111-4111-8111-111111111111/a.pdf", { body: new TextEncoder().encode("PDF!"), type: "application/pdf" });
-    run("INSERT INTO doc_files(id, title, file_name, file_path, uploaded_by, review_status, mime_type, size_bytes, lesson_id) VALUES ('f','t','a.pdf','11111111-1111-4111-8111-111111111111/a.pdf','tea','approved','application/pdf',4,'l1')");
-    const sign = (as: string) => post("/sign", as, { bucket: "subject-documents", path: "11111111-1111-4111-8111-111111111111/a.pdf", expiresIn: 60, download: "ใบงาน.pdf" });
+    sb.objects.set("tuition-invoices/11111111-1111-4111-8111-111111111111/a.pdf", { body: new TextEncoder().encode("PDF!"), type: "application/pdf" });
+    const sign = (as: string) => post("/sign", as, { bucket: "tuition-invoices", path: "11111111-1111-4111-8111-111111111111/a.pdf", expiresIn: 60, download: "ใบงาน.pdf" });
     expect((await sign("stu")).status).toBe(403);
     const ok = await sign("admin");
     expect(ok.status).toBe(200);
@@ -87,7 +86,7 @@ describe("storage gateway: permissions from D1, bytes in Supabase Storage", () =
     expect(await file.text()).toBe("PDF!");
     expect(file.headers.get("content-disposition")).toContain(encodeURIComponent("ใบงาน.pdf"));
     expect((await worker.fetch(new Request(signedUrl.replace("a.pdf", "b.pdf")), env)).status).toBe(403);
-    expect((await send("/o/subject-documents/11111111-1111-4111-8111-111111111111/a.pdf", null)).status).toBe(403); // no signature
+    expect((await send("/o/tuition-invoices/11111111-1111-4111-8111-111111111111/a.pdf", null)).status).toBe(403); // no signature
   });
 
   it("delete: only where the policy says; the object is gone afterwards", async () => {

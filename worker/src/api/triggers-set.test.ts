@@ -180,22 +180,6 @@ describe("sync triggers (batch 3)", () => {
   });
 });
 
-describe("doc_print_requests setter", () => {
-  it("starts pending with the subject's department, stamps printer on 'printed', freezes identity", () => {
-    ins("subjects", { id: "sb", department_id: "d", subject_type: "basic" });
-    ins("doc_lessons", { id: "dl", subject_id: "sb" });
-    ins("doc_files", { id: "df", lesson_id: "dl", file_path: "p1" });
-    ins("doc_files", { id: "df2", lesson_id: "dl", file_path: "p2" });
-    ins("doc_print_requests", { id: "r", doc_file_id: "df", status: "printed", printed_by: "zz", requested_by: "q" });
-    expect(get("SELECT status, department_id d, printed_by p FROM doc_print_requests WHERE id='r'")).toEqual({ status: "pending", d: "d", p: null });
-    run("UPDATE _ctx SET uid = 'q'");
-    run("UPDATE doc_print_requests SET status = 'printed', doc_file_id = 'df2', requested_by = 'other' WHERE id='r'");
-    expect(get("SELECT status, doc_file_id f, requested_by rb, printed_by p, printed_at IS NOT NULL a FROM doc_print_requests WHERE id='r'")).toEqual({ status: "printed", f: "df", rb: "q", p: "q", a: 1 });
-    run("UPDATE doc_print_requests SET status = 'pending' WHERE id='r'");
-    expect(get("SELECT printed_by p FROM doc_print_requests WHERE id='r'").p).toBeNull();
-  });
-});
-
 describe("schedule entry rules", () => {
   it("needs a configured term and is frozen when the term is locked (slot clashes are checked per timetable version: timetable-versions.test.ts)", () => {
     ins("grade_levels", { id: "g2", department_id: "d" });

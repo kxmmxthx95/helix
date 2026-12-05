@@ -12,10 +12,6 @@
   "curriculum_cohorts",
   "curriculum_subjects",
   "department_settings",
-  "doc_lessons",
-  "doc_targets",
-  "doc_tasks",
-  "doc_topics",
   "duty_assignments",
   "duty_points",
   "duty_transfer_requests",
@@ -72,12 +68,6 @@
   "classroom_homeroom_teachers",
   "contracts",
   "curriculum_subjects",
-  "doc_files",
-  "doc_lessons",
-  "doc_targets",
-  "doc_task_files",
-  "doc_tasks",
-  "doc_topics",
   "documents",
   "duty_assignments",
   "duty_points",
@@ -244,28 +234,6 @@
    "before": false,
    "events": [
     "insert"
-   ],
-   "status": "ported"
-  },
-  {
-   "table": "doc_files",
-   "trigger": "doc_files_review_guard",
-   "function": "doc_files_review_guard",
-   "before": true,
-   "events": [
-    "insert",
-    "update"
-   ],
-   "status": "ported"
-  },
-  {
-   "table": "doc_print_requests",
-   "trigger": "doc_print_requests_before",
-   "function": "doc_print_requests_before",
-   "before": true,
-   "events": [
-    "insert",
-    "update"
    ],
    "status": "ported"
   },

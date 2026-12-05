@@ -52,31 +52,6 @@ export const misc: Record<string, Rpc> = {
     return null;
   },
 
-  /** A reviewer approves a teacher's document or sends it back with a note. */
-  async review_doc_file(c) {
-    const status = s(c, "p_status"), note = String(c.args.p_note ?? "").trim();
-    if (!["approved", "returned"].includes(status)) fail("invalid review status");
-    if (status === "returned" && !note) fail("a note is required when returning a file");
-    const f = await c.one<{ uploaded_by: string | null }>(`SELECT uploaded_by FROM doc_files WHERE id = ?`, s(c, "p_file_id"));
-    if (!f?.uploaded_by || !(await yes(c, "can_review_teacher", f.uploaded_by))) fail("not allowed");
-    await c.write([
-      settingOn("helix.reviewing", true),
-      { sql: `UPDATE doc_files SET review_status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ${NOW} WHERE id = ?`, params: [status, note || null, c.who.uid, s(c, "p_file_id")] },
-      settingOn("helix.reviewing", false),
-    ]);
-    return null;
-  },
-
-  async review_doc_task_file(c) {
-    const status = s(c, "p_status"), note = String(c.args.p_note ?? "").trim();
-    if (!["approved", "returned"].includes(status)) fail("invalid review status");
-    if (status === "returned" && !note) fail("a note is required when returning a file");
-    const f = await c.one<{ teacher_id: string | null }>(`SELECT teacher_id FROM doc_task_files WHERE id = ?`, s(c, "p_file_id"));
-    if (!f?.teacher_id || !(await yes(c, "can_review_teacher", f.teacher_id))) fail("not allowed");
-    await c.write([{ sql: `UPDATE doc_task_files SET review_status = ?, review_note = ?, reviewed_by = ?, reviewed_at = ${NOW} WHERE id = ?`, params: [status, note || null, c.who.uid, s(c, "p_file_id")] }]);
-    return null;
-  },
-
   /** Practice mode: is this answer right (and, after a choice question, which choices are). */
   async practice_check(c) {
     const session = s(c, "p_session"), question = s(c, "p_question");

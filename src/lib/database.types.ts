@@ -627,13 +627,9 @@ export type PlanTopic = {
   updated_at: string;
 };
 
-/** Link from a ผังการเรียน หัวข้อ to an uploaded document. See migration 0089. */
-export type PlanTopicFile = { id: string; topic_id: string; doc_file_id: string; created_at: string };
 export type PlanLessonSubject = { id: string; lesson_id: string; subject_id: string; created_at: string };
 /** Subjects a user hid from the dept dashboard classroom cards (migration 0097). */
 export type DeptOverviewHiddenSubject = { profile_id: string; classroom_id: string; subject_id: string; created_at: string };
-export type PlanLessonFile = { id: string; lesson_id: string; doc_file_id: string; created_at: string };
-
 /** KG หัวข้อการประเมินพัฒนาการ, grouped under one of the 4 fixed domains. */
 export type KgAssessmentTopic = {
   id: string;
@@ -990,122 +986,6 @@ export type ExamAttemptEvent = {
 
 // แบบฝึกหัด — ungraded, retry-anytime practice, separate from ข้อสอบ above.
 // Reuses the exam_questions bank as its question source. See migration 0053.
-
-/** เอกสาร — บทเรียนหลัก under (subject, grade level). Own catalog, separate from practice_lessons. See migration 0071. */
-export type DocLesson = {
-  id: string;
-  subject_id: string;
-  grade_level_id: string;
-  name: string;
-  sort_order: number;
-  created_by: string | null; // see migration 0079
-  created_at: string;
-  updated_at: string;
-};
-
-/** เป้าหมายเนื้อหาต่อวิชา x ระดับชั้น (0 = ยังไม่ตั้ง). See migration 0080. */
-export type DocTarget = {
-  id: string;
-  subject_id: string;
-  grade_level_id: string;
-  lesson_target: number;
-  topic_target: number;
-  updated_at: string;
-};
-
-/** เอกสาร — เนื้อหาย่อย under a DocLesson. See migration 0071. */
-export type DocTopic = {
-  id: string;
-  lesson_id: string;
-  name: string;
-  sort_order: number;
-  created_at: string;
-  updated_at: string;
-};
-
-/** One uploaded file under a DocLesson; the object lives in the private 'subject-documents' bucket. See migration 0071. */
-export type DocFile = {
-  id: string;
-  lesson_id: string;
-  /** เนื้อหาย่อย the file belongs to; null = sits directly under the lesson (migration 0075 made it optional). */
-  topic_id: string | null;
-  title: string;
-  description: string | null;
-  file_path: string;
-  file_name: string;
-  mime_type: string;
-  size_bytes: number;
-  uploaded_by: string;
-  created_at: string;
-  review_status: DocTaskReviewStatus; // see migration 0076
-  review_note: string | null;
-  reviewed_by: string | null;
-  reviewed_at: string | null;
-};
-
-/** รายการพิมพ์ — a document queued for printing. See migration 0093. */
-export type DocPrintRequest = {
-  id: string;
-  doc_file_id: string;
-  department_id: string | null;
-  copies: number;
-  note: string | null;
-  requested_by: string;
-  status: "pending" | "printed";
-  printed_by: string | null;
-  printed_at: string | null;
-  created_at: string;
-};
-
-/** ประวัติการส่งอีเมลรายการพิมพ์ — written by the send-print-email Edge Function. See migration 0098. */
-export type DocPrintEmail = {
-  id: string;
-  request_id: string | null;
-  department_id: string | null;
-  doc_title: string;
-  file_name: string;
-  copies: number;
-  recipients: string[];
-  sent_by: string;
-  status: "sent" | "failed";
-  error: string | null;
-  created_at: string;
-};
-
-export type DocTaskReviewStatus = "pending" | "approved" | "returned";
-
-export type DocTaskType = "lesson_plan" | "worksheet" | "exam" | "media" | "other";
-
-/** งานเอกสาร — due-dated submission request; null department/learning area = no filter on that axis. See migration 0072. */
-export type DocTask = {
-  id: string;
-  title: string;
-  description: string | null;
-  doc_type: DocTaskType;
-  due_date: string; // YYYY-MM-DD
-  department_id: string | null;
-  learning_area_id: string | null;
-  created_by: string;
-  created_at: string;
-  updated_at: string;
-};
-
-/** A teacher's file submitted against a DocTask (private 'subject-documents' bucket, `tasks/...` path). */
-export type DocTaskFile = {
-  id: string;
-  task_id: string;
-  teacher_id: string;
-  title: string;
-  file_path: string;
-  file_name: string;
-  mime_type: string;
-  size_bytes: number;
-  created_at: string;
-  review_status: DocTaskReviewStatus; // see migration 0073
-  review_note: string | null;
-  reviewed_by: string | null;
-  reviewed_at: string | null;
-};
 
 /** A set of bank questions to practice — either curated by a teacher (visible to every classroom currently studying the subject) or a student's own self-serve random pull. Every PracticeAttempt points at one of these either way. */
 export type PracticeSet = {
@@ -2125,20 +2005,7 @@ export type Database = {
       plan_lessons: Table<PlanLesson, InsertOf<PlanLesson, "sort_order">>;
       plan_lesson_subjects: Table<PlanLessonSubject, InsertOf<PlanLessonSubject, never>>;
       dept_overview_hidden_subjects: Table<DeptOverviewHiddenSubject, InsertOf<DeptOverviewHiddenSubject, "created_at">>;
-      plan_lesson_files: Table<PlanLessonFile, InsertOf<PlanLessonFile, never>>;
-      plan_topic_files: Table<PlanTopicFile, InsertOf<PlanTopicFile, never>>;
       plan_topics: Table<PlanTopic, InsertOf<PlanTopic, "sort_order">>;
-      doc_lessons: Table<DocLesson, InsertOf<DocLesson, "sort_order" | "created_by" | "created_at" | "updated_at">>;
-      doc_targets: Table<DocTarget, InsertOf<DocTarget, "id" | "lesson_target" | "topic_target" | "updated_at">>;
-      doc_topics: Table<DocTopic, InsertOf<DocTopic, "sort_order" | "created_at" | "updated_at">>;
-      doc_print_requests: Table<
-        DocPrintRequest,
-        { doc_file_id: string; copies?: number; note?: string | null; status?: "pending" | "printed" }
-      >;
-      doc_print_emails: Table<DocPrintEmail, never>;
-      doc_files: Table<DocFile, InsertOf<DocFile, "description" | "topic_id" | "review_status" | "review_note" | "reviewed_by" | "reviewed_at">>;
-      doc_tasks: Table<DocTask, InsertOf<DocTask, "description" | "department_id" | "learning_area_id">>;
-      doc_task_files: Table<DocTaskFile, InsertOf<DocTaskFile, "review_status" | "review_note" | "reviewed_by" | "reviewed_at">>;
       practice_sets: Table<PracticeSet, InsertOf<PracticeSet, "subject_id" | "title" | "topic_id" | "topic" | "difficulty">>;
       practice_set_questions: Table<PracticeSetQuestion, PracticeSetQuestion>;
       practice_attempts: Table<
@@ -2252,14 +2119,6 @@ export type Database = {
           att_late: number;
           behavior_points: number;
         }[];
-      };
-      review_doc_file: {
-        Args: { p_file_id: string; p_status: "approved" | "returned"; p_note: string | null };
-        Returns: void;
-      };
-      review_doc_task_file: {
-        Args: { p_file_id: string; p_status: "approved" | "returned"; p_note: string | null };
-        Returns: void;
       };
       submit_exam_attempt: {
         Args: { p_attempt_id: string; p_answers?: { question_id: string; choice_id: string | null; short_answer: string | null }[] };

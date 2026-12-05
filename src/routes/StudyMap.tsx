@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode 
 import { useAuth } from "@/auth/AuthProvider";
 import { Card, Select, Skeleton } from "@/components/ui";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
-import { openDocFile, usePlanOutline, usePlanSubjects, type PlanLinkedFile } from "@/hooks/usePlan";
+import { usePlanOutline, usePlanSubjects } from "@/hooks/usePlan";
 import { useDepartments } from "@/hooks/useProfiles";
 import { useRenameStudyMap, useSaveMapAssignment, useStudyMapAssignment, useStudyMapLibrary, type StudyMapTemplate } from "@/hooks/useStudyMap";
 import { gradeShortLabel } from "@/lib/gradeLevels";
@@ -139,21 +139,10 @@ function SubjectMap({ subjectId, gradeId, maps }: { subjectId: string; gradeId: 
     <p className="text-sm text-muted-foreground">กล้องคงที่ · เลือกด่านด้วยหมายเลข ปุ่มก่อนหน้า/ถัดไป หรือลูกศรซ้ายขวา แล้วกด “เปิดบทเรียน” · ทุกด่านเปิดดูได้</p>
     <MapFrame panel={full => selected ? <aside aria-label="รายละเอียดบทเรียน" className={full ? "absolute inset-x-3 bottom-24 z-20 max-h-[40%] overflow-auto rounded-xl border bg-card p-4 text-card-foreground shadow-xl sm:inset-x-auto sm:bottom-3 sm:right-3 sm:top-14 sm:max-h-none sm:w-80" : "max-h-[45vh] overflow-auto rounded-xl border bg-card p-4 lg:max-h-[calc(100vh-15rem)] lg:w-80 lg:shrink-0"}>
       <div className="flex items-start justify-between gap-2"><h3 className="font-semibold">{selected.name}</h3><button className={button} onClick={() => setSelected(null)} aria-label="ปิดรายละเอียด">ปิด</button></div>
-      <LinkedFiles files={selected.files} />
-      {!selected.topics.length ? <p className="mt-3 text-sm text-muted-foreground">ยังไม่มีหัวข้อ</p> : <ol className="mt-3 list-decimal space-y-3 pl-5">{selected.topics.map(t => <li key={t.id}>{t.name}<LinkedFiles files={t.files} /></li>)}</ol>}
+      {!selected.topics.length ? <p className="mt-3 text-sm text-muted-foreground">ยังไม่มีหัวข้อ</p> : <ol className="mt-3 list-decimal space-y-3 pl-5">{selected.topics.map(t => <li key={t.id}>{t.name}</li>)}</ol>}
     </aside> : null}>
       <ForestScene nodes={lessons.map(l => ({id:l.id,name:l.name}))} selectedId={selectedId} onSelect={setSelected} />
     </MapFrame>
     {!lessons.length ? <Card>ยังไม่มีบทเรียนในผังการเรียนสำหรับวิชาและชั้นนี้ เมื่อเพิ่มบทเรียน ด่านจะปรากฏอัตโนมัติ</Card> : <ol aria-label="ด่านบทเรียน" className="flex flex-wrap gap-2">{lessons.map((l,i) => <li key={l.id}><button className={button} aria-pressed={l.id === selectedId} onClick={() => setSelected(l.id)}>{i+1}. {l.name}</button></li>)}</ol>}
-  </div>;
-}
-function LinkedFiles({ files }: { files: PlanLinkedFile[] }) {
-  const [error, setError] = useState(false);
-  return <div className="mt-2 space-y-1">
-    {files.map(link => link.file ? <button key={link.linkId} className="block text-left text-sm underline underline-offset-2" onClick={async () => {
-      setError(false);
-      try {if (!await openDocFile(link.file!.file_path)) setError(true);} catch {setError(true);}
-    }}>{link.file.title || link.file.file_name}</button> : <p key={link.linkId} className="text-sm text-muted-foreground">ไม่มีสิทธิ์อ่านไฟล์นี้หรือไฟล์ถูกลบแล้ว</p>)}
-    {error && <p role="alert" className="text-sm text-destructive">เปิดไฟล์ไม่สำเร็จ กรุณาลองใหม่</p>}
   </div>;
 }

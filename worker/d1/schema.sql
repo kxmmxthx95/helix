@@ -406,142 +406,6 @@ CREATE TABLE dept_overview_hidden_subjects (
   FOREIGN KEY (profile_id) REFERENCES profiles(id) ON DELETE CASCADE,
   FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
 );
-CREATE TABLE doc_files (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  topic_id TEXT,
-  title TEXT NOT NULL,
-  description TEXT,
-  file_path TEXT NOT NULL,
-  file_name TEXT NOT NULL,
-  mime_type TEXT NOT NULL,
-  size_bytes INTEGER NOT NULL,
-  uploaded_by TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  lesson_id TEXT NOT NULL,
-  review_status TEXT NOT NULL DEFAULT 'pending',
-  review_note TEXT,
-  reviewed_by TEXT,
-  reviewed_at TEXT,
-  PRIMARY KEY (id),
-  FOREIGN KEY (lesson_id) REFERENCES doc_lessons(id) ON DELETE CASCADE,
-  CHECK ((review_status IN ('pending', 'approved', 'returned'))),
-  FOREIGN KEY (reviewed_by) REFERENCES profiles(id) ON DELETE SET NULL,
-  FOREIGN KEY (topic_id) REFERENCES doc_topics(id) ON DELETE CASCADE,
-  FOREIGN KEY (uploaded_by) REFERENCES profiles(id) ON DELETE RESTRICT
-);
-CREATE TABLE doc_lessons (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  subject_id TEXT NOT NULL,
-  grade_level_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  created_by TEXT,
-  PRIMARY KEY (id),
-  FOREIGN KEY (created_by) REFERENCES profiles(id) ON DELETE SET NULL,
-  FOREIGN KEY (grade_level_id) REFERENCES grade_levels(id) ON DELETE CASCADE,
-  FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE
-);
-CREATE TABLE doc_print_emails (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  request_id TEXT,
-  department_id TEXT,
-  doc_title TEXT NOT NULL,
-  file_name TEXT NOT NULL,
-  copies INTEGER NOT NULL,
-  recipients TEXT NOT NULL,
-  sent_by TEXT NOT NULL,
-  status TEXT NOT NULL,
-  error TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  FOREIGN KEY (department_id) REFERENCES departments(id),
-  FOREIGN KEY (request_id) REFERENCES doc_print_requests(id) ON DELETE SET NULL,
-  FOREIGN KEY (sent_by) REFERENCES profiles(id),
-  CHECK ((status IN ('sent', 'failed')))
-);
-CREATE TABLE doc_print_requests (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  doc_file_id TEXT NOT NULL,
-  department_id TEXT,
-  copies INTEGER NOT NULL DEFAULT 1,
-  note TEXT,
-  requested_by TEXT NOT NULL,
-  status TEXT NOT NULL DEFAULT 'pending',
-  printed_by TEXT,
-  printed_at TEXT,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  CHECK (((copies >= 1) AND (copies <= 999))),
-  FOREIGN KEY (department_id) REFERENCES departments(id),
-  FOREIGN KEY (doc_file_id) REFERENCES doc_files(id) ON DELETE CASCADE,
-  CHECK ((length(note) <= 300)),
-  FOREIGN KEY (printed_by) REFERENCES profiles(id),
-  FOREIGN KEY (requested_by) REFERENCES profiles(id),
-  CHECK ((status IN ('pending', 'printed')))
-);
-CREATE TABLE doc_targets (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  subject_id TEXT NOT NULL,
-  grade_level_id TEXT NOT NULL,
-  lesson_target INTEGER NOT NULL DEFAULT 0,
-  topic_target INTEGER NOT NULL DEFAULT 0,
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  FOREIGN KEY (grade_level_id) REFERENCES grade_levels(id) ON DELETE CASCADE,
-  CHECK ((lesson_target >= 0)),
-  FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE CASCADE,
-  UNIQUE (subject_id, grade_level_id),
-  CHECK ((topic_target >= 0))
-);
-CREATE TABLE doc_task_files (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  task_id TEXT NOT NULL,
-  teacher_id TEXT NOT NULL,
-  title TEXT NOT NULL,
-  file_path TEXT NOT NULL,
-  file_name TEXT NOT NULL,
-  mime_type TEXT NOT NULL,
-  size_bytes INTEGER NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  review_status TEXT NOT NULL DEFAULT 'pending',
-  review_note TEXT,
-  reviewed_by TEXT,
-  reviewed_at TEXT,
-  PRIMARY KEY (id),
-  CHECK ((review_status IN ('pending', 'approved', 'returned'))),
-  FOREIGN KEY (reviewed_by) REFERENCES profiles(id) ON DELETE SET NULL,
-  FOREIGN KEY (task_id) REFERENCES doc_tasks(id) ON DELETE CASCADE,
-  FOREIGN KEY (teacher_id) REFERENCES profiles(id) ON DELETE CASCADE
-);
-CREATE TABLE doc_tasks (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  title TEXT NOT NULL,
-  description TEXT,
-  doc_type TEXT NOT NULL,
-  due_date TEXT NOT NULL,
-  department_id TEXT,
-  learning_area_id TEXT,
-  created_by TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  FOREIGN KEY (created_by) REFERENCES profiles(id) ON DELETE RESTRICT,
-  FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE,
-  CHECK ((doc_type IN ('lesson_plan', 'worksheet', 'exam', 'media', 'other'))),
-  FOREIGN KEY (learning_area_id) REFERENCES learning_areas(id) ON DELETE CASCADE
-);
-CREATE TABLE doc_topics (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  lesson_id TEXT NOT NULL,
-  name TEXT NOT NULL,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  FOREIGN KEY (lesson_id) REFERENCES doc_lessons(id) ON DELETE CASCADE
-);
 CREATE TABLE documents (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   profile_id TEXT NOT NULL,
@@ -1097,16 +961,6 @@ CREATE TABLE period_definitions (
   CHECK ((period_no > 0)),
   CHECK ((period_type IN ('teaching', 'break')))
 );
-CREATE TABLE plan_lesson_files (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  lesson_id TEXT NOT NULL,
-  doc_file_id TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  FOREIGN KEY (doc_file_id) REFERENCES doc_files(id) ON DELETE CASCADE,
-  UNIQUE (lesson_id, doc_file_id),
-  FOREIGN KEY (lesson_id) REFERENCES plan_lessons(id) ON DELETE CASCADE
-);
 CREATE TABLE plan_lesson_subjects (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   lesson_id TEXT NOT NULL,
@@ -1144,16 +998,6 @@ CREATE TABLE plan_subjects (
   UNIQUE (department_id, name),
   CHECK ((icon IN ('book', 'flask', 'calculator', 'globe', 'language', 'music', 'brush', 'sport', 'laptop', 'leaf', 'planet', 'people', 'heart'))),
   CHECK (((length(name) >= 1) AND (length(name) <= 200)))
-);
-CREATE TABLE plan_topic_files (
-  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  topic_id TEXT NOT NULL,
-  doc_file_id TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-  PRIMARY KEY (id),
-  FOREIGN KEY (doc_file_id) REFERENCES doc_files(id) ON DELETE CASCADE,
-  UNIQUE (topic_id, doc_file_id),
-  FOREIGN KEY (topic_id) REFERENCES plan_topics(id) ON DELETE CASCADE
 );
 CREATE TABLE plan_topics (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
@@ -1984,18 +1828,6 @@ CREATE UNIQUE INDEX curriculum_subjects_unique_nn ON curriculum_subjects (subjec
 CREATE UNIQUE INDEX curriculum_subjects_unique_ny ON curriculum_subjects (subject_id, grade_level_id, study_plan_id, cohort_id) WHERE ((term IS NULL) AND (study_plan_id IS NOT NULL));
 CREATE UNIQUE INDEX curriculum_subjects_unique_yn ON curriculum_subjects (subject_id, grade_level_id, term, cohort_id) WHERE ((term IS NOT NULL) AND (study_plan_id IS NULL));
 CREATE UNIQUE INDEX curriculum_subjects_unique_yy ON curriculum_subjects (subject_id, grade_level_id, term, study_plan_id, cohort_id) WHERE ((term IS NOT NULL) AND (study_plan_id IS NOT NULL));
-CREATE INDEX doc_files_lesson_idx ON doc_files (lesson_id, created_at);
-CREATE UNIQUE INDEX doc_files_path_idx ON doc_files (file_path);
-CREATE INDEX doc_files_topic_idx ON doc_files (topic_id, created_at);
-CREATE INDEX doc_lessons_scope_idx ON doc_lessons (subject_id, grade_level_id, sort_order);
-CREATE INDEX doc_print_emails_created_idx ON doc_print_emails (created_at DESC);
-CREATE INDEX doc_print_emails_request_idx ON doc_print_emails (request_id);
-CREATE UNIQUE INDEX doc_print_requests_pending_unique ON doc_print_requests (doc_file_id) WHERE (status = 'pending');
-CREATE INDEX doc_print_requests_status_idx ON doc_print_requests (status, created_at DESC);
-CREATE UNIQUE INDEX doc_task_files_path_idx ON doc_task_files (file_path);
-CREATE INDEX doc_task_files_task_idx ON doc_task_files (task_id, teacher_id);
-CREATE INDEX doc_task_files_teacher_idx ON doc_task_files (teacher_id);
-CREATE INDEX doc_topics_lesson_idx ON doc_topics (lesson_id, sort_order);
 CREATE INDEX documents_profile_idx ON documents (profile_id);
 CREATE INDEX duty_assignments_date_idx ON duty_assignments (date);
 CREATE INDEX duty_assignments_staff_idx ON duty_assignments (staff_id, date);
@@ -2039,10 +1871,8 @@ CREATE INDEX line_notifications_pending_idx ON line_notifications (status) WHERE
 CREATE INDEX period_attendance_records_schedule_entry_idx ON period_attendance_records (schedule_entry_id);
 CREATE INDEX period_attendance_records_student_date_idx ON period_attendance_records (student_id, date);
 CREATE INDEX period_definitions_dept_idx ON period_definitions (department_id);
-CREATE INDEX plan_lesson_files_lesson_idx ON plan_lesson_files (lesson_id);
 CREATE INDEX plan_lesson_subjects_lesson_idx ON plan_lesson_subjects (lesson_id);
 CREATE INDEX plan_lessons_scope_idx ON plan_lessons (subject_id, grade_level_id, sort_order);
-CREATE INDEX plan_topic_files_topic_idx ON plan_topic_files (topic_id);
 CREATE INDEX plan_topics_lesson_idx ON plan_topics (lesson_id, sort_order);
 CREATE INDEX practice_attempts_set_idx ON practice_attempts (set_id);
 CREATE INDEX practice_attempts_student_idx ON practice_attempts (student_id, created_at DESC);

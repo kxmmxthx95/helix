@@ -8,7 +8,6 @@
   "curriculum_subjects_cohort_department_check",
   "curriculum_subjects_subject_department_check",
   "curriculum_subjects_term_check",
-  "doc_files_review_guard",
   "duty_transfer_requests_transition_check",
   "exam_attempts_manual_guard",
   "exam_session_practice_questions_overlap",

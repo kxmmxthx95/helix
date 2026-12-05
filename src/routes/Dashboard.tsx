@@ -1,21 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
-import { Modal } from "@/components/Modal";
 import { Sheet } from "@/components/Sheet";
 import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, Select, Skeleton, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { assignmentStatus, useMyAssignments, useMyItemScores, useMySubmissions } from "@/hooks/useAssignments";
 import { summarizeAttendance, useAttendanceRange, useMyChildren } from "@/hooks/useAttendance";
 import { STARTING_SCORE, summarizeBehaviorScore, useBehaviorRecords } from "@/hooks/useBehaviorRecords";
-import { BookIcon, BuildingIcon, CheckboxIcon, ChevronBack, ChevronForward, DocumentTextIcon, LinkIcon, PrintIcon, Search, SettingsOutlineIcon, SquareIcon, TrashIcon, UploadOutlineIcon, X } from "@/components/icons";
-import { DOC_ACCEPT, findOrCreateDocLesson, useDeleteDocFile, useUploadDocFile } from "@/hooks/useDocuments";
-import { useAddPrintRequest, usePrintRequests } from "@/hooks/useDocPrint";
-import { openDocFile, useLinkPlanLessonFile, useUnlinkPlanLessonFile } from "@/hooks/usePlan";
-import { DocPicker } from "@/routes/CurriculumMap";
-import { useQueryClient } from "@tanstack/react-query";
+import { BookIcon, BuildingIcon, CheckboxIcon, ChevronBack, ChevronForward, Search, SettingsOutlineIcon, SquareIcon, X } from "@/components/icons";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
-import type { OverviewLesson, OverviewTeacher } from "@/hooks/useDeptClassroomOverview";
+import type { OverviewTeacher } from "@/hooks/useDeptClassroomOverview";
 import { useAcademicEvents, useActiveTerm, useCurrentTerm } from "@/hooks/useAcademicTerms";
 import {
   useDeptClassroomOverview,
@@ -327,33 +321,17 @@ function DeptClassroomSection({
                   {openSubject.lessons.map((l, i) => (
                     <li
                       key={l.id}
-                      className={cn(
-                        "flex gap-3 rounded-xl bg-card p-4 shadow-card",
-                        l.file && "ring-1 ring-inset ring-success/50",
-                      )}
+                      className="flex gap-3 rounded-xl bg-card p-4 shadow-card"
                     >
                       <span
-                        className={cn(
-                          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold tabular-nums",
-                          l.file ? "bg-success/15 text-success" : "bg-secondary text-muted-foreground",
-                        )}
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-secondary text-[13px] font-semibold tabular-nums text-muted-foreground"
                       >
                         {i + 1}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0 pt-0.5">
-                            <div className="text-[15px] font-semibold leading-snug">{l.name}</div>
-                            <div className="text-xs text-muted-foreground">
-                              {l.topics.length} หัวข้อ{l.file ? " · แนบเอกสารแล้ว" : ""}
-                            </div>
-                          </div>
-                          <LessonDocActions
-                            lesson={l}
-                            profileId={profileId}
-                            subjectId={openSubject.id}
-                            gradeLevelId={open.gradeLevelId}
-                          />
+                        <div className="min-w-0 pt-0.5">
+                          <div className="text-[15px] font-semibold leading-snug">{l.name}</div>
+                          <div className="text-xs text-muted-foreground">{l.topics.length} หัวข้อ</div>
                         </div>
                         {l.topics.length > 0 && (
                           <ul className="mt-3 grid gap-x-6 gap-y-1.5 border-t border-border pt-3 text-[13px] text-muted-foreground sm:grid-cols-2 xl:grid-cols-3">
@@ -491,294 +469,6 @@ function DeptClassroomSection({
         hiddenIds={hiddenIds}
       />
     </section>
-  );
-}
-
-/** Teaching-document actions on a lesson card: open, queue for printing, link existing documents, upload a new one. */
-function LessonDocActions({
-  lesson,
-  profileId,
-  subjectId,
-  gradeLevelId,
-}: {
-  lesson: OverviewLesson;
-  profileId: string;
-  subjectId: string;
-  gradeLevelId: string;
-}) {
-  const [picking, setPicking] = useState(false);
-  const [uploading, setUploading] = useState(false);
-  const [printing, setPrinting] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  const link = useLinkPlanLessonFile();
-  const unlink = useUnlinkPlanLessonFile();
-  const deleteFile = useDeleteDocFile();
-  const qc = useQueryClient();
-  const toast = useToast();
-  const refresh = () => qc.invalidateQueries({ queryKey: ["dept_classroom_overview"] });
-
-  // Close the document menu on an outside click or Esc.
-  useEffect(() => {
-    if (!menuOpen) return;
-    const away = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenuOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setMenuOpen(false);
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [menuOpen]);
-  const iconButton = (label: string, onClick: () => void, icon: React.ReactNode, aria?: React.AriaAttributes & { "aria-haspopup"?: "menu" }) => (
-    <Button size="icon" variant="ghost" className="-my-1.5 shrink-0" aria-label={label} onClick={onClick} {...aria}>
-      {icon}
-    </Button>
-  );
-
-  return (
-    <div className="-mr-2 flex shrink-0 items-center">
-      {lesson.file && (
-        <div ref={menuRef} className="relative">
-          {iconButton(
-            `เอกสารการสอน ${lesson.file.name}`,
-            () => setMenuOpen((v) => !v),
-            <DocumentTextIcon className="h-4 w-4" />,
-            { "aria-haspopup": "menu", "aria-expanded": menuOpen },
-          )}
-          {menuOpen && (
-            <div
-              role="menu"
-              className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-border bg-card py-1 text-sm shadow-lg"
-            >
-              <button
-                type="button"
-                role="menuitem"
-                className="flex w-full items-center gap-2 px-3 py-2 text-left hover:bg-muted"
-                onClick={async () => {
-                  setMenuOpen(false);
-                  if (!(await openDocFile(lesson.file!.path))) toast("เปิดเอกสารไม่สำเร็จ", "error");
-                }}
-              >
-                <DocumentTextIcon className="h-4 w-4" /> ดูเอกสาร
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                className="flex w-full items-center gap-2 px-3 py-2 text-left text-destructive hover:bg-muted"
-                onClick={() => {
-                  setMenuOpen(false);
-                  if (!confirm(`เอาเอกสาร "${lesson.file!.name}" ออกจากบทเรียนนี้? (ไฟล์ยังอยู่ในระบบเอกสาร)`)) return;
-                  unlink.mutate(lesson.file!.linkId, {
-                    onSuccess: () => {
-                      void refresh();
-                      toast("เอาเอกสารออกแล้ว");
-                    },
-                    onError: () => toast("เอาเอกสารออกไม่สำเร็จ", "error"),
-                  });
-                }}
-              >
-                <TrashIcon className="h-4 w-4" /> ลบเอกสาร
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-      {lesson.file && iconButton(`ส่ง ${lesson.file.name} เข้ารายการพิมพ์`, () => setPrinting(true), <PrintIcon className="h-4 w-4" />)}
-      {iconButton(`เชื่อมต่อเอกสารกับบทเรียน ${lesson.name}`, () => setPicking(true), <LinkIcon className="h-4 w-4" />)}
-      {iconButton(`อัปโหลดเอกสารของบทเรียน ${lesson.name}`, () => setUploading(true), <UploadOutlineIcon className="h-4 w-4" />)}
-
-      {printing && lesson.file && <PrintDialog file={lesson.file} onClose={() => setPrinting(false)} />}
-      <DocPicker
-        open={picking}
-        onClose={() => setPicking(false)}
-        title={lesson.name}
-        files={lesson.files}
-        // Only your own uploads can be deleted for good (the DB also lets subject writers; this is a UI guard).
-        canDelete={(c) => c.uploadedBy === profileId}
-        onDelete={async (c) => {
-          try {
-            await deleteFile.mutateAsync({ id: c.id, file_path: c.filePath });
-            await Promise.all(
-              [["plan"], ["dept_classroom_overview"], ["doc_print_requests"]].map((queryKey) => qc.invalidateQueries({ queryKey })),
-            );
-            toast("ลบไฟล์แล้ว");
-            return true;
-          } catch {
-            toast("ลบไฟล์ไม่สำเร็จ", "error");
-            return false;
-          }
-        }}
-        onApply={async (add, remove) => {
-          try {
-            await Promise.all([
-              ...add.map((doc_file_id) => link.mutateAsync({ lesson_id: lesson.id, doc_file_id })),
-              ...remove.map((linkId) => unlink.mutateAsync(linkId)),
-            ]);
-            await refresh();
-            return true;
-          } catch {
-            toast("บันทึกเอกสารไม่สำเร็จ", "error");
-            return false;
-          }
-        }}
-      />
-      {uploading && (
-        <UploadDialog
-          lesson={lesson}
-          profileId={profileId}
-          subjectId={subjectId}
-          gradeLevelId={gradeLevelId}
-          onClose={() => setUploading(false)}
-          onDone={refresh}
-        />
-      )}
-    </div>
-  );
-}
-
-function PrintDialog({ file, onClose }: { file: { id: string; name: string }; onClose: () => void }) {
-  const [copies, setCopies] = useState("1");
-  const [note, setNote] = useState("");
-  const { data: requests = [] } = usePrintRequests();
-  const add = useAddPrintRequest();
-  const toast = useToast();
-  const queued = requests.some((r) => r.doc_file_id === file.id && r.status === "pending");
-  const n = Number(copies);
-  const valid = Number.isInteger(n) && n >= 1 && n <= 999;
-
-  return (
-    <Modal
-      open
-      onOpenChange={(o) => !o && onClose()}
-      title="ส่งเข้ารายการพิมพ์"
-      description={file.name}
-      footer={
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" onClick={onClose}>
-            ยกเลิก
-          </Button>
-          <Button
-            className="flex-1"
-            disabled={queued || !valid || add.isPending}
-            onClick={() =>
-              add.mutate(
-                { doc_file_id: file.id, copies: n, note: note.trim() || null },
-                {
-                  onSuccess: () => {
-                    toast("ส่งเข้ารายการพิมพ์แล้ว");
-                    onClose();
-                  },
-                  onError: () => toast("ส่งเข้ารายการพิมพ์ไม่สำเร็จ", "error"),
-                },
-              )
-            }
-          >
-            {add.isPending ? <Spinner className="h-3 w-3" /> : queued ? "อยู่ในคิวพิมพ์แล้ว" : "ส่งเข้าคิว"}
-          </Button>
-        </div>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="จำนวนชุด">
-          <Input type="number" min={1} max={999} value={copies} onChange={(e) => setCopies(e.target.value)} />
-        </Field>
-        <Field label="หมายเหตุ">
-          <Input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="เช่น พิมพ์สองหน้า" />
-        </Field>
-      </div>
-    </Modal>
-  );
-}
-
-function UploadDialog({
-  lesson,
-  profileId,
-  subjectId,
-  gradeLevelId,
-  onClose,
-  onDone,
-}: {
-  lesson: OverviewLesson;
-  profileId: string;
-  subjectId: string;
-  gradeLevelId: string;
-  onClose: () => void;
-  onDone: () => unknown;
-}) {
-  const [file, setFile] = useState<File | null>(null);
-  const [title, setTitle] = useState("");
-  const [progress, setProgress] = useState<number | null>(null);
-  const upload = useUploadDocFile();
-  const link = useLinkPlanLessonFile();
-  const toast = useToast();
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!file || !title.trim()) return;
-    setProgress(0);
-    try {
-      // The file hangs under the เอกสาร lesson with the same name, created on first use; then it is linked to the plan lesson.
-      const lessonId = await findOrCreateDocLesson(subjectId, gradeLevelId, lesson.name);
-      const docFileId = await upload.mutateAsync({
-        file,
-        lessonId,
-        title: title.trim(),
-        description: null,
-        uploadedBy: profileId,
-        onProgress: setProgress,
-      });
-      await link.mutateAsync({ lesson_id: lesson.id, doc_file_id: docFileId });
-      await onDone();
-      toast("อัปโหลดและเชื่อมเอกสารแล้ว");
-      onClose();
-    } catch (err) {
-      toast(err instanceof Error ? err.message : "อัปโหลดไม่สำเร็จ", "error");
-      setProgress(null);
-    }
-  }
-
-  return (
-    <Modal
-      open
-      onOpenChange={(o) => !o && progress === null && onClose()}
-      title="อัปโหลดเอกสาร"
-      description={`เชื่อมกับบทเรียน "${lesson.name}"`}
-      footer={
-        <div className="flex gap-2">
-          <Button variant="outline" className="flex-1" disabled={progress !== null} onClick={onClose}>
-            ยกเลิก
-          </Button>
-          <Button type="submit" form="dept-doc-upload" className="flex-1" disabled={!file || !title.trim() || progress !== null}>
-            {progress !== null ? <Spinner className="h-3 w-3" /> : "อัปโหลด"}
-          </Button>
-        </div>
-      }
-    >
-      <form id="dept-doc-upload" className="space-y-4" onSubmit={submit}>
-        <Field label="ไฟล์">
-          <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-input px-3 py-6 text-center transition-colors hover:bg-muted/50 focus-within:border-ring">
-            <UploadOutlineIcon className="h-6 w-6 text-muted-foreground" />
-            <span className="max-w-full truncate text-sm font-medium">{file ? file.name : "เลือกไฟล์"}</span>
-            <span className="text-xs text-muted-foreground">PDF, Word, PowerPoint, Excel หรือรูปภาพ ไม่เกิน 30 MB</span>
-            <input
-              type="file"
-              accept={DOC_ACCEPT}
-              className="sr-only"
-              onChange={(e) => {
-                const f = e.target.files?.[0] ?? null;
-                setFile(f);
-                if (f && !title) setTitle(f.name.replace(/\.[^.]+$/, ""));
-              }}
-            />
-          </label>
-        </Field>
-        <Field label="ชื่อเอกสาร">
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
-        </Field>
-        {progress !== null && <p className="text-xs text-muted-foreground">กำลังอัปโหลด {progress}%</p>}
-      </form>
-    </Modal>
   );
 }
 

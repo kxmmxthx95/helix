@@ -36,9 +36,6 @@ export interface Env {
   GOOGLE_CALENDAR_API_KEY?: string;
   /** Groq API key for the exam question assistant (wrangler secret put GROQ_API_KEY). */
   GROQ_API_KEY?: string;
-  /** Shared Gmail account (and app password) that sends print requests by email (wrangler secret put …). */
-  GMAIL_USER?: string;
-  GMAIL_APP_PASSWORD?: string;
   /** LINE channel secret: signature of the webhook calls (wrangler secret put LINE_CHANNEL_SECRET). */
   LINE_CHANNEL_SECRET?: string;
   /** `d1`: object permissions are decided by the worker from D1 (default: Supabase r2_authz). */

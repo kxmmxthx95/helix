@@ -1,7 +1,7 @@
 import type { Content } from "pdfmake/interfaces";
 import type { PlanLessonNode } from "@/hooks/usePlan";
 
-/** Downloads an A4 PDF of one บทเรียน of ผังการเรียน: related subject codes, numbered หัวข้อ, linked document titles. pdfmake + fonts load on first use. */
+/** Downloads an A4 PDF of one บทเรียน of ผังการเรียน: related subject codes, numbered หัวข้อ. pdfmake + fonts load on first use. */
 export async function downloadPlanLessonPdf({
   lesson,
   index,
@@ -14,21 +14,16 @@ export async function downloadPlanLessonPdf({
   grade: string;
 }) {
   const muted = "#555555";
-  const fileLine = (files: PlanLessonNode["files"]): Content[] =>
-    files.length ? [{ text: `เอกสาร: ${files.map((f) => f.file?.title ?? "(ไม่มีสิทธิ์ดูไฟล์)").join(", ")}`, color: muted, fontSize: 9, margin: [0, 2, 0, 0] }] : [];
-
   const content: Content[] = [
     { text: `บทที่ ${index + 1} ${lesson.name}`, bold: true, fontSize: 16 },
     { text: `${subject} · ${grade}`, color: muted, margin: [0, 2, 0, 6] },
     ...(lesson.tags.length
       ? [{ text: `รายวิชาที่เกี่ยวข้อง: ${lesson.tags.map((t) => `${t.subject.code} ${t.subject.name_th}`).join(", ")}`, margin: [0, 0, 0, 6] } as Content]
       : []),
-    ...fileLine(lesson.files),
     { text: `หัวข้อ (${lesson.topics.length})`, bold: true, fontSize: 11, margin: [0, 10, 0, 4] },
     ...(lesson.topics.length
       ? lesson.topics.flatMap((t, i): Content[] => [
           { text: `${index + 1}.${i + 1}  ${t.name}`, margin: [0, 3, 0, 0] },
-          ...fileLine(t.files),
         ])
       : [{ text: "ยังไม่มีหัวข้อ", color: "#888888" } as Content]),
   ];

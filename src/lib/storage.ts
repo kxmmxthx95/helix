@@ -2,7 +2,7 @@ import { supabase } from "@/lib/supabase";
 
 /**
  * Buckets served by the Cloudflare files-worker (VITE_R2_BUCKETS="avatars,banners,…").
- * Anything not listed — notably `subject-documents` — stays on Supabase Storage, so each bucket can be flipped
+ * Anything not listed — notably `subject-covers` — stays on Supabase Storage, so each bucket can be flipped
  * (and rolled back) on its own. Same four calls the app already makes, same result shapes.
  */
 const base = (import.meta.env.VITE_STORAGE_URL as string | undefined)?.replace(/\/$/, "");

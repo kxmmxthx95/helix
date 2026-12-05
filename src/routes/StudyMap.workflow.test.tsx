@@ -2,14 +2,13 @@ import { act } from 'react';
 vi.mock('@/components/icons', () => ({ LocationIcon: () => null }));
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-const m = vi.hoisted(() => ({ save: vi.fn(), rename: vi.fn(), open: vi.fn(), assignment: null }));
+const m = vi.hoisted(() => ({ save: vi.fn(), rename: vi.fn(), assignment: null }));
 vi.mock('@/auth/AuthProvider', () => ({ useAuth: () => ({profile:{roles:['super_admin']}}) }));
 vi.mock('@/hooks/useProfiles', () => ({ useDepartments: () => ({data:[{id:'d',name:'Secondary'}]}) }));
 vi.mock('@/hooks/useCurriculumStructure', () => ({useGradeLevels: () => ({data:[{id:'g',code:'M1'}]})}));
 vi.mock('@/hooks/usePlan', () => ({
  usePlanSubjects: () => ({data:[{id:'s',name:'Math',gradeLevelIds:['g']}]}),
- usePlanOutline: () => ({data:[{id:'l',name:'Algebra',grade_level_id:'g',files:[{linkId:'f',file:{title:'Lesson PDF',file_path:'real/path'}}],topics:[{id:'t',name:'Equations',files:[]}]}]}),
- openDocFile: m.open,
+ usePlanOutline: () => ({data:[{id:'l',name:'Algebra',grade_level_id:'g',topics:[{id:'t',name:'Equations'}]}]}),
 }));
 vi.mock('@/hooks/useStudyMap', () => ({
  useStudyMapLibrary: () => ({data:[{id:'forest',theme:'forest',name:'Forest'}]}),
@@ -47,7 +46,7 @@ describe('StudyMap workflow', () => {
   expect(document.body.textContent).toContain('บันทึกแผนที่ไม่สำเร็จ');
   expect(document.body.textContent).not.toContain('บันทึกแผนที่แล้ว');
  });
- it('previews before explicitly saving a subject + grade assignment and opens linked files', async () => {
+ it('previews before explicitly saving a subject + grade assignment', async () => {
   const host=document.createElement('div');document.body.append(host);root=createRoot(host);
   await act(async()=>root.render(<StudyMap/>));
   await click('รายวิชา');
@@ -59,8 +58,6 @@ describe('StudyMap workflow', () => {
   expect(m.save).toHaveBeenCalledWith({plan_subject_id:'s',grade_level_id:'g',map_id:'forest'});
   await click('Algebra');
   expect(document.body.textContent).toContain('Equations');
-  await click('Lesson PDF');
-  expect(m.open).toHaveBeenCalledWith('real/path');
  });
  it('toggles full screen without remounting the map, keeps the lesson panel inside it, and exits with Escape', async () => {
   const host=document.createElement('div');document.body.append(host);root=createRoot(host);
