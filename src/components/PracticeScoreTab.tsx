@@ -1,15 +1,17 @@
 import { useState } from "react";
+import { useClassroomRoster } from "@/hooks/useAttendance";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CopyIcon, PencilIcon, TrashIcon } from "@/components/icons";
+import { ChevronForward, CopyIcon, PencilIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Button, EmptyState, Field, Input, Skeleton } from "@/components/ui";
+import { Button, EmptyState, Field, FormSection, Input, Skeleton } from "@/components/ui";
 import {
   scoreWindow,
   useAssignmentPracticeConfigs,
   useCopyPracticeScoreConfig,
   useDeletePracticeScoreConfig,
   useSavePracticeScoreConfig,
+  usePracticeScoreStudents,
   useSubjectPlanPractice,
   type PlanPracticeTopic,
 } from "@/hooks/usePracticeScore";
@@ -23,15 +25,16 @@ const toLocalInput = (iso: string | null) => {
   return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
 };
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
-const fmt = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 const WINDOW_BADGE = {
-  upcoming: ["bg-secondary text-muted-foreground", "ยังไม่เปิด"],
-  open: ["bg-success/15 text-success", "เปิดอยู่"],
-  closed: ["bg-muted text-muted-foreground", "ปิดแล้ว"],
+  upcoming: { label: "ยังไม่เปิด", badge: "bg-warning/15 text-warning" },
+  open: { label: "เปิดอยู่", badge: "bg-success/15 text-success" },
+  closed: { label: "ปิดแล้ว", badge: "bg-muted text-muted-foreground" },
 } as const;
 
-/** Gradebook tab "แบบฝึกหัด": the subject's teaching content (lessons → topics of this room's grade); each topic with exercises can be set up for scoring in this room. */
+
+/** Gradebook tab "แบบฝึกหัด": the subject's teaching content (lessons → topics of this room's grade); each topic with exercises can be set up for scoring in this room.
+ *  Laid out like the แบบฝึกหัด page: a summary card, then one collapsible card per lesson. */
 export function PracticeScoreTab({
   assignment,
   gradeLevelId,
@@ -49,55 +52,102 @@ export function PracticeScoreTab({
   const toast = useToast();
   const [editing, setEditing] = useState<{ topic: PlanPracticeTopic; row: PracticeScoreConfigRow | null } | null>(null);
   const [copying, setCopying] = useState<PracticeScoreConfigRow | null>(null);
+  const [viewing, setViewing] = useState<{ topic: PlanPracticeTopic; row: PracticeScoreConfigRow } | null>(null);
   const [deleting, setDeleting] = useState<PracticeScoreConfigRow | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
 
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (error || rowsError) return <EmptyState title="โหลดไม่สำเร็จ" description={(error ?? rowsError)!.message} />;
-  const shown = (lessons ?? []).filter((l) => !gradeLevelId || l.gradeLevelId === gradeLevelId);
-  if (shown.length === 0) return <EmptyState title="ยังไม่มีเนื้อหาการสอน" description="วิชานี้ยังไม่ถูกผูกกับด่านในผังการเรียนของระดับชั้นนี้" />;
+  // only topics that already have exercises; lessons left empty are dropped
+  const all = (lessons ?? [])
+    .filter((l) => !gradeLevelId || l.gradeLevelId === gradeLevelId)
+    .map((l) => ({ ...l, topics: l.topics.filter((t) => t.set && t.pool > 0) }))
+    .filter((l) => l.topics.length > 0);
+  if (all.length === 0) return <EmptyState title="ยังไม่มีแบบฝึกหัด" description="ยังไม่มีหัวข้อของวิชานี้ในระดับชั้นนี้ที่มีโจทย์แบบฝึกหัด" />;
   const byTopic = new Map((rows ?? []).map((r) => [r.set_id, r]));
+  const tone = (p: number) => (p < 40 ? "bg-destructive" : p < 80 ? "bg-warning" : "bg-success");
+  const cfgOf = (t: PlanPracticeTopic) => (t.set ? byTopic.get(t.set.id) : undefined);
+
+  const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
+
 
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pb-4">
-      {shown.map((lesson, li) => (
-        <section key={lesson.id} className="rounded-2xl bg-card shadow-card ring-1 ring-border">
-          <h3 className="px-3.5 py-3 text-sm font-semibold">
-            <span className="mr-2 tabular-nums text-muted-foreground">{li + 1}</span>
-            {lesson.name}
-          </h3>
-          <ul className="divide-y divide-border border-t border-border">
-            {lesson.topics.map((t) => {
-              const row = t.set ? byTopic.get(t.set.id) : undefined;
-              const [tone, label] = row ? WINDOW_BADGE[scoreWindow(row)] : [];
-              return (
-                <li key={t.id} className="flex items-center gap-3 px-3.5 py-2.5">
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[13px] font-medium">{t.name}</p>
-                    <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                      {!t.set || t.pool === 0
-                        ? "ยังไม่มีโจทย์"
-                        : row
-                          ? `สุ่ม ${row.question_count}/${row.pool} ข้อ · วันละ ${row.attempts_per_day} ครั้ง · ผ่าน ≥ ${row.pass_pct}% · เต็ม ${row.max_score} · ${row.opens_at || row.closes_at ? `${row.opens_at ? fmt(row.opens_at) : "ทันที"} – ${row.closes_at ? fmt(row.closes_at) : "ไม่กำหนด"}` : "เปิดตลอด"} · ส่งแล้ว ${row.done} คน (ผ่าน ${row.passed})`
-                          : `${t.pool} ข้อ · ยังไม่ได้ตั้งเก็บคะแนน`}
-                    </p>
-                  </div>
-                  {row ? (
-                    <>
-                      <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", tone)}>{label}</span>
-                      <Button size="sm" variant="ghost" onClick={() => setEditing({ topic: t, row })} aria-label="แก้ไข"><PencilIcon className="h-4 w-4" /></Button>
-                      {siblings.length > 0 && <Button size="sm" variant="ghost" onClick={() => setCopying(row)} aria-label="คัดลอกไปห้องอื่น"><CopyIcon className="h-4 w-4" /></Button>}
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(row)} aria-label="ลบ"><TrashIcon className="h-4 w-4" /></Button>
-                    </>
-                  ) : (
-                    t.set && t.pool > 0 && <Button size="sm" variant="outline" onClick={() => setEditing({ topic: t, row: null })}>ตั้งเก็บคะแนน</Button>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1 pb-4">
+      {all.map((lesson) => {
+        const idx = all.findIndex((l) => l.id === lesson.id);
+        const full = all[idx]!.topics;
+        const done = full.filter((t) => cfgOf(t)).length;
+        const lp = Math.round((100 * done) / full.length);
+        const isOpen = open.has(lesson.id);
+        return (
+          <div key={lesson.id} className="shrink-0 overflow-hidden rounded-xl bg-card shadow-card">
+            <button type="button" aria-expanded={isOpen} onClick={() => toggle(lesson.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-background sm:px-5">
+              <ChevronForward className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-90")} />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background text-[13px] font-medium tabular-nums shadow-[inset_0_0_0_1px_hsl(var(--border))]">{idx + 1}</span>
+              <span className="min-w-0 flex-1 text-base font-semibold leading-6">{lesson.name}</span>
+              <span className="flex shrink-0 items-center gap-3">
+                <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">{lp}%</span>
+                <span aria-hidden className="block h-1 w-14 overflow-hidden rounded-full bg-muted">
+                  <span className={cn("block h-1 transition-[width]", tone(lp))} style={{ width: `${lp}%` }} />
+                </span>
+              </span>
+            </button>
+            {isOpen && (
+              <ol className="flex flex-col gap-1 border-t border-border p-2">
+                {lesson.topics.map((t) => {
+                  const row = cfgOf(t);
+                  const w = row ? WINDOW_BADGE[scoreWindow(row)] : null;
+                  const no = `${idx + 1}.${full.indexOf(t) + 1}`;
+                  return (
+                    <li
+                      key={t.id}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 hover:bg-muted sm:flex-nowrap"
+                    >
+                      {(() => {
+                        const label = (
+                          <>
+                            <span className="w-9 shrink-0 text-[13px] tabular-nums text-muted-foreground">{no}</span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-sm font-medium">{t.name}</span>
+                              <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">
+                                {row ? `ส่งแล้ว ${row.done} คน ผ่าน ${row.passed}` : `คลังโจทย์ ${t.pool} ข้อ`}
+                              </span>
+                            </span>
+                          </>
+                        );
+                        return row ? (
+                          <button type="button" onClick={() => setViewing({ topic: t, row })} aria-label={`ดูรายชื่อนักเรียน ${t.name}`} className="flex min-w-0 flex-1 basis-40 items-center gap-0 text-left">
+                            {label}
+                            <ChevronForward className="ml-2 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          </button>
+                        ) : (
+                          <div className="flex min-w-0 flex-1 basis-40 items-center">{label}</div>
+                        );
+                      })()}
+                      {row && w ? (
+                        <>
+                          <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium", w.badge)}>{w.label}</span>
+                          <div className="flex shrink-0">
+                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditing({ topic: t, row })} aria-label="แก้ไข" title="แก้ไข"><PencilIcon className="h-4 w-4" /></Button>
+                            {siblings.length > 0 && <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setCopying(row)} aria-label="คัดลอกไปห้องอื่น" title="คัดลอกไปห้องอื่น"><CopyIcon className="h-4 w-4" /></Button>}
+                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDeleting(row)} aria-label="ลบ" title="ลบ"><TrashIcon className="h-4 w-4" /></Button>
+                          </div>
+                        </>
+                      ) : (
+                        <Button size="sm" variant="ghost" className="shrink-0 font-medium text-accent hover:bg-accent-soft" onClick={() => setEditing({ topic: t, row: null })}>
+                          ตั้งเก็บคะแนน
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
+        );
+      })}
 
+      {viewing && <ResultsSheet key={viewing.row.id} assignment={assignment} topic={viewing.topic} row={viewing.row} onClose={() => setViewing(null)} />}
       {editing && <ConfigSheet key={editing.topic.id} assignment={assignment} topic={editing.topic} row={editing.row} onClose={() => setEditing(null)} />}
       <CopySheet row={copying} siblings={siblings} onClose={() => setCopying(null)} />
       <ConfirmDialog
@@ -109,6 +159,62 @@ export function PracticeScoreTab({
         onConfirm={() => deleting && del.mutate(deleting.id, { onSuccess: () => setDeleting(null), onError: (e) => toast(e.message, "error") })}
       />
     </div>
+  );
+}
+
+const STATUS = {
+  none: ["ยังไม่ทำ", "bg-muted text-muted-foreground"],
+  doing: ["กำลังทำ", "bg-accent-soft text-accent"],
+  pass: ["ผ่าน", "bg-success/15 text-success"],
+  fail: ["ไม่ผ่าน", "bg-destructive/10 text-destructive"],
+} as const;
+
+/** Every student of the room with their best score on one scored set, in roster (student code) order. */
+function ResultsSheet({ assignment, topic, row, onClose }: { assignment: TeachingAssignment; topic: PlanPracticeTopic; row: PracticeScoreConfigRow; onClose: () => void }) {
+  const { data: roster, isLoading } = useClassroomRoster(assignment.classroom_id, assignment.academic_year);
+  const { data: stats, error } = usePracticeScoreStudents(row.id);
+  const byStudent = new Map((stats ?? []).map((r) => [r.student_id, r]));
+  const lines = (roster ?? []).map((st) => {
+    const r = byStudent.get(st.id);
+    const tried = !!r && r.attempts > 0;
+    const state = tried ? ((r.best_pct ?? 0) >= row.pass_pct ? "pass" : "fail") : r?.in_progress ? "doing" : "none";
+    return { st, tried, state, attempts: r?.attempts ?? 0, score: tried ? Number((((r.best_pct ?? 0) / 100) * row.max_score).toFixed(2)) : null } as const;
+  });
+  const done = lines.filter((l) => l.tried).length;
+  const passed = lines.filter((l) => l.state === "pass").length;
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={topic.name}
+      description={roster ? `ทำแล้ว ${done} จาก ${roster.length} คน ผ่าน ${passed} คน` : undefined}
+      footer={<Button variant="outline" className="w-full" onClick={onClose}>ปิด</Button>}
+    >
+      {isLoading || (!stats && !error) ? (
+        <Skeleton className="h-24 w-full" />
+      ) : error ? (
+        <EmptyState title="โหลดไม่สำเร็จ" description={error.message} />
+      ) : lines.length === 0 ? (
+        <EmptyState title="ยังไม่มีนักเรียนในห้องนี้" description="" />
+      ) : (
+        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-muted">
+          {lines.map(({ st, state, attempts, score }) => {
+            const [label, tone] = STATUS[state];
+            return (
+              <li key={st.id} className="flex items-center gap-3 px-4 py-2.5">
+                <span className="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">{st.student_code}</span>
+                <span className="min-w-0 flex-1 truncate text-sm">{`${st.prefix ?? ""}${st.first_name} ${st.last_name}`}</span>
+                <span className="w-24 shrink-0 text-right text-sm tabular-nums">
+                  {score === null ? <span className="text-muted-foreground">-</span> : <><span className="font-semibold">{score}</span><span className="text-muted-foreground">/{row.max_score}</span></>}
+                  {attempts > 0 && <span className="block text-[11px] text-muted-foreground">{attempts} ครั้ง</span>}
+                </span>
+                <span className={cn("w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-medium", tone)}>{label}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Sheet>
   );
 }
 
@@ -133,7 +239,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
       open
       onOpenChange={(o) => !o && onClose()}
       title={row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
-      description={`${topic.name} · โจทย์ในคลัง ${topic.pool} ข้อ`}
+      description={`${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
       footer={
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
@@ -141,16 +247,32 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
         </div>
       }
     >
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="สุ่มกี่ข้อ"><Input type="number" min={1} max={topic.pool} value={count} onChange={(e) => setCount(e.target.value)} /></Field>
-          <Field label="คะแนนเต็ม"><Input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} /></Field>
-          <Field label="ทำได้วันละ (ครั้ง)"><Input type="number" min={1} value={perDay} onChange={(e) => setPerDay(e.target.value)} /></Field>
-          <Field label="เกณฑ์ผ่าน (%)"><Input type="number" min={0} max={100} value={pass} onChange={(e) => setPass(e.target.value)} /></Field>
-        </div>
-        <Field label="เปิดรับ (เว้นว่าง = ทันที)"><Input type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /></Field>
-        <Field label="ปิดรับ (เว้นว่าง = ไม่กำหนด)"><Input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></Field>
-        <p className="text-xs text-muted-foreground">
+      <div className="space-y-4">
+        <FormSection title="การสุ่มและคะแนน">
+          <Field label="สุ่มกี่ข้อ" required>
+            <Input type="number" min={1} max={topic.pool} value={count} onChange={(e) => setCount(e.target.value)} />
+          </Field>
+          <Field label="คะแนนเต็ม" required>
+            <Input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} />
+          </Field>
+          <Field label="ทำได้วันละ (ครั้ง)" required>
+            <Input type="number" min={1} value={perDay} onChange={(e) => setPerDay(e.target.value)} />
+          </Field>
+          <Field label="เกณฑ์ผ่าน (%)" required>
+            <Input type="number" min={0} max={100} value={pass} onChange={(e) => setPass(e.target.value)} />
+          </Field>
+        </FormSection>
+        <FormSection title="ช่วงเวลารับคะแนน">
+          <Field label="เปิดรับ">
+            <Input type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} />
+          </Field>
+          <Field label="ปิดรับ">
+            <Input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} />
+          </Field>
+        </FormSection>
+        <p className="px-1 text-xs text-muted-foreground">
+          เว้นว่างเปิดรับ = รับทันที เว้นว่างปิดรับ = ไม่กำหนด
+          <br />
           คะแนนในสมุดคือครั้งที่ดีที่สุด คิดเป็นสัดส่วนของคะแนนเต็ม ส่วนเกณฑ์ผ่านใช้ดูผลเท่านั้น ไม่กระทบคะแนนที่บันทึก
         </p>
       </div>

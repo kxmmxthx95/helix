@@ -150,6 +150,16 @@ describe("scored attempts (student)", () => {
     expect(rows("SELECT score FROM student_item_scores")[0]!.score).toBeCloseTo(first_share * 20, 2);
   });
 
+  it("the teacher sees each student's tries, best share and open attempt; students cannot", async () => {
+    expect((await rpc("practice_score_students", teacher, { p_config_id: cfg })).data).toEqual([]);
+    const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    expect((await rpc("practice_score_students", teacher, { p_config_id: cfg })).data).toMatchObject([{ student_id: "s1", attempts: 0, best_pct: null, in_progress: 1 }]);
+    await rpc("submit_practice_attempt", stu, { p_attempt_id: a.id });
+    const r = (await rpc("practice_score_students", teacher, { p_config_id: cfg })).data;
+    expect(r).toMatchObject([{ student_id: "s1", attempts: 1, best_pct: 0, in_progress: 0 }]);
+    expect((await rpc("practice_score_students", stu, { p_config_id: cfg })).ok).toBe(false); // classmates never see results
+  });
+
   it("a locked term keeps the attempt but leaves the gradebook alone", async () => {
     const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
     run("UPDATE academic_terms SET status = 'locked'");

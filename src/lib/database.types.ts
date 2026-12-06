@@ -1038,6 +1038,8 @@ export type PracticeScoreConfig = {
 };
 /** Teacher list row: the config plus the column it feeds, the set's pool size and how many students have scored / passed. */
 export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; pool: number; done: number; passed: number };
+/** One student's progress on a scored set (teacher sheet). Students with no try are absent; best_pct is the best submitted share (0–100). */
+export type PracticeScoreStudent = { student_id: string; attempts: number; best_pct: number | null; in_progress: number };
 /** What a student sees of a config: today's usage, an unfinished attempt and the best share so far (0–100). */
 export type PracticeScoreMine = PracticeScoreConfig & { used_today: number; open_attempt_id: string | null; best_pct: number | null };
 
@@ -2196,6 +2198,7 @@ export type Database = {
       practice_score_delete: { Args: { p_id: string }; Returns: void };
       practice_score_list: { Args: { p_assignment_id: string }; Returns: PracticeScoreConfigRow[] };
       practice_score_mine: { Args: Record<string, never>; Returns: PracticeScoreMine[] };
+      practice_score_students: { Args: { p_config_id: string }; Returns: PracticeScoreStudent[] };
       practice_score_start: { Args: { p_config_id: string }; Returns: PracticeAttempt };
       staff_attendance_status: {
         Args: { p_start: string; p_end: string };

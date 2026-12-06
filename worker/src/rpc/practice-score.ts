@@ -149,6 +149,19 @@ export const practiceScore: Record<string, Rpc> = {
         WHERE cfg.teaching_assignment_id = ? ORDER BY cfg.created_at`, ta);
   },
 
+  /** Per-student progress on one config, for the gradebook sheet: submitted tries, best share (0–100) and whether a try is still open. Only students with a try appear; the client joins the room roster. */
+  async practice_score_students(c) {
+    const cfg = await c.one<{ ta: string }>(`SELECT teaching_assignment_id AS ta FROM practice_score_configs WHERE id = ?`, s(c, "p_config_id"));
+    if (!cfg) return [];
+    const read = c.helper("can_staff_read_teaching_assignment", cfg.ta);
+    if (!(await c.one<{ v: number }>(`SELECT ${read.sql} AS v`, ...read.params))?.v) fail("ไม่มีสิทธิ์ดูแบบฝึกหัดของวิชานี้");
+    return c.all(
+      `SELECT a.student_id, SUM(a.status = 'submitted') AS attempts,
+              MAX(CASE WHEN a.status = 'submitted' AND a.max_score > 0 THEN COALESCE(a.score, 0) * 100.0 / a.max_score END) AS best_pct,
+              MAX(a.status = 'in_progress') AS in_progress
+         FROM practice_attempts a WHERE a.config_id = ? GROUP BY a.student_id`, s(c, "p_config_id"));
+  },
+
   /** What the caller (a student) can score on: their room's configs with today's usage, the open attempt, and their best. Empty for anyone else (parents). */
   async practice_score_mine(c) {
     const st = await myStudent(c);
