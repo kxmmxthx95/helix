@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { ChevronBack, PeopleIcon, PersonIcon, Plus, Search, SettingsIcon } from "@/components/icons";
+import { PracticeScoreTab } from "@/components/PracticeScoreTab";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Avatar, Button, Card, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch } from "@/components/ui";
@@ -225,11 +226,9 @@ export function ScoreRecording() {
           key={selected.id}
           assignment={selected}
           subject={subjectById.get(selected.subject_id) ?? null}
-          classroomLabel={(() => {
-            const c = classroomById.get(selected.classroom_id);
-            const g = c ? gradeLevelById.get(c.grade_level_id) : undefined;
-            return c ? `${g ? gradeShortLabel(g.code) : "—"}/${c.name}` : "—";
-          })()}
+          classroomLabel={roomLabel(selected.classroom_id)}
+          gradeLevelId={classroomById.get(selected.classroom_id)?.grade_level_id ?? null}
+          siblings={scoped.filter((a) => a.subject_id === selected.subject_id && a.academic_year === selected.academic_year && a.id !== selected.id).map((a) => ({ id: a.id, label: roomLabel(a.classroom_id) }))}
           departmentId={departmentId}
           onBack={() => setSelectedId(null)}
         />
@@ -348,12 +347,16 @@ function AssignmentPanel({
   assignment,
   subject,
   classroomLabel,
+  siblings,
+  gradeLevelId,
   departmentId,
   onBack,
 }: {
   assignment: TeachingAssignment;
   subject: Subject | null;
   classroomLabel: string;
+  siblings: { id: string; label: string }[];
+  gradeLevelId: string | null;
   departmentId: string;
   onBack: () => void;
 }) {
@@ -361,7 +364,7 @@ function AssignmentPanel({
   const graded = !isLoading && roster.length > 0 && subject?.grading_method !== "pass_fail";
 
   const [itemsOpen, setItemsOpen] = useState(false);
-  const [tab, setTab] = useState<"score" | "collect" | "exam">("score");
+  const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice">("score");
   const [creating, setCreating] = useState(false);
 
   return (
@@ -389,7 +392,7 @@ function AssignmentPanel({
               >
                 <SettingsIcon className="h-3 w-3" />
               </Button>
-            ) : (
+            ) : tab === "practice" ? null : (
               <Button
                 size="icon"
                 onClick={() => setCreating(true)}
@@ -403,7 +406,7 @@ function AssignmentPanel({
               className="w-auto min-w-[8rem]"
               value={tab}
               onChange={(e) => {
-                setTab(e.target.value as "score" | "collect" | "exam");
+                setTab(e.target.value as "score" | "collect" | "exam" | "practice");
                 setCreating(false);
               }}
               aria-label="มุมมอง"
@@ -411,6 +414,7 @@ function AssignmentPanel({
               <option value="score">คะแนน</option>
               <option value="collect">ใบงาน</option>
               <option value="exam">การสอบ</option>
+              <option value="practice">แบบฝึกหัด</option>
             </Select>
           </>
         )}
@@ -476,6 +480,8 @@ function AssignmentPanel({
           onItemsOpenChange={setItemsOpen}
           creating={creating}
           onCreatingChange={setCreating}
+          siblings={siblings}
+          gradeLevelId={gradeLevelId}
         />
       )}
     </div>
@@ -562,11 +568,15 @@ function GradedPanel({
   onItemsOpenChange,
   creating,
   onCreatingChange,
+  siblings,
+  gradeLevelId,
 }: {
   assignment: TeachingAssignment;
   roster: StudentListItem[];
   departmentId: string;
-  tab: "score" | "collect" | "exam";
+  siblings: { id: string; label: string }[];
+  gradeLevelId: string | null;
+  tab: "score" | "collect" | "exam" | "practice";
   itemsOpen: boolean;
   onItemsOpenChange: (v: boolean) => void;
   creating: boolean;
@@ -648,6 +658,8 @@ function GradedPanel({
             </div>
           </div>
         </div>
+      ) : tab === "practice" ? (
+        <PracticeScoreTab assignment={assignment} gradeLevelId={gradeLevelId} siblings={siblings} />
       ) : (
         <AssignmentKindPanel
           key={tab}

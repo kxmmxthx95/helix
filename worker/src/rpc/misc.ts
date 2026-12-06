@@ -1,6 +1,7 @@
 import type { Sql } from "../api/compile";
 import { toApiRow } from "../api/convert";
 import { NOW, fail } from "./common";
+import { syncStatements } from "./practice-score";
 import type { Ctx, Rpc } from "./index";
 
 /** Small RPCs: staff attendance, notifications opt-in, push subscriptions, document review, practice exams, duty/cover lists. */
@@ -78,13 +79,18 @@ export const misc: Record<string, Rpc> = {
       { sql: `UPDATE practice_attempts SET score = (SELECT COALESCE(SUM(points_awarded), 0) FROM practice_attempt_answers WHERE attempt_id = ?1), updated_at = ${NOW} WHERE id = ?1`, params: [attempt] },
       { sql: `SELECT * FROM practice_attempt_answers WHERE attempt_id = ? AND question_id = ?`, params: [attempt, question] },
     ]);
-    return toApiRow("practice_attempt_answers", rows![0]!);
+    const row = toApiRow("practice_attempt_answers", rows![0]!);
+    // a scored attempt gives no per-question verdict (the client shows none either)
+    return (await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND config_id IS NOT NULL`, attempt)) ? { ...row, is_correct: null, points_awarded: null } : row;
   },
 
   async submit_practice_attempt(c) {
     const attempt = s(c, "p_attempt_id");
     if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND student_id IN (SELECT id FROM students WHERE profile_id = ?) AND status = 'in_progress'`, attempt, c.who.uid))) fail("attempt not found, not yours, or already submitted");
-    await c.write([{ sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, params: [attempt] }]);
+    const cfg = await c.one<{ config_id: string | null; student_id: string }>(`SELECT config_id, student_id FROM practice_attempts WHERE id = ?`, attempt);
+    // scored attempt: the student's best share goes into the gradebook in the same transaction
+    const sync = cfg?.config_id ? await syncStatements(c, cfg.config_id, cfg.student_id) : [];
+    await c.write([{ sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, params: [attempt] }, ...sync]);
     return null;
   },
 
