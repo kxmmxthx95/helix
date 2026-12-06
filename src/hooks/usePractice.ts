@@ -329,10 +329,13 @@ export function useStartOrResumePracticeAttempt() {
       setId,
       studentId,
       questionIds,
+      drawCount,
     }: {
       setId: string;
       studentId: string;
       questionIds: string[];
+      /** Draw this many of the set's questions at random (the room's score config); omit for all. */
+      drawCount?: number;
     }): Promise<PracticeAttempt> => {
       const { data: existing, error: existingError } = await supabase
         .from("practice_attempts")
@@ -340,11 +343,12 @@ export function useStartOrResumePracticeAttempt() {
         .eq("set_id", setId)
         .eq("student_id", studentId)
         .eq("status", "in_progress")
+        .is("config_id", null) // a scored attempt is resumed through practice_score_start
         .maybeSingle();
       if (existingError) throw existingError;
       if (existing) return existing;
 
-      const order = [...questionIds].sort(() => Math.random() - 0.5);
+      const order = [...questionIds].sort(() => Math.random() - 0.5).slice(0, drawCount ?? questionIds.length);
       const { data: inserted, error } = await supabase
         .from("practice_attempts")
         .insert({ set_id: setId, student_id: studentId, question_order: order })

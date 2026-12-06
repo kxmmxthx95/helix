@@ -1,0 +1,194 @@
+import type { Sql } from "../api/compile";
+import { toApiRow } from "../api/convert";
+import { NOW, fail } from "./common";
+import type { Ctx, Rpc } from "./index";
+
+/**
+ * Practice score mode (โหมดเก็บคะแนน). A config = one practice set scored for one teaching assignment; its score_item is the gradebook column.
+ * Teachers manage configs from the gradebook (practice_score_save / _copy / _delete / _list); students see their room's configs (practice_score_mine)
+ * and start a scored attempt (practice_score_start: window, attempts per day, random draw). The gradebook score is the best attempt's share of its
+ * max, times the item's max (best_syncs / practice_score_sync, called by submit_practice_attempt).
+ */
+
+const s = (c: Ctx, k: string) => String(c.args[k] ?? "");
+const int = (c: Ctx, k: string, min: number, max: number, msg: string) => {
+  const n = Number(c.args[k]);
+  return Number.isInteger(n) && n >= min && n <= max ? n : fail(msg);
+};
+const ts = (c: Ctx, k: string): string | null => {
+  const v = c.args[k];
+  if (v == null || v === "") return null;
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? fail("เวลาไม่ถูกต้อง") : d.toISOString();
+};
+const yes = async (c: Ctx, name: string, ...args: unknown[]) => {
+  const h = c.helper(name, ...args);
+  return !!(await c.one<{ v: number }>(`SELECT ${h.sql} AS v`, ...h.params))?.v;
+};
+const uuid = () => crypto.randomUUID();
+
+/** Bangkok calendar day of a UTC ISO text column. */
+const BKK_DAY = (col: string) => `date(${col}, '+7 hours')`;
+
+/** The best submitted attempt per student, as a share of its max, written into the gradebook item (skipped when the term is locked). */
+export async function syncStatements(c: Ctx, configId: string, studentId?: string): Promise<Sql[]> {
+  const cfg = await c.one<{ ta: string }>(`SELECT teaching_assignment_id AS ta FROM practice_score_configs WHERE id = ?`, configId);
+  if (!cfg) return [];
+  const open = await c.one<{ ok: number }>(
+    `SELECT COUNT(*) > 0 AND COUNT(*) FILTER (WHERE t.status IN ('locked', 'archived')) = 0 AS ok FROM teaching_assignments ta JOIN classrooms cl ON cl.id = ta.classroom_id
+       JOIN grade_levels gl ON gl.id = cl.grade_level_id JOIN academic_terms t ON t.department_id = gl.department_id AND t.academic_year = ta.academic_year
+        AND (ta.term IS NULL OR t.term_type = CASE ta.term WHEN 1 THEN 'term1' ELSE 'term2' END) WHERE ta.id = ?`, cfg.ta);
+  if (!open?.ok) return [];
+  return [{
+    sql: `INSERT INTO student_item_scores (score_item_id, student_id, score)
+          SELECT cfg.score_item_id, a.student_id, round(MAX(COALESCE(a.score, 0) * 1.0 / a.max_score) * si.max_score, 2)
+            FROM practice_attempts a JOIN practice_score_configs cfg ON cfg.id = a.config_id JOIN score_items si ON si.id = cfg.score_item_id
+           WHERE a.config_id = ?1 AND a.status = 'submitted' AND a.max_score > 0 AND (?2 IS NULL OR a.student_id = ?2)
+           GROUP BY a.student_id
+          ON CONFLICT (score_item_id, student_id) DO UPDATE SET score = excluded.score, updated_at = ${NOW}`,
+    params: [configId, studentId ?? null],
+  }];
+}
+
+/** Creates (no `id`) or updates a config + its gradebook item. Returns the config id. */
+async function saveConfig(c: Ctx, o: { id: string | null; assignment: string; set: string; count: number; opens: string | null; closes: string | null; perDay: number; passPct: number; maxScore: number }): Promise<string> {
+  if (!(await yes(c, "can_write_teaching_assignment", o.assignment))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
+  if (!(await yes(c, "teaching_assignment_term_open", o.assignment))) fail("ภาคเรียนนี้ล็อกแล้ว แก้คะแนนไม่ได้");
+  if (o.opens && o.closes && o.closes <= o.opens) fail("เวลาปิดต้องหลังเวลาเปิด");
+  const set = await c.one<{ label: string | null; pool: number }>(
+    `SELECT COALESCE((SELECT name FROM plan_topics WHERE id = ps.topic_id), ps.title) AS label, (SELECT COUNT(*) FROM practice_set_questions WHERE set_id = ps.id) AS pool FROM practice_sets ps WHERE ps.id = ?`, o.set);
+  if (!set) fail("ไม่พบชุดแบบฝึกหัด");
+  if (o.count > set!.pool) fail(`ชุดนี้มีโจทย์ ${set!.pool} ข้อ ตั้งสุ่มเกินไม่ได้`);
+  const label = `แบบฝึกหัด: ${set!.label ?? "ไม่มีชื่อ"}`;
+  const existing = await c.one<{ id: string; score_item_id: string }>(
+    o.id ? `SELECT id, score_item_id FROM practice_score_configs WHERE id = ?` : `SELECT id, score_item_id FROM practice_score_configs WHERE teaching_assignment_id = ? AND set_id = ?`,
+    ...(o.id ? [o.id] : [o.assignment, o.set]));
+  if (o.id && !existing) fail("ไม่พบการตั้งค่า");
+  const body = [o.count, o.opens, o.closes, o.perDay, o.passPct];
+  if (existing) {
+    const stmts: Sql[] = [
+      { sql: `UPDATE practice_score_configs SET question_count = ?, opens_at = ?, closes_at = ?, attempts_per_day = ?, pass_pct = ?, updated_at = ${NOW} WHERE id = ?`, params: [...body, existing.id] },
+      { sql: `UPDATE score_items SET label = ?, max_score = ?, updated_at = ${NOW} WHERE id = ?`, params: [label, o.maxScore, existing.score_item_id] },
+      ...(await syncStatements(c, existing.id)), // a new max rescales everyone's best
+    ];
+    await c.write(stmts);
+    return existing.id;
+  }
+  const id = uuid(), item = uuid();
+  await c.write([
+    { sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score) VALUES (?, ?, 'collect', ?, ?)`, params: [item, o.assignment, label, o.maxScore] },
+    { sql: `INSERT INTO practice_score_configs (id, teaching_assignment_id, set_id, score_item_id, question_count, opens_at, closes_at, attempts_per_day, pass_pct, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [id, o.assignment, o.set, item, ...body, c.who.uid] },
+  ]);
+  return id;
+}
+
+const readArgs = (c: Ctx) => ({
+  count: int(c, "p_question_count", 1, 500, "จำนวนข้อที่สุ่มต้องเป็นจำนวนเต็มตั้งแต่ 1"),
+  opens: ts(c, "p_opens_at"),
+  closes: ts(c, "p_closes_at"),
+  perDay: int(c, "p_attempts_per_day", 1, 50, "จำนวนครั้งต่อวันต้องเป็น 1–50"),
+  passPct: int(c, "p_pass_pct", 0, 100, "เกณฑ์ผ่านต้องอยู่ระหว่าง 0–100"),
+  maxScore: (() => { const n = Number(c.args.p_max_score); return n > 0 && n <= 1000 ? n : fail("คะแนนเต็มต้องมากกว่า 0"); })(),
+});
+
+/** The student row of the caller (a student profile), or null. */
+const myStudent = (c: Ctx) => c.one<{ id: string }>(`SELECT id FROM students WHERE profile_id = ?`, c.who.uid);
+
+/** Configs that apply to a student: those of the assignments of their latest classroom enrolment. */
+const MINE = `FROM practice_score_configs cfg
+  JOIN teaching_assignments ta ON ta.id = cfg.teaching_assignment_id
+  JOIN (SELECT classroom_id, academic_year FROM student_classroom_enrollments WHERE student_id = ?1 ORDER BY created_at DESC LIMIT 1) cur
+    ON cur.classroom_id = ta.classroom_id AND cur.academic_year = ta.academic_year`;
+
+export const practiceScore: Record<string, Rpc> = {
+  async practice_score_save(c) {
+    const id = await saveConfig(c, { id: s(c, "p_id") || null, assignment: s(c, "p_assignment_id"), set: s(c, "p_set_id"), ...readArgs(c) });
+    return id;
+  },
+
+  /** Copies one config's settings to other assignments of the same subject (creating or updating theirs); returns how many were written. */
+  async practice_score_copy(c) {
+    const src = await c.one<{ set_id: string; question_count: number; opens_at: string | null; closes_at: string | null; attempts_per_day: number; pass_pct: number; max_score: number; subject_id: string }>(
+      `SELECT cfg.set_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, si.max_score, ta.subject_id
+         FROM practice_score_configs cfg JOIN score_items si ON si.id = cfg.score_item_id JOIN teaching_assignments ta ON ta.id = cfg.teaching_assignment_id WHERE cfg.id = ?`, s(c, "p_id"));
+    if (!src) return fail("ไม่พบการตั้งค่า");
+    const targets = Array.isArray(c.args.p_assignment_ids) ? (c.args.p_assignment_ids as unknown[]).map(String) : [];
+    let n = 0;
+    for (const t of targets) {
+      const ta = await c.one<{ subject_id: string }>(`SELECT subject_id FROM teaching_assignments WHERE id = ?`, t);
+      if (!ta || ta.subject_id !== src!.subject_id) fail("คัดลอกได้เฉพาะห้องที่สอนวิชาเดียวกัน");
+      await saveConfig(c, { id: null, assignment: t, set: src!.set_id, count: src!.question_count, opens: src!.opens_at, closes: src!.closes_at, perDay: src!.attempts_per_day, passPct: src!.pass_pct, maxScore: src!.max_score });
+      n++;
+    }
+    return n;
+  },
+
+  /** Removes the config only; the gradebook column and its scores stay (delete the column from the gradebook to drop them). */
+  async practice_score_delete(c) {
+    const cfg = await c.one<{ ta: string }>(`SELECT teaching_assignment_id AS ta FROM practice_score_configs WHERE id = ?`, s(c, "p_id"));
+    if (!cfg) return null;
+    if (!(await yes(c, "can_write_teaching_assignment", cfg.ta))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
+    await c.write([{ sql: `DELETE FROM practice_score_configs WHERE id = ?`, params: [s(c, "p_id")] }]);
+    return null;
+  },
+
+  /** A room's configs for the gradebook tab, with how many students have scored / passed. */
+  async practice_score_list(c) {
+    const ta = s(c, "p_assignment_id");
+    const read = c.helper("can_read_teaching_assignment", ta);
+    if (!(await c.one<{ v: number }>(`SELECT ${read.sql} AS v`, ...read.params))?.v) fail("ไม่มีสิทธิ์ดูแบบฝึกหัดของวิชานี้");
+    return c.all(
+      `SELECT cfg.id, cfg.set_id, cfg.score_item_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, si.max_score,
+              COALESCE((SELECT name FROM plan_topics WHERE id = ps.topic_id), ps.title) AS title,
+              (SELECT COUNT(*) FROM practice_set_questions WHERE set_id = cfg.set_id) AS pool,
+              (SELECT COUNT(*) FROM (SELECT a.student_id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'submitted' GROUP BY a.student_id)) AS done,
+              (SELECT COUNT(*) FROM (SELECT a.student_id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'submitted' AND a.max_score > 0
+                 GROUP BY a.student_id HAVING MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) >= cfg.pass_pct)) AS passed
+         FROM practice_score_configs cfg JOIN score_items si ON si.id = cfg.score_item_id JOIN practice_sets ps ON ps.id = cfg.set_id
+        WHERE cfg.teaching_assignment_id = ? ORDER BY cfg.created_at`, ta);
+  },
+
+  /** What the caller (a student) can score on: their room's configs with today's usage, the open attempt, and their best. Empty for anyone else (parents). */
+  async practice_score_mine(c) {
+    const st = await myStudent(c);
+    if (!st) return [];
+    return c.all(
+      `SELECT cfg.id, cfg.set_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct,
+              (SELECT COUNT(*) FROM practice_attempts a WHERE a.config_id = cfg.id AND a.student_id = ?1 AND ${BKK_DAY("a.started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) AS used_today,
+              (SELECT id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.student_id = ?1 AND a.status = 'in_progress' LIMIT 1) AS open_attempt_id,
+              (SELECT MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) FROM practice_attempts a WHERE a.config_id = cfg.id AND a.student_id = ?1 AND a.status = 'submitted' AND a.max_score > 0) AS best_pct
+         ${MINE}`, st.id);
+  },
+
+  /** Starts a scored attempt (or resumes the open one): checks the window and the daily limit, draws the questions. */
+  async practice_score_start(c) {
+    const st = await myStudent(c);
+    if (!st) fail("เมนูนี้สำหรับนักเรียนเท่านั้น");
+    const cfg = await c.one<{ id: string; set_id: string; question_count: number; opens_at: string | null; closes_at: string | null; attempts_per_day: number }>(
+      `SELECT cfg.id, cfg.set_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day ${MINE} WHERE cfg.id = ?2`, st!.id, s(c, "p_config_id"));
+    if (!cfg) return fail("ไม่พบแบบฝึกหัดเก็บคะแนนของห้องคุณ");
+    const now = new Date().toISOString();
+    if (cfg!.opens_at && cfg!.opens_at > now) fail("ยังไม่ถึงเวลาเปิดเก็บคะแนน");
+    if (cfg!.closes_at && cfg!.closes_at <= now) fail("ปิดเก็บคะแนนแล้ว");
+    const open = await c.one(`SELECT * FROM practice_attempts WHERE config_id = ? AND student_id = ? AND status = 'in_progress'`, cfg!.id, st!.id);
+    if (open) return toApiRow("practice_attempts", open);
+    const pool = await c.all<{ question_id: string; points: number }>(
+      `SELECT psq.question_id, q.points FROM practice_set_questions psq JOIN exam_questions q ON q.id = psq.question_id WHERE psq.set_id = ?`, cfg!.set_id);
+    if (pool.length === 0) fail("ชุดนี้ยังไม่มีโจทย์");
+    for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j]!, pool[i]!]; }
+    const drawn = pool.slice(0, cfg!.question_count);
+    const id = uuid();
+    // the guards ride in the INSERT so two taps cannot both start (D1 has no interactive transactions)
+    const [, row] = await c.write([
+      { sql: `INSERT INTO practice_attempts (id, set_id, student_id, config_id, question_order, max_score)
+              SELECT ?1, ?2, ?3, ?4, ?5, ?6
+               WHERE NOT EXISTS (SELECT 1 FROM practice_attempts WHERE config_id = ?4 AND student_id = ?3 AND status = 'in_progress')
+                 AND (SELECT COUNT(*) FROM practice_attempts WHERE config_id = ?4 AND student_id = ?3 AND ${BKK_DAY("started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) < ?7`,
+        params: [id, cfg!.set_id, st!.id, cfg!.id, JSON.stringify(drawn.map((q) => q.question_id)), drawn.reduce((a, q) => a + q.points, 0), cfg!.attempts_per_day] },
+      { sql: `SELECT * FROM practice_attempts WHERE id = ?`, params: [id] },
+    ]);
+    if (!row?.[0]) fail("ครบจำนวนครั้งต่อวันแล้ว");
+    return toApiRow("practice_attempts", row![0]!);
+  },
+};

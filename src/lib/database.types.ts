@@ -1020,9 +1020,26 @@ export type PracticeAttempt = {
   status: PracticeAttemptStatus;
   question_order: string[];
   score: number | null;
+  config_id: string | null; // set on a scored attempt (โหมดเก็บคะแนน); null = plain practice
+  max_score: number | null; // points of the drawn questions, scored attempts only
   created_at: string;
   updated_at: string;
 };
+
+/** One practice set scored for one room × subject (0008 practice_score_configs). The gradebook column is its score_item. */
+export type PracticeScoreConfig = {
+  id: string;
+  set_id: string;
+  question_count: number;
+  opens_at: string | null;
+  closes_at: string | null;
+  attempts_per_day: number;
+  pass_pct: number;
+};
+/** Teacher list row: the config plus the column it feeds, the set's pool size and how many students have scored / passed. */
+export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; pool: number; done: number; passed: number };
+/** What a student sees of a config: today's usage, an unfinished attempt and the best share so far (0–100). */
+export type PracticeScoreMine = PracticeScoreConfig & { used_today: number; open_attempt_id: string | null; best_pct: number | null };
 
 /** Graded immediately on save (not just at submit) — the whole point of practice is instant per-question feedback. */
 export type PracticeAttemptAnswer = {
@@ -2010,7 +2027,7 @@ export type Database = {
       practice_set_questions: Table<PracticeSetQuestion, PracticeSetQuestion>;
       practice_attempts: Table<
         PracticeAttempt,
-        InsertOf<PracticeAttempt, "started_at" | "submitted_at" | "status" | "question_order" | "score">
+        InsertOf<PracticeAttempt, "started_at" | "submitted_at" | "status" | "question_order" | "score" | "config_id" | "max_score">
       >;
       practice_attempt_answers: Table<
         PracticeAttemptAnswer,
@@ -2171,6 +2188,15 @@ export type Database = {
         Args: { p_attempt_id: string };
         Returns: void;
       };
+      practice_score_save: {
+        Args: { p_id?: string | null; p_assignment_id: string; p_set_id: string; p_question_count: number; p_opens_at: string | null; p_closes_at: string | null; p_attempts_per_day: number; p_pass_pct: number; p_max_score: number };
+        Returns: string;
+      };
+      practice_score_copy: { Args: { p_id: string; p_assignment_ids: string[] }; Returns: number };
+      practice_score_delete: { Args: { p_id: string }; Returns: void };
+      practice_score_list: { Args: { p_assignment_id: string }; Returns: PracticeScoreConfigRow[] };
+      practice_score_mine: { Args: Record<string, never>; Returns: PracticeScoreMine[] };
+      practice_score_start: { Args: { p_config_id: string }; Returns: PracticeAttempt };
       staff_attendance_status: {
         Args: { p_start: string; p_end: string };
         Returns: StaffAttendanceStatusRow[];

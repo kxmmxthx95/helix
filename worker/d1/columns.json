@@ -2494,6 +2494,69 @@
    "col": "updated_at",
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "config_id",
+   "kind": "text"
+  },
+  {
+   "col": "max_score",
+   "kind": "real"
+  }
+ ],
+ "practice_score_configs": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "teaching_assignment_id",
+   "kind": "text"
+  },
+  {
+   "col": "set_id",
+   "kind": "text"
+  },
+  {
+   "col": "score_item_id",
+   "kind": "text"
+  },
+  {
+   "col": "question_count",
+   "kind": "int"
+  },
+  {
+   "col": "opens_at",
+   "kind": "ts"
+  },
+  {
+   "col": "closes_at",
+   "kind": "ts"
+  },
+  {
+   "col": "attempts_per_day",
+   "kind": "int",
+   "default": "1"
+  },
+  {
+   "col": "pass_pct",
+   "kind": "int",
+   "default": "50"
+  },
+  {
+   "col": "created_by",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
  ],
  "practice_set_questions": [

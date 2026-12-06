@@ -1,0 +1,159 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ApiEnv } from "../api/query";
+import { schemaDb } from "../api/testdb";
+import { handleRpc } from "./index";
+
+let raw: ReturnType<typeof schemaDb>["raw"];
+let env: ApiEnv;
+const run = (sql: string, ...p: unknown[]) => raw.prepare(sql).run(...(p as never[]));
+const rows = (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...(p as never[])) as Record<string, any>[];
+function ins(table: string, v: Record<string, unknown>) {
+  const cols = raw.prepare(`SELECT name, type, "notnull" nn, dflt_value d, pk FROM pragma_table_info('${table}')`).all() as { name: string; type: string; nn: number; d: unknown; pk: number }[];
+  const row: Record<string, unknown> = { ...v };
+  for (const c of cols) if (!(c.name in row) && c.nn && c.d === null && !c.pk) row[c.name] = /INT|REAL|NUM/i.test(c.type) ? 1 : "x";
+  run(`INSERT INTO ${table} (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map(() => "?").join(",")})`, ...Object.values(row));
+}
+const token = (sub: string, session: string) => `h.${btoa(JSON.stringify({ sub, session_id: session }))}.s`;
+type As = { sub: string; session: string };
+async function rpc(name: string, as: As, args: object = {}) {
+  try {
+    const res = await handleRpc(new Request("https://w.test/rpc/" + name, { method: "POST", headers: { authorization: `Bearer ${token(as.sub, as.session)}`, "user-agent": "UA/1", "cf-connecting-ip": "10.1.2.3" }, body: JSON.stringify(args) }), env, name);
+    return { ok: true as const, data: res.data as any };
+  } catch (e: any) {
+    return { ok: false as const, message: e.message as string };
+  }
+}
+const stu: As = { sub: "u-stu", session: "s1" };
+const other: As = { sub: "u-other", session: "s2" };
+const teacher: As = { sub: "u-teacher", session: "s3" };
+const outsider: As = { sub: "u-out", session: "s4" };
+const day = (offset: number) => new Date(Date.now() + offset * 3600_000).toISOString();
+
+const SAVE = { p_assignment_id: "ta", p_set_id: "ps", p_question_count: 2, p_opens_at: null, p_closes_at: null, p_attempts_per_day: 2, p_pass_pct: 50, p_max_score: 10 };
+
+beforeEach(() => {
+  const t = schemaDb();
+  raw = t.raw;
+  env = { DB: t.d1, SUPABASE_URL: "x", SUPABASE_ANON_KEY: "x" };
+  vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
+    const tok = ((init.headers as Record<string, string>).authorization ?? "").slice(7);
+    return Response.json({ id: JSON.parse(atob(tok.split(".")[1]!)).sub });
+  });
+  run("INSERT INTO departments(id,code,name) VALUES ('d','SEC','x')");
+  for (const id of ["u-stu", "u-other", "u-teacher", "u-out"]) run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES (?,?,'L','d')", id, id);
+  run("INSERT INTO profile_roles(profile_id,role) VALUES ('u-stu','student'),('u-other','student'),('u-teacher','teacher'),('u-out','teacher')");
+  run("INSERT INTO students(id,student_code,first_name,last_name,department_id,profile_id) VALUES ('s1','1','F','L','d','u-stu'),('s2','2','F','L','d','u-other')");
+  ins("grade_levels", { id: "g", department_id: "d" });
+  for (const id of ["c", "c2", "c3"]) ins("classrooms", { id, grade_level_id: "g", name: id });
+  ins("teaching_assignments", { id: "ta", classroom_id: "c", academic_year: 2569, teacher_id: "u-teacher", term: 1, subject_id: "sb" });
+  ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
+  ins("student_classroom_enrollments", { student_id: "s1", classroom_id: "c", academic_year: 2569 });
+  // s2 studies in another room
+  ins("student_classroom_enrollments", { student_id: "s2", classroom_id: "c2", academic_year: 2569 });
+  ins("practice_sets", { id: "ps", subject_id: "sb", title: "Ratios" });
+  for (const [q, pts] of [["q1", 1], ["q2", 1], ["q3", 2]] as const) {
+    ins("exam_questions", { id: q, points: pts, question_type: "multiple_choice", subject_id: "sb" });
+    run("INSERT INTO practice_set_questions(set_id,question_id,position) VALUES ('ps',?,1)", q);
+  }
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("practice score configs (teacher)", () => {
+  it("creates a gradebook column + config, only for the assignment's teacher; draw size cannot exceed the pool", async () => {
+    expect((await rpc("practice_score_save", outsider, SAVE)).ok).toBe(false);
+    expect((await rpc("practice_score_save", teacher, { ...SAVE, p_question_count: 4 })).message).toContain("3 ข้อ");
+    expect((await rpc("practice_score_save", teacher, { ...SAVE, p_pass_pct: 120 })).ok).toBe(false);
+    const r = await rpc("practice_score_save", teacher, SAVE);
+    expect(r.ok).toBe(true);
+    expect(rows("SELECT kind, label, max_score FROM score_items")).toEqual([{ kind: "collect", label: "แบบฝึกหัด: Ratios", max_score: 10 }]);
+    expect(rows("SELECT question_count q, attempts_per_day d, pass_pct p FROM practice_score_configs")).toEqual([{ q: 2, d: 2, p: 50 }]);
+    // saving again for the same set updates instead of duplicating
+    await rpc("practice_score_save", teacher, { ...SAVE, p_question_count: 3, p_max_score: 20 });
+    expect(rows("SELECT count(*) n FROM practice_score_configs")[0]!.n).toBe(1);
+    expect(rows("SELECT max_score FROM score_items")[0]!.max_score).toBe(20);
+    expect((await rpc("practice_score_list", teacher, { p_assignment_id: "ta" })).data).toMatchObject([{ title: "Ratios", pool: 3, question_count: 3, done: 0, passed: 0 }]);
+  });
+
+  it("rejects a closing time before the opening time and a locked term", async () => {
+    expect((await rpc("practice_score_save", teacher, { ...SAVE, p_opens_at: day(5), p_closes_at: day(1) })).ok).toBe(false);
+    run("UPDATE academic_terms SET status = 'locked'");
+    expect((await rpc("practice_score_save", teacher, SAVE)).ok).toBe(false);
+  });
+
+  it("copies to another assignment of the same subject, not to a different subject", async () => {
+    const id = (await rpc("practice_score_save", teacher, SAVE)).data as string;
+    ins("teaching_assignments", { id: "ta2", classroom_id: "c2", academic_year: 2569, teacher_id: "u-teacher", term: 1, subject_id: "sb" });
+    ins("teaching_assignments", { id: "ta3", classroom_id: "c3", academic_year: 2569, teacher_id: "u-teacher", term: 1, subject_id: "other-subject" });
+    run("UPDATE teaching_assignments SET subject_id = 'sb' WHERE id = 'ta'");
+    expect((await rpc("practice_score_copy", teacher, { p_id: id, p_assignment_ids: ["ta3"] })).ok).toBe(false);
+    expect((await rpc("practice_score_copy", teacher, { p_id: id, p_assignment_ids: ["ta2"] })).data).toBe(1);
+    expect(rows("SELECT teaching_assignment_id a FROM practice_score_configs ORDER BY a").map((r) => r.a)).toEqual(["ta", "ta2"]);
+  });
+});
+
+describe("scored attempts (student)", () => {
+  let cfg: string;
+  beforeEach(async () => {
+    cfg = (await rpc("practice_score_save", teacher, SAVE)).data as string;
+  });
+
+  it("only the room's students see and start it; the draw has the configured size and max", async () => {
+    expect((await rpc("practice_score_mine", other)).data).toEqual([]);
+    expect((await rpc("practice_score_start", other, { p_config_id: cfg })).ok).toBe(false);
+    const mine = (await rpc("practice_score_mine", stu)).data;
+    expect(mine).toMatchObject([{ id: cfg, used_today: 0, open_attempt_id: null, best_pct: null }]);
+    const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    expect(a.question_order).toHaveLength(2);
+    expect(a.config_id).toBe(cfg);
+    expect(a.max_score).toBe(rows("SELECT SUM(points) s FROM exam_questions WHERE id IN (SELECT value FROM json_each(?))", JSON.stringify(a.question_order))[0]!.s);
+    // starting again resumes the same attempt (does not use another try)
+    expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).data.id).toBe(a.id);
+    expect(rows("SELECT count(*) n FROM practice_attempts")[0]!.n).toBe(1);
+  });
+
+  it("enforces the window and the per-day limit", async () => {
+    run("UPDATE practice_score_configs SET opens_at = ?", day(2));
+    expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).message).toContain("ยังไม่ถึงเวลา");
+    run("UPDATE practice_score_configs SET opens_at = NULL, closes_at = ?", day(-1));
+    expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).message).toContain("ปิด");
+    run("UPDATE practice_score_configs SET closes_at = NULL");
+    for (let i = 0; i < 2; i++) {
+      const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+      expect((await rpc("submit_practice_attempt", stu, { p_attempt_id: a.id })).ok).toBe(true);
+    }
+    expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).message).toContain("ครบจำนวนครั้ง");
+    // yesterday's tries do not count today
+    run("UPDATE practice_attempts SET started_at = ?", day(-30));
+    expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).ok).toBe(true);
+  });
+
+  it("gives no per-question verdict, and the gradebook gets the best attempt as a share of the column max", async () => {
+    const first = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    const q = first.question_order[0] as string;
+    ins("exam_question_choices", { id: "ok", question_id: q, is_correct: 1 });
+    const saved = (await rpc("save_practice_answer", stu, { p_attempt_id: first.id, p_question_id: q, p_choice_id: "ok", p_short_answer: null })).data;
+    expect(saved).toMatchObject({ is_correct: null, points_awarded: null });
+    // the verdict is stored, only hidden
+    expect(rows("SELECT is_correct FROM practice_attempt_answers")[0]!.is_correct).toBe(1);
+    await rpc("submit_practice_attempt", stu, { p_attempt_id: first.id });
+    const pts = rows("SELECT points FROM exam_questions WHERE id = ?", q)[0]!.points;
+    const first_share = pts / first.max_score;
+    expect(rows("SELECT score FROM student_item_scores")[0]!.score).toBeCloseTo(first_share * 10, 2);
+    // a worse second attempt does not lower the gradebook score
+    const second = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    await rpc("submit_practice_attempt", stu, { p_attempt_id: second.id });
+    expect(rows("SELECT score FROM student_item_scores")[0]!.score).toBeCloseTo(first_share * 10, 2);
+    expect((await rpc("practice_score_mine", stu)).data[0]).toMatchObject({ used_today: 2, open_attempt_id: null });
+    // changing the column max rescales the stored best
+    await rpc("practice_score_save", teacher, { ...SAVE, p_max_score: 20 });
+    expect(rows("SELECT score FROM student_item_scores")[0]!.score).toBeCloseTo(first_share * 20, 2);
+  });
+
+  it("a locked term keeps the attempt but leaves the gradebook alone", async () => {
+    const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    run("UPDATE academic_terms SET status = 'locked'");
+    expect((await rpc("submit_practice_attempt", stu, { p_attempt_id: a.id })).ok).toBe(true);
+    expect(rows("SELECT count(*) n FROM student_item_scores")[0]!.n).toBe(0);
+  });
+});

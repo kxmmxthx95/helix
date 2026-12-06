@@ -51,6 +51,7 @@ import {
   useSubmitPracticeAttempt,
 } from "@/hooks/usePractice";
 import { useDepartments } from "@/hooks/useProfiles";
+import { scoreWindow, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
 import { usePlanOutline, usePlanSubjects, type PlanLessonNode } from "@/hooks/usePlan";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { canManage, isOrgWide } from "@/lib/roles";
@@ -62,6 +63,7 @@ import type {
   ExamQuestionType,
   PracticeAttempt,
   GradeLevel,
+  PracticeScoreMine,
   PracticeSet,
   Student,
   Subject,
@@ -977,6 +979,8 @@ function PracticeHome({
     ...new Set(sets.map((s) => s.topic_id).filter((id): id is string => !!id)),
   ];
   const { data: topics = [] } = usePracticeTopicsByIds(topicIds);
+  const { data: scoreCfgs = [] } = useMyPracticeScoreConfigs();
+  const scoreBySet = new Map(scoreCfgs.map((c) => [c.set_id, c]));
   const { data: qCounts = new Map<string, { setId: string; count: number }>() } = useTopicPracticeCounts(topicIds);
   const topicById = new Map(topics.map((t) => [t.id, t]));
   const setName = (s: PracticeSet) =>
@@ -1095,7 +1099,20 @@ function PracticeHome({
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="block text-[15px] font-medium leading-snug">{setName(s)}</span>
-                        {n != null && <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">{n} ข้อ</span>}
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
+                          {n != null && <span>{n} ข้อ</span>}
+                          {(() => {
+                            const sc = scoreBySet.get(s.id);
+                            if (!sc) return null;
+                            const w = scoreWindow(sc);
+                            const passed = sc.best_pct != null && sc.best_pct >= sc.pass_pct;
+                            return (
+                              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", w === "open" ? "bg-accent-soft text-accent" : "bg-secondary text-muted-foreground")}>
+                                {sc.best_pct != null ? `เก็บคะแนน · ${passed ? "ผ่าน" : "ยังไม่ผ่าน"} ${Math.round(sc.best_pct)}%` : w === "open" ? "เก็บคะแนนได้" : w === "upcoming" ? "เก็บคะแนน · ยังไม่เปิด" : "เก็บคะแนน · ปิดแล้ว"}
+                              </span>
+                            );
+                          })()}
+                        </span>
                       </span>
                       <span className="shrink-0 text-sm font-medium text-accent">ฝึก</span>
                       <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
@@ -1147,36 +1164,102 @@ function PracticeHome({
   );
 }
 
-function TakePractice({
+/** A set with a score config for this student's room first asks which mode; every other set goes straight to practice. */
+function TakePractice({ student, set, onExit }: { student: Student; set: PracticeSet; onExit: () => void }) {
+  const { data: configs, isLoading } = useMyPracticeScoreConfigs();
+  const [mode, setMode] = useState<"practice" | "scored" | null>(null);
+  const cfg = configs?.find((c) => c.set_id === set.id);
+  if (isLoading) return <Skeleton className="mx-auto h-40 w-full max-w-xl" />;
+  if (!cfg) return <PracticeFlow student={student} set={set} mode="practice" cfg={null} onExit={onExit} onModes={onExit} />;
+  if (!mode) return <ModePicker cfg={cfg} name={set.title ?? "แบบฝึกหัด"} onPick={setMode} onExit={onExit} />;
+  return <PracticeFlow student={student} set={set} mode={mode} cfg={cfg} onExit={onExit} onModes={() => setMode(null)} />;
+}
+
+const windowNote = (c: PracticeScoreMine, w: ReturnType<typeof scoreWindow>) => {
+  const at = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (w === "upcoming") return `เปิดรับ ${at(c.opens_at!)}`;
+  if (w === "closed") return `ปิดรับแล้ว (${at(c.closes_at!)})`;
+  if (c.open_attempt_id) return "มีรอบที่ทำค้างอยู่ ทำต่อได้";
+  if (c.used_today >= c.attempts_per_day) return `ครบ ${c.attempts_per_day} ครั้งแล้ววันนี้ ลองใหม่พรุ่งนี้`;
+  return c.closes_at ? `ปิดรับ ${at(c.closes_at)}` : `เหลือ ${c.attempts_per_day - c.used_today} ครั้งวันนี้`;
+};
+
+function ModePicker({ cfg, name, onPick, onExit }: { cfg: PracticeScoreMine; name: string; onPick: (m: "practice" | "scored") => void; onExit: () => void }) {
+  const w = scoreWindow(cfg);
+  const canScore = w === "open" && (!!cfg.open_attempt_id || cfg.used_today < cfg.attempts_per_day);
+  const passed = cfg.best_pct != null && cfg.best_pct >= cfg.pass_pct;
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-3">
+      <p className="text-sm font-semibold">{name}</p>
+      <button type="button" onClick={() => onPick("practice")} className="tappable w-full rounded-2xl bg-card p-4 text-left shadow-card ring-1 ring-border hover:bg-muted">
+        <p className="text-[15px] font-semibold">ฝึกซ้อม</p>
+        <p className="mt-0.5 text-xs text-muted-foreground">ไม่นับคะแนน ทำซ้ำได้ไม่จำกัด เห็นเฉลยทุกข้อทันที สุ่ม {cfg.question_count} ข้อ</p>
+      </button>
+      <button
+        type="button"
+        disabled={!canScore}
+        onClick={() => onPick("scored")}
+        className={cn("tappable w-full rounded-2xl p-4 text-left ring-1", canScore ? "bg-accent-soft ring-accent/40 hover:bg-accent-soft/70" : "bg-muted ring-border opacity-70")}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <p className="text-[15px] font-semibold">เก็บคะแนน</p>
+          {cfg.best_pct != null && (
+            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>
+              ดีที่สุด {Math.round(cfg.best_pct)}% · {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
+            </span>
+          )}
+        </div>
+        <p className="mt-0.5 text-xs text-muted-foreground">นับเข้าคะแนนเก็บ สุ่ม {cfg.question_count} ข้อ ผ่านเมื่อได้ ≥ {cfg.pass_pct}% ใช้ครั้งที่ดีที่สุด</p>
+        <p className="mt-1 text-xs font-medium tabular-nums">{windowNote(cfg, w)}</p>
+      </button>
+      <Button variant="outline" className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
+    </div>
+  );
+}
+
+function PracticeFlow({
   student,
   set,
+  mode,
+  cfg,
   onExit,
+  onModes,
 }: {
   student: Student;
   set: PracticeSet;
+  mode: "practice" | "scored";
+  cfg: PracticeScoreMine | null;
   onExit: () => void;
+  /** Back to the mode picker (or the list when the set has no scored mode). */
+  onModes: () => void;
 }) {
   const { data: setQuestions = [] } = usePracticeSetQuestions(set.id);
   const { data: pastAttempts = [] } = useMyPracticeAttempts(set.id, student.id);
   const startOrResume = useStartOrResumePracticeAttempt();
+  const startScored = useStartScoredAttempt();
   const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
+  const [round, setRound] = useState(0);
   const toast = useToast();
+  const scored = mode === "scored" && !!cfg;
 
   useEffect(() => {
     if (attempt || setQuestions.length === 0) return;
-    startOrResume.mutate(
-      {
-        setId: set.id,
-        studentId: student.id,
-        questionIds: setQuestions.map((q) => q.question_id),
-      },
-      {
+    if (scored) {
+      startScored.mutate(cfg!.id, {
         onSuccess: setAttempt,
-        onError: () => toast("เริ่มฝึกไม่สำเร็จ", "error"),
-      },
+        onError: (e) => {
+          toast(e.message, "error");
+          onModes();
+        },
+      });
+      return;
+    }
+    startOrResume.mutate(
+      { setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: cfg?.question_count },
+      { onSuccess: setAttempt, onError: () => toast("เริ่มฝึกไม่สำเร็จ", "error") },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [setQuestions.length]);
+  }, [setQuestions.length, round]);
 
   if (!attempt) {
     return (
@@ -1201,32 +1284,61 @@ function TakePractice({
   }
 
   if (attempt.status === "submitted") {
-    return (
+    // the submit refreshed the list: take the graded copy (the one in state only knows it is submitted)
+    const graded = pastAttempts.find((a) => a.id === attempt.id) ?? attempt;
+    return scored ? (
+      <ScoredSummary attempt={graded} cfg={cfg!} onModes={onModes} onExit={onExit} />
+    ) : (
       <AttemptSummary
-        attempt={attempt}
+        attempt={graded}
         maxPoints={setQuestions.reduce((s, q) => s + q.points, 0)}
-        triesSoFar={pastAttempts.length}
-        onRetry={() => setAttempt(null)}
+        triesSoFar={pastAttempts.filter((a) => !a.config_id).length}
+        onRetry={() => {
+          setAttempt(null);
+          setRound((r) => r + 1);
+        }}
         onExit={onExit}
       />
     );
   }
 
+  return <PracticeRunner attempt={attempt} scored={scored} onSubmitted={setAttempt} onExit={onExit} />;
+}
+
+/** After a scored attempt: the share and pass mark only — no per-question verdict. */
+function ScoredSummary({ attempt, cfg, onModes, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onModes: () => void; onExit: () => void }) {
+  const { data: mine } = useMyPracticeScoreConfigs();
+  const now = mine?.find((c) => c.id === cfg.id) ?? cfg;
+  const pct = attempt.max_score ? Math.round(((attempt.score ?? 0) / attempt.max_score) * 100) : 0;
+  const passed = pct >= cfg.pass_pct;
+  const best = now.best_pct != null ? Math.round(now.best_pct) : null;
   return (
-    <PracticeRunner
-      attempt={attempt}
-      onSubmitted={setAttempt}
-      onExit={onExit}
-    />
+    <div className="mx-auto max-w-xl space-y-3">
+      <Card className="space-y-1 text-center">
+        <p className="text-xs text-muted-foreground">คะแนนครั้งนี้</p>
+        <p className="font-heading text-2xl font-bold tabular-nums">{attempt.score ?? 0}/{attempt.max_score ?? "—"} <span className="text-base font-medium text-muted-foreground">({pct}%)</span></p>
+        <p className={cn("text-sm font-medium", passed ? "text-success" : "text-warning")}>{passed ? "ผ่านเกณฑ์" : `ยังไม่ผ่าน (เกณฑ์ ${cfg.pass_pct}%)`}</p>
+        <p className="text-xs tabular-nums text-muted-foreground">
+          {best != null && `คะแนนที่ใช้ (ดีที่สุด) ${best}% · `}ใช้ไปแล้ว {now.used_today}/{cfg.attempts_per_day} ครั้งวันนี้
+        </p>
+      </Card>
+      <div className="flex gap-2">
+        <Button variant="outline" className="flex-1" onClick={onExit}>กลับไปหน้ารายการ</Button>
+        <Button className="flex-1" onClick={onModes}>เลือกโหมดอีกครั้ง</Button>
+      </div>
+    </div>
   );
 }
 
 function PracticeRunner({
   attempt,
+  scored = false,
   onSubmitted,
   onExit,
 }: {
   attempt: PracticeAttempt;
+  /** Scored mode shows no per-question verdict. */
+  scored?: boolean;
   onSubmitted: (a: PracticeAttempt) => void;
   onExit: () => void;
 }) {
@@ -1269,6 +1381,7 @@ function PracticeRunner({
             className={cn(
               "space-y-2 text-sm",
               answered &&
+                !scored &&
                 (answer.is_correct
                   ? "border-success/40"
                   : "border-destructive/40"),
@@ -1312,7 +1425,7 @@ function PracticeRunner({
                 ))}
               </div>
             )}
-            {answered && (
+            {answered && !scored && (
               <p
                 className={cn(
                   "text-xs",
@@ -1334,7 +1447,7 @@ function PracticeRunner({
 
       <div className="flex gap-2">
         <Button variant="outline" className="flex-1" onClick={onExit}>
-          ออกไปก่อน (ทำต่อได้ภายหลัง)
+          {scored ? "ออกไปก่อน (กลับมาทำต่อได้ ชุดข้อเดิม)" : "ออกไปก่อน (ทำต่อได้ภายหลัง)"}
         </Button>
         <Button
           className="flex-1"

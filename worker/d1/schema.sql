@@ -1068,6 +1068,27 @@ CREATE TABLE practice_attempt_answers (
   FOREIGN KEY (choice_id) REFERENCES exam_question_choices(id) ON DELETE SET NULL,
   FOREIGN KEY (question_id) REFERENCES exam_questions(id) ON DELETE RESTRICT
 );
+CREATE TABLE practice_score_configs (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  teaching_assignment_id TEXT NOT NULL,
+  set_id TEXT NOT NULL,
+  score_item_id TEXT NOT NULL,
+  question_count INTEGER NOT NULL CHECK (question_count > 0),
+  opens_at TEXT,
+  closes_at TEXT,
+  attempts_per_day INTEGER NOT NULL DEFAULT 1 CHECK (attempts_per_day > 0),
+  pass_pct INTEGER NOT NULL DEFAULT 50 CHECK (pass_pct BETWEEN 0 AND 100),
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (teaching_assignment_id) REFERENCES teaching_assignments(id) ON DELETE CASCADE,
+  FOREIGN KEY (set_id) REFERENCES practice_sets(id) ON DELETE CASCADE,
+  FOREIGN KEY (score_item_id) REFERENCES score_items(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES profiles(id) ON DELETE SET NULL,
+  UNIQUE (teaching_assignment_id, set_id)
+);
+CREATE INDEX practice_score_configs_set_idx ON practice_score_configs (set_id);
 CREATE TABLE practice_attempts (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   set_id TEXT NOT NULL,
@@ -1079,10 +1100,14 @@ CREATE TABLE practice_attempts (
   score REAL,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  config_id TEXT,
+  max_score REAL,
   PRIMARY KEY (id),
   FOREIGN KEY (set_id) REFERENCES practice_sets(id) ON DELETE CASCADE,
-  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
+  FOREIGN KEY (config_id) REFERENCES practice_score_configs(id) ON DELETE SET NULL
 );
+CREATE INDEX practice_attempts_config_idx ON practice_attempts (config_id, student_id);
 CREATE TABLE practice_set_questions (
   set_id TEXT NOT NULL,
   question_id TEXT NOT NULL,
