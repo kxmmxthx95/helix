@@ -227,6 +227,7 @@ export function ScoreRecording() {
           assignment={selected}
           subject={subjectById.get(selected.subject_id) ?? null}
           classroomLabel={roomLabel(selected.classroom_id)}
+          gradeLevelId={classroomById.get(selected.classroom_id)?.grade_level_id ?? null}
           siblings={scoped.filter((a) => a.subject_id === selected.subject_id && a.academic_year === selected.academic_year && a.id !== selected.id).map((a) => ({ id: a.id, label: roomLabel(a.classroom_id) }))}
           departmentId={departmentId}
           onBack={() => setSelectedId(null)}
@@ -347,6 +348,7 @@ function AssignmentPanel({
   subject,
   classroomLabel,
   siblings,
+  gradeLevelId,
   departmentId,
   onBack,
 }: {
@@ -354,6 +356,7 @@ function AssignmentPanel({
   subject: Subject | null;
   classroomLabel: string;
   siblings: { id: string; label: string }[];
+  gradeLevelId: string | null;
   departmentId: string;
   onBack: () => void;
 }) {
@@ -389,12 +392,12 @@ function AssignmentPanel({
               >
                 <SettingsIcon className="h-3 w-3" />
               </Button>
-            ) : (
+            ) : tab === "practice" ? null : (
               <Button
                 size="icon"
                 onClick={() => setCreating(true)}
-                aria-label={`สร้าง${tab === "exam" ? "การสอบ" : tab === "practice" ? "แบบฝึกหัดเก็บคะแนน" : "ใบงาน"}ใหม่`}
-                title={`สร้าง${tab === "exam" ? "การสอบ" : tab === "practice" ? "แบบฝึกหัดเก็บคะแนน" : "ใบงาน"}ใหม่`}
+                aria-label={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
+                title={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
               >
                 <Plus className="h-4 w-4" />
               </Button>
@@ -478,6 +481,7 @@ function AssignmentPanel({
           creating={creating}
           onCreatingChange={setCreating}
           siblings={siblings}
+          gradeLevelId={gradeLevelId}
         />
       )}
     </div>
@@ -565,11 +569,13 @@ function GradedPanel({
   creating,
   onCreatingChange,
   siblings,
+  gradeLevelId,
 }: {
   assignment: TeachingAssignment;
   roster: StudentListItem[];
   departmentId: string;
   siblings: { id: string; label: string }[];
+  gradeLevelId: string | null;
   tab: "score" | "collect" | "exam" | "practice";
   itemsOpen: boolean;
   onItemsOpenChange: (v: boolean) => void;
@@ -653,7 +659,7 @@ function GradedPanel({
           </div>
         </div>
       ) : tab === "practice" ? (
-        <PracticeScoreTab assignment={assignment} siblings={siblings} creating={creating} onCreatingChange={onCreatingChange} />
+        <PracticeScoreTab assignment={assignment} gradeLevelId={gradeLevelId} siblings={siblings} />
       ) : (
         <AssignmentKindPanel
           key={tab}

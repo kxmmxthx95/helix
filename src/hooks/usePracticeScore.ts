@@ -82,33 +82,46 @@ export function useDeletePracticeScoreConfig() {
   });
 }
 
-/** Practice sets a teacher can score for a subject: sets of topics in lessons tagged with it, plus sets filed directly under it. Lesson order, then topic order. */
-export function useSubjectPracticeSets(subjectId: string | null) {
+export type PlanPracticeTopic = { id: string; name: string; set: PracticeSet | null; pool: number };
+export type PlanPracticeLesson = { id: string; name: string; gradeLevelId: string; topics: PlanPracticeTopic[] };
+
+/** The teaching content of a subject — lessons tagged with it (ผังการเรียน), their topics in order, and each topic's practice set with its pool size. */
+export function useSubjectPlanPractice(subjectId: string | null) {
   return useQuery({
-    queryKey: [...KEY, "sets", subjectId],
+    queryKey: [...KEY, "plan", subjectId],
     enabled: !!subjectId,
-    queryFn: async (): Promise<{ set: PracticeSet; name: string }[]> => {
+    queryFn: async (): Promise<PlanPracticeLesson[]> => {
       const { data: tags, error } = await supabase
         .from("plan_lesson_subjects")
-        .select("plan_lessons(sort_order, plan_topics(id, name, sort_order))")
+        .select("plan_lessons(id, name, sort_order, grade_level_id, plan_topics(id, name, sort_order))")
         .eq("subject_id", subjectId!);
       if (error) throw error;
-      type Row = { plan_lessons: { sort_order: number; plan_topics: { id: string; name: string; sort_order: number }[] } | null };
-      const topics = (tags as unknown as Row[]).flatMap((t) => (t.plan_lessons?.plan_topics ?? []).map((p) => ({ ...p, lesson: t.plan_lessons!.sort_order })));
-      const byTopic = new Map(topics.map((t) => [t.id, t]));
-      const { data: sets, error: setsError } = await supabase
-        .from("practice_sets")
-        .select("*")
-        .eq("is_teacher_curated", true)
-        .or(`subject_id.eq.${subjectId},topic_id.in.(${topics.map((t) => t.id).join(",") || "none"})`);
-      if (setsError) throw setsError;
-      const rank = (s: PracticeSet) => {
-        const t = s.topic_id ? byTopic.get(s.topic_id) : undefined;
-        return t ? [t.lesson, t.sort_order] : [Infinity, 0];
-      };
-      return sets
-        .map((set) => ({ set, name: (set.topic_id && byTopic.get(set.topic_id)?.name) || set.title || "ไม่มีชื่อ" }))
-        .sort((a, b) => rank(a.set)[0]! - rank(b.set)[0]! || rank(a.set)[1]! - rank(b.set)[1]!);
+      type Lesson = { id: string; name: string; sort_order: number; grade_level_id: string; plan_topics: { id: string; name: string; sort_order: number }[] };
+      const lessons = (tags as unknown as { plan_lessons: Lesson | null }[]).flatMap((t) => (t.plan_lessons ? [t.plan_lessons] : []));
+      const topicIds = lessons.flatMap((l) => l.plan_topics.map((t) => t.id));
+      const sets = new Map<string, { set: PracticeSet; pool: number }>();
+      if (topicIds.length > 0) {
+        const { data, error: setsError } = await supabase
+          .from("practice_sets")
+          .select("*, practice_set_questions(count)")
+          .in("topic_id", topicIds)
+          .eq("is_teacher_curated", true);
+        if (setsError) throw setsError;
+        for (const r of data as unknown as (PracticeSet & { practice_set_questions: { count: number }[] })[]) {
+          const { practice_set_questions, ...set } = r;
+          sets.set(r.topic_id!, { set, pool: practice_set_questions[0]?.count ?? 0 });
+        }
+      }
+      return lessons
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .map((l) => ({
+          id: l.id,
+          name: l.name,
+          gradeLevelId: l.grade_level_id,
+          topics: [...l.plan_topics]
+            .sort((a, b) => a.sort_order - b.sort_order)
+            .map((t) => ({ id: t.id, name: t.name, set: sets.get(t.id)?.set ?? null, pool: sets.get(t.id)?.pool ?? 0 })),
+        }));
     },
   });
 }
