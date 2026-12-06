@@ -4,7 +4,8 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ChevronForward, CopyIcon, PencilIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Button, EmptyState, Field, FormSection, Input, Skeleton } from "@/components/ui";
+import { Avatar, Button, EmptyState, Field, FormSection, Input, Skeleton } from "@/components/ui";
+import { avatarUrl, studentAvatarUrl } from "@/hooks/useAvatar";
 import {
   scoreWindow,
   useAssignmentPracticeConfigs,
@@ -180,39 +181,72 @@ function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Teachin
     const state = tried ? ((r.best_pct ?? 0) >= row.pass_pct ? "pass" : "fail") : r?.in_progress ? "doing" : "none";
     return { st, tried, state, attempts: r?.attempts ?? 0, score: tried ? Number((((r.best_pct ?? 0) / 100) * row.max_score).toFixed(2)) : null } as const;
   });
+  const count = (k: keyof typeof STATUS) => lines.filter((l) => l.state === k).length;
+  const total = lines.length;
   const done = lines.filter((l) => l.tried).length;
-  const passed = lines.filter((l) => l.state === "pass").length;
+  const BAR = { pass: "bg-success", fail: "bg-destructive", doing: "bg-accent", none: "bg-transparent" } as const;
+  const TEXT = { pass: "text-success", fail: "text-destructive", doing: "text-accent", none: "text-muted-foreground" } as const;
   return (
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
       title={topic.name}
-      description={roster ? `ทำแล้ว ${done} จาก ${roster.length} คน ผ่าน ${passed} คน` : undefined}
       footer={<Button variant="outline" className="w-full" onClick={onClose}>ปิด</Button>}
     >
       {isLoading || (!stats && !error) ? (
         <Skeleton className="h-24 w-full" />
       ) : error ? (
         <EmptyState title="โหลดไม่สำเร็จ" description={error.message} />
-      ) : lines.length === 0 ? (
+      ) : total === 0 ? (
         <EmptyState title="ยังไม่มีนักเรียนในห้องนี้" description="" />
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl bg-muted">
-          {lines.map(({ st, state, attempts, score }) => {
-            const [label, tone] = STATUS[state];
-            return (
-              <li key={st.id} className="flex items-center gap-3 px-4 py-2.5">
-                <span className="w-16 shrink-0 text-xs tabular-nums text-muted-foreground">{st.student_code}</span>
-                <span className="min-w-0 flex-1 truncate text-sm">{`${st.prefix ?? ""}${st.first_name} ${st.last_name}`}</span>
-                <span className="w-24 shrink-0 text-right text-sm tabular-nums">
-                  {score === null ? <span className="text-muted-foreground">-</span> : <><span className="font-semibold">{score}</span><span className="text-muted-foreground">/{row.max_score}</span></>}
-                  {attempts > 0 && <span className="block text-[11px] text-muted-foreground">{attempts} ครั้ง</span>}
-                </span>
-                <span className={cn("w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-medium", tone)}>{label}</span>
-              </li>
-            );
-          })}
-        </ul>
+        <div className="space-y-4">
+          {/* the whole room at a glance: one bar split by outcome */}
+          <section className="flex items-center gap-4 rounded-xl bg-muted px-3 py-2">
+            <p className="shrink-0 text-sm tabular-nums">
+              <span className="text-lg font-semibold">{done}</span>
+              <span className="text-muted-foreground">/{total} ทำแล้ว</span>
+            </p>
+            <div role="img" aria-label={`ผ่าน ${count("pass")} ไม่ผ่าน ${count("fail")} กำลังทำ ${count("doing")} ยังไม่ทำ ${count("none")}`} className="flex h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-secondary">
+              {(["pass", "fail", "doing"] as const).map((k) => (
+                <span key={k} className={cn("h-full transition-[width]", BAR[k])} style={{ width: `${(100 * count(k)) / total}%` }} />
+              ))}
+            </div>
+            <dl className="flex shrink-0 gap-3 text-center text-xs tabular-nums">
+              {(Object.keys(STATUS) as (keyof typeof STATUS)[]).map((k) => (
+                <div key={k}>
+                  <dd className={cn("font-semibold", TEXT[k])}>{count(k)}</dd>
+                  <dt className="text-[10px] text-muted-foreground">{STATUS[k][0]}</dt>
+                </div>
+              ))}
+            </dl>
+          </section>
+
+          <ul className="flex flex-col">
+            {lines.map(({ st, state, attempts, score }) => {
+              const [label, tone] = STATUS[state];
+              return (
+                <li key={st.id} className="flex items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
+                  <Avatar name={`${st.first_name} ${st.last_name}`} src={studentAvatarUrl(st) ?? (st.profile ? avatarUrl(st.profile) : null)} className="h-10 w-10" />
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium leading-5">{`${st.prefix ?? ""}${st.first_name} ${st.last_name}`}</p>
+                    <p className="text-xs tabular-nums text-muted-foreground">{st.student_code}</p>
+                  </div>
+                  {score !== null && (
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="text-base font-semibold leading-5">
+                        {score}
+                        <span className="text-xs font-normal text-muted-foreground">/{row.max_score}</span>
+                      </p>
+                      <p className="text-[11px] text-muted-foreground">{attempts} ครั้ง</p>
+                    </div>
+                  )}
+                  <span className={cn("w-[4.25rem] shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-medium", tone)}>{label}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </Sheet>
   );

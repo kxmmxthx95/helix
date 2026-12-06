@@ -4,7 +4,7 @@ import { ChevronBack, PeopleIcon, PersonIcon, Plus, Search, SettingsIcon } from 
 import { PracticeScoreTab } from "@/components/PracticeScoreTab";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Avatar, Button, Card, EmptyState, Field, Input, Select, Skeleton, Spinner, Switch } from "@/components/ui";
+import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, Select, Skeleton, Spinner, Switch } from "@/components/ui";
 import { useActiveTerm } from "@/hooks/useAcademicTerms";
 import { avatarUrl } from "@/hooks/useAvatar";
 import {
@@ -717,20 +717,25 @@ function ScoreRatioFields({ assignment }: { assignment: TeachingAssignment }) {
   }
 
   return (
-    <div className="space-y-2 rounded-lg border border-border p-3">
-      <p className="text-xs font-medium text-muted-foreground">สัดส่วนของวิชานี้ (เว้นว่าง = ใช้ค่าแผนก)</p>
-      <div className="grid grid-cols-2 gap-2">
+    <div className="space-y-3">
+      <FormSection title="สัดส่วนของวิชานี้">
         <Field label="เก็บ (%)">
-          <Input type="number" value={collectCustom} onChange={(e) => setCollectCustom(e.target.value)} />
+          <Input type="number" inputMode="decimal" placeholder="ค่าแผนก" value={collectCustom} onChange={(e) => setCollectCustom(e.target.value)} />
         </Field>
         <Field label="สอบ (%)">
-          <Input type="number" value={examCustom} onChange={(e) => setExamCustom(e.target.value)} />
+          <Input type="number" inputMode="decimal" placeholder="ค่าแผนก" value={examCustom} onChange={(e) => setExamCustom(e.target.value)} />
         </Field>
+        <div className="flex min-h-7 items-center justify-between gap-4 text-sm">
+          <span>แยกกลางภาค/ปลายภาค</span>
+          <Switch size="xs" checked={splitExam} onChange={setSplitExam} label="แยกกลางภาค/ปลายภาค" />
+        </div>
+      </FormSection>
+      <div className="flex items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">เว้นว่างทั้งคู่ = ใช้ค่าแผนก</p>
+        <Button size="sm" onClick={save} disabled={savePct.isPending}>
+          {savePct.isPending ? <Spinner className="h-3 w-3" /> : "บันทึกสัดส่วน"}
+        </Button>
       </div>
-      <Switch checked={splitExam} onChange={setSplitExam} label="แยกกลางภาค/ปลายภาค" />
-      <Button size="sm" className="w-full" onClick={save} disabled={savePct.isPending}>
-        {savePct.isPending ? <Spinner className="h-3 w-3" /> : "บันทึกสัดส่วน"}
-      </Button>
     </div>
   );
 }
@@ -823,39 +828,30 @@ function ItemKindSection({
     setMaxScore("");
   }
 
+  const over = targetMax !== null && sum !== targetMax;
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-medium">{title}</p>
-        {targetMax !== null && (
-          <p className={cn("text-[10px]", sum === targetMax ? "text-muted-foreground" : "text-warning")}>
-            รวมคะแนนเต็มที่ตั้งไว้: {sum}/{targetMax}
-          </p>
-        )}
-      </div>
-      <ul className="divide-y divide-border rounded-lg border border-border text-xs">
-        {items.map((i) => (
-          <ItemRow key={i.id} item={i} onDelete={() => onDelete(i.id)} onGrade={() => onGrade(i)} />
-        ))}
-        {items.length === 0 && <li className="px-2 py-3 text-center text-muted-foreground">ยังไม่มีรายการ</li>}
-      </ul>
+    <FormSection title={title}>
+      {items.map((i) => (
+        <ItemRow key={i.id} item={i} onDelete={() => onDelete(i.id)} onGrade={() => onGrade(i)} />
+      ))}
+      {items.length === 0 && <p className="py-1 text-sm text-muted-foreground">ยังไม่มีรายการ</p>}
       {canAdd && (
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 py-2">
           <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ชื่อรายการ" className="min-w-0 flex-1" />
-          <Input
-            type="number"
-            min="1"
-            value={maxScore}
-            onChange={(e) => setMaxScore(e.target.value)}
-            placeholder="เต็ม"
-            className="w-16 shrink-0"
-          />
+          <Input type="number" min="1" inputMode="numeric" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} placeholder="เต็ม" className="w-20 shrink-0" />
           <Button size="icon" className="shrink-0" onClick={add} disabled={!label.trim() || !maxScore} aria-label="เพิ่มรายการ">
             <Plus className="h-3 w-3" />
           </Button>
         </div>
       )}
-    </div>
+      <div className="flex items-center justify-between py-2 text-xs tabular-nums">
+        <span className="text-muted-foreground">รวมคะแนนเต็ม</span>
+        <span className={cn("font-semibold", over ? "text-warning" : "text-foreground")}>
+          {sum}
+          {targetMax !== null && <span className="font-normal text-muted-foreground"> / {targetMax}</span>}
+        </span>
+      </div>
+    </FormSection>
   );
 }
 
@@ -1334,8 +1330,8 @@ function ItemRow({ item, onDelete, onGrade }: { item: ScoreItem; onDelete: () =>
   }
 
   return (
-    <li className="flex items-center justify-between gap-2 px-2 py-1.5">
-      <div className="min-w-0">
+    <div className="flex items-center justify-between gap-2 py-2">
+      <div className="min-w-0 text-sm">
         <span>
           {item.label} <span className="text-muted-foreground">(เต็ม {item.max_score})</span>
         </span>
@@ -1375,7 +1371,7 @@ function ItemRow({ item, onDelete, onGrade }: { item: ScoreItem; onDelete: () =>
           ลบ
         </Button>
       </div>
-    </li>
+    </div>
   );
 }
 
