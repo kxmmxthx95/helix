@@ -1428,6 +1428,7 @@ function PracticeRunner({
   return (
     <ExamPaper
       header={header}
+      hideNumber
       questions={paperQuestions}
       answers={paperAnswers}
       onChoice={(qid, cid) => saveAnswer.mutate({ attempt_id: attempt.id, question_id: qid, choice_id: cid, short_answer: null })}

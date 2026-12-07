@@ -51,6 +51,7 @@ export function ExamPaper({
   onLeave,
   leaveLabel,
   hideLeave,
+  hideNumber,
   review,
 }: {
   questions: PaperQuestion[];
@@ -70,6 +71,8 @@ export function ExamPaper({
   leaveLabel: string;
   /** No "leave for now" while the clock runs (a timed scored practice): only submit is offered. */
   hideLeave?: boolean;
+  /** No big question number beside the prompt (the HUD already says "ข้อ n / total"). */
+  hideNumber?: boolean;
   /** Read-only review of a finished attempt; `scoreLabel` replaces the timer. */
   review?: { scoreLabel: string };
 }) {
@@ -238,9 +241,11 @@ export function ExamPaper({
         <div className={cn("space-y-3", tab !== "exam" && "hidden lg:block") /* tabs only apply below lg; max-lg: is not generated (raw screen in tailwind.config) */}>
           <Card className="space-y-5 p-5">
             <div className="flex items-start gap-3">
-              <span aria-hidden className="font-heading text-4xl font-semibold leading-[1.1] tabular-nums text-accent/25">
-                {String(idx + 1).padStart(2, "0")}
-              </span>
+              {!hideNumber && (
+                <span aria-hidden className="font-heading text-4xl font-semibold leading-[1.1] tabular-nums text-accent/25">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
+              )}
               <div className="min-w-0 flex-1 pt-0.5 text-[17px] font-semibold leading-snug">{q.prompt}</div>
             </div>
             {q.choices ? (
