@@ -1205,20 +1205,21 @@ function PracticeFlow({
   useEffect(() => {
     if (attempt || setQuestions.length === 0 || startedRound.current === round) return;
     startedRound.current = round;
+    // Promises, not mutate() callbacks: StrictMode's remount unsubscribes the mutation observer, which silently drops per-call callbacks
+    // and left the page blank when the start was guarded to run once.
     if (scored) {
-      startScored.mutate(cfg!.id, {
-        onSuccess: setAttempt,
-        onError: (e) => {
-          toast(e.message, "error");
-          onExit();
-        },
+      startScored.mutateAsync(cfg!.id).then(setAttempt, (e: Error) => {
+        toast(e.message, "error");
+        onExit();
       });
       return;
     }
-    startOrResume.mutate(
-      { setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: cfg?.question_count },
-      { onSuccess: setAttempt, onError: (e) => { setStartError(e.message || "เริ่มฝึกไม่สำเร็จ"); toast("เริ่มฝึกไม่สำเร็จ", "error"); } },
-    );
+    startOrResume
+      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: cfg?.question_count })
+      .then(setAttempt, (e: Error) => {
+        setStartError(e.message || "เริ่มฝึกไม่สำเร็จ");
+        toast("เริ่มฝึกไม่สำเร็จ", "error");
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setQuestions.length, round]);
 
