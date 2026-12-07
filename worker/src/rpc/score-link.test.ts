@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiEnv } from "../api/query";
 import { schemaDb } from "../api/testdb";
@@ -65,7 +66,7 @@ describe("score items shared by linked classes", () => {
       ins("score_items", { id: "n1", teaching_assignment_id: "ta1", kind: "collect", label: "A", max_score: 10 });
       run("UPDATE score_items SET label = 'B', max_score = 12 WHERE id = 'n1'");
       expect(items("ta2")).toEqual([{ label: "B", m: 12, kind: "collect", k: "n1" }]);
-      const mate = rows("SELECT id FROM score_items WHERE teaching_assignment_id = 'ta2'")[0].id;
+      const mate = rows("SELECT id FROM score_items WHERE teaching_assignment_id = 'ta2'")[0]!.id;
       ins("students", { id: "s1" });
       ins("student_item_scores", { score_item_id: mate, student_id: "s1", score: 9 });
       run("UPDATE score_items SET label = 'C', max_score = 8 WHERE id = 'n1'");
@@ -75,12 +76,21 @@ describe("score items shared by linked classes", () => {
     it("deleting removes the other class's item only when nothing hangs on it", () => {
       ins("score_items", { id: "n1", teaching_assignment_id: "ta1", kind: "collect", label: "A", max_score: 10 });
       ins("score_items", { id: "n2", teaching_assignment_id: "ta1", kind: "collect", label: "B", max_score: 10 });
-      const keep = rows("SELECT id FROM score_items WHERE teaching_assignment_id = 'ta2' AND label = 'B'")[0].id;
+      const keep = rows("SELECT id FROM score_items WHERE teaching_assignment_id = 'ta2' AND label = 'B'")[0]!.id;
       ins("students", { id: "s1" });
       ins("student_item_scores", { score_item_id: keep, student_id: "s1", score: 3 });
       run("DELETE FROM score_items WHERE teaching_assignment_id = 'ta1'");
       expect(items("ta1")).toEqual([]);
       expect(items("ta2").map((x) => x.label)).toEqual(["B"]);
+    });
+
+    it("a file attached to an item is listed on the paired items too (same stored file), and leaves with it", () => {
+      ins("score_items", { id: "n1", teaching_assignment_id: "ta1", kind: "collect", label: "A", max_score: 10 });
+      ins("assignment_attachments", { id: "f1", score_item_id: "n1", storage_path: "n1/x.pdf", file_name: "x.pdf" });
+      const att = () => rows("SELECT i.teaching_assignment_id ta, a.storage_path p FROM assignment_attachments a JOIN score_items i ON i.id = a.score_item_id ORDER BY ta");
+      expect(att()).toEqual([{ ta: "ta1", p: "n1/x.pdf" }, { ta: "ta2", p: "n1/x.pdf" }]);
+      run("DELETE FROM assignment_attachments WHERE id = 'f1'");
+      expect(att()).toEqual([]);
     });
 
     it("the ratio follows; unlinking leaves each class its own copy", () => {
@@ -90,6 +100,39 @@ describe("score items shared by linked classes", () => {
       run("UPDATE teaching_assignments SET plan_group_id = NULL");
       run("DELETE FROM score_items WHERE teaching_assignment_id = 'ta1'");
       expect(items("ta2").length).toBe(1);
+    });
+  });
+
+  describe("backfill (migration 0012) of items that existed before the link", () => {
+    const backfill = () => raw.exec(readFileSync(new URL("../../d1/migrations/0012_score_link_attachments.sql", import.meta.url), "utf8"));
+    beforeEach(() => {
+      // before the link nothing mirrors: ta1 has items + a file, ta2 none, ta3 has its own overlapping items
+      ins("score_items", { id: "i1", teaching_assignment_id: "ta1", kind: "collect", label: "ใบงาน 1", max_score: 10 });
+      ins("score_items", { id: "i2", teaching_assignment_id: "ta1", kind: "exam", label: "กลางภาค", max_score: 20 });
+      ins("assignment_attachments", { score_item_id: "i1", storage_path: "i1/x.pdf", file_name: "x.pdf" });
+      ins("score_items", { id: "o1", teaching_assignment_id: "ta3", kind: "collect", label: "ใบงาน 1", max_score: 5 });
+      ins("score_items", { id: "o2", teaching_assignment_id: "ta3", kind: "collect", label: "อื่น ๆ", max_score: 5 });
+      run("UPDATE teaching_assignments SET plan_group_id = 'grp'");
+    });
+
+    it("copies into the empty class (ratio, notified_at kept), pairs by kind + label in the class that has its own, copies files, deletes nothing", () => {
+      backfill();
+      expect(items("ta2").map((x) => [x.label, x.k])).toEqual(expect.arrayContaining([["ใบงาน 1", "i1"], ["กลางภาค", "i2"]]));
+      expect(rows("SELECT score_collect_pct c, split_exam_items s FROM teaching_assignments WHERE id = 'ta2'")).toEqual([{ c: 70, s: 1 }]);
+      expect(items("ta3").map((x) => [x.label, x.m, x.k])).toEqual(expect.arrayContaining([["ใบงาน 1", 5, "i1"], ["อื่น ๆ", 5, null]]));
+      expect(rows("SELECT score_collect_pct c FROM teaching_assignments WHERE id = 'ta3'")).toEqual([{ c: null }]);
+      expect(rows("SELECT i.teaching_assignment_id ta FROM assignment_attachments a JOIN score_items i ON i.id = a.score_item_id ORDER BY ta").map((x) => x.ta)).toEqual(["ta1", "ta2", "ta3"]);
+      expect(rows("SELECT count(*) n FROM score_items")[0]!.n).toBe(6); // 4 before + 2 copies, nothing removed
+      expect(rows("SELECT count(*) n FROM sqlite_master WHERE name = 'link_src'")[0]!.n).toBe(0);
+      expect(rows("SELECT fixing f FROM _ctx")[0]!.f).toBe(0);
+    });
+
+    it("running it again changes nothing", () => {
+      backfill();
+      const snap = () => JSON.stringify([rows("SELECT teaching_assignment_id t, label, mirror_key k FROM score_items ORDER BY 1, 2, 3"), rows("SELECT score_item_id, storage_path FROM assignment_attachments ORDER BY score_item_id, storage_path")]);
+      const once = snap();
+      backfill();
+      expect(snap()).toBe(once);
     });
   });
 });

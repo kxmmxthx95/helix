@@ -1041,7 +1041,7 @@ export type PracticeScoreConfig = {
   duration_minutes: number | null; // time limit per try, null = untimed (0010)
 };
 /** Teacher list row: the config plus the column it feeds, the set's pool size and how many students have scored / passed. */
-export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; pool: number; done: number; passed: number };
+export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; lesson: string | null; pool: number; done: number; passed: number };
 /** A teacher's saved starting values for the scored-set form; a null value is not part of the preset. */
 export type PracticeScorePreset = {
   id: string;

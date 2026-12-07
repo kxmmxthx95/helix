@@ -41,3 +41,25 @@ CREATE TRIGGER at_teaching_assignments_score_settings_mirror AFTER UPDATE OF sco
   WHERE plan_group_id = NEW.plan_group_id AND id <> NEW.id
     AND (score_collect_pct IS NOT NEW.score_collect_pct OR score_exam_pct IS NOT NEW.score_exam_pct OR split_exam_items IS NOT NEW.split_exam_items);
 END;
+
+-- Attachments of a posted item follow it to the linked classes' paired items; the row points at the same stored file (see storage/authz.ts for who may read it).
+DROP TRIGGER IF EXISTS at_assignment_attachments_mirror_ins;
+CREATE TRIGGER at_assignment_attachments_mirror_ins AFTER INSERT ON assignment_attachments FOR EACH ROW WHEN COALESCE((SELECT fixing FROM _ctx), 0) = 0 BEGIN
+  INSERT INTO assignment_attachments (score_item_id, storage_path, file_name)
+  SELECT mi.id, NEW.storage_path, NEW.file_name FROM score_items si
+    JOIN teaching_assignments a ON a.id = si.teaching_assignment_id
+    JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id
+    JOIN score_items mi ON mi.teaching_assignment_id = m.id AND mi.mirror_key = si.mirror_key
+  WHERE si.id = NEW.score_item_id AND si.mirror_key IS NOT NULL AND a.plan_group_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM assignment_attachments x WHERE x.score_item_id = mi.id AND x.storage_path = NEW.storage_path);
+END;
+
+DROP TRIGGER IF EXISTS at_assignment_attachments_mirror_del;
+CREATE TRIGGER at_assignment_attachments_mirror_del AFTER DELETE ON assignment_attachments FOR EACH ROW WHEN COALESCE((SELECT fixing FROM _ctx), 0) = 0 BEGIN
+  DELETE FROM assignment_attachments WHERE storage_path = OLD.storage_path AND score_item_id IN (
+    SELECT mi.id FROM score_items si
+      JOIN teaching_assignments a ON a.id = si.teaching_assignment_id
+      JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id
+      JOIN score_items mi ON mi.teaching_assignment_id = m.id AND mi.mirror_key = si.mirror_key
+    WHERE si.id = OLD.score_item_id AND si.mirror_key IS NOT NULL AND a.plan_group_id IS NOT NULL);
+END;

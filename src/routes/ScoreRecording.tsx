@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronBack, PeopleIcon, PersonIcon, Plus, Search, SettingsIcon } from "@/components/icons";
+import { ChevronBack, LinkIcon, PeopleIcon, PersonIcon, Plus, Search, SettingsIcon } from "@/components/icons";
 import { PracticeScoreTab } from "@/components/PracticeScoreTab";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
@@ -23,7 +23,7 @@ import {
   resolveScorePct,
   scoreToGrade,
   signedAssignmentAttachmentUrl,
-  sumItemScores,
+  weightedItemScores,
   useAddAssignmentAttachment,
   useAssignmentAttachments,
   useClearGradeStatus,
@@ -59,6 +59,7 @@ import type {
 } from "@/lib/database.types";
 import { kindTone, roundTone } from "@/lib/examKinds";
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
+import { useAssignmentPracticeConfigs } from "@/hooks/usePracticeScore";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
 import { canManage, isOrgWide } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -142,6 +143,8 @@ export function ScoreRecording() {
       (!fArea || subjectById.get(a.subject_id)?.learning_area_id === fArea) &&
       (!q || [subjectById.get(a.subject_id)?.code, subjectById.get(a.subject_id)?.name_th].some((v) => v?.toLowerCase().includes(q))),
   ).sort((x, y) => (subjectById.get(x.subject_id)?.code ?? "").localeCompare(subjectById.get(y.subject_id)?.code ?? "", "th", { numeric: true }));
+  // linked classes (same plan_group_id) share one row; the first one stands for the row
+  const linkedRows = [...Map.groupBy(assignments, (a) => a.plan_group_id ?? a.id).values()];
   const filtering = !!(fGrade || fRoom || fArea || q);
 
   return (
@@ -229,6 +232,11 @@ export function ScoreRecording() {
           subject={subjectById.get(selected.subject_id) ?? null}
           classroomLabel={roomLabel(selected.classroom_id)}
           gradeLevelId={classroomById.get(selected.classroom_id)?.grade_level_id ?? null}
+          describe={(m) => {
+            const sb = subjectById.get(m.subject_id);
+            return { code: sb?.code ?? "—", name: sb?.name_th ?? "—", shade: colors.shade(sb?.learning_area_id), room: roomLabel(m.classroom_id) };
+          }}
+          onSelect={setSelectedId}
           siblings={scoped.filter((a) => a.subject_id === selected.subject_id && a.academic_year === selected.academic_year && a.id !== selected.id).map((a) => ({ id: a.id, label: roomLabel(a.classroom_id) }))}
           departmentId={departmentId}
           onBack={() => setSelectedId(null)}
@@ -288,15 +296,14 @@ export function ScoreRecording() {
                   <th className="px-4 py-3">รหัสวิชา</th>
                   <th className="px-4 py-3">ชื่อวิชา</th>
                   <th className="px-4 py-3">ห้อง</th>
+                  <th className="w-20 px-4 py-3 text-center">ผูกแผน</th>
                   {overview && <th className="px-4 py-3">ครูผู้สอน</th>}
                 </tr>
               </thead>
               <tbody>
-                {assignments.map((a) => {
-                  const subject = subjectById.get(a.subject_id);
-                  const c = classroomById.get(a.classroom_id);
-                  const g = c ? gradeLevelById.get(c.grade_level_id) : undefined;
-                  const room = c ? `${g ? gradeShortLabel(g.code) : "—"}/${c.name}` : null;
+                {linkedRows.map((group) => {
+                  const a = group[0]!;
+                  const subjects = [...new Map(group.map((m) => [m.subject_id, subjectById.get(m.subject_id)])).values()];
                   return (
                     <tr
                       key={a.id}
@@ -304,11 +311,41 @@ export function ScoreRecording() {
                       className="h-14 cursor-pointer border-t border-border first:border-t-0"
                     >
                       <td className="px-4 py-0">
-                        <span className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium tabular-nums", colors.shade(subject?.learning_area_id))}>{subject?.code ?? "—"}</span>
+                        <span className="flex flex-col items-start gap-1 py-1.5">
+                          {subjects.map((subject, n) => (
+                            <span key={n} className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium tabular-nums", colors.shade(subject?.learning_area_id))}>{subject?.code ?? "—"}</span>
+                          ))}
+                        </span>
                       </td>
-                      <td className="px-4 py-0 text-sm font-medium">{subject?.name_th ?? "—"}</td>
+                      <td className="px-4 py-0 text-sm font-medium">
+                        <span className="flex flex-col gap-1 py-1.5">
+                          {subjects.map((subject, n) => (
+                            <span key={n} className="py-0.5">{subject?.name_th ?? "—"}</span>
+                          ))}
+                        </span>
+                      </td>
                       <td className="px-4 py-0">
-                        {room ? <span className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", levelTone(room))}>{room}</span> : "—"}
+                        <span className="flex flex-wrap gap-1">
+                          {[...new Map(group.map((m) => [m.classroom_id, m])).values()].map((m) => {
+                            const room = roomLabel(m.classroom_id);
+                            return (
+                              <span
+                                key={m.id}
+                                onClick={(e) => { e.stopPropagation(); setSelectedId(m.id); }}
+                                className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", levelTone(room))}
+                              >
+                                {room}
+                              </span>
+                            );
+                          })}
+                        </span>
+                      </td>
+                      <td className="px-4 py-0 text-center">
+                        {a.plan_group_id && (
+                          <span title="ผูกแผนกับห้องอื่น ใช้รายการคะแนนร่วมกัน">
+                            <LinkIcon className="inline h-4 w-4 text-success" aria-label="ผูกแผนกับห้องอื่น ใช้รายการคะแนนร่วมกัน" />
+                          </span>
+                        )}
                       </td>
                       {overview && (
                         <td className="px-4 py-0">
@@ -349,6 +386,8 @@ function AssignmentPanel({
   subject,
   classroomLabel,
   siblings,
+  describe,
+  onSelect,
   gradeLevelId,
   departmentId,
   onBack,
@@ -357,6 +396,8 @@ function AssignmentPanel({
   subject: Subject | null;
   classroomLabel: string;
   siblings: { id: string; label: string }[];
+  describe: (m: { subject_id: string; classroom_id: string }) => { code: string; name: string; shade: string; room: string };
+  onSelect: (id: string) => void;
   gradeLevelId: string | null;
   departmentId: string;
   onBack: () => void;
@@ -368,7 +409,7 @@ function AssignmentPanel({
   const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice">("score");
   const [creating, setCreating] = useState(false);
   const { data: link } = useScoreLink(assignment.id, assignment.plan_group_id);
-  const linkedRooms = siblings.filter((x) => link?.mateIds.includes(x.id)).map((x) => x.label);
+  const linked = link?.mates ?? [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -377,17 +418,45 @@ function AssignmentPanel({
           <ChevronBack className="h-4 w-4" />
         </Button>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">
-            {subject?.code ?? "—"} · {subject?.name_th ?? "—"}
-          </p>
-          <p className="text-xs text-muted-foreground">{classroomLabel}</p>
-          {linkedRooms.length > 0 && (
-            <p className="text-xs text-muted-foreground">
-              ผูกกับ {linkedRooms.join(", ")} · รายการและสัดส่วนคะแนนใช้ร่วมกัน
-              {(link?.diverged ?? 0) > 0 && (
-                <span className="text-amber-600"> · {link!.diverged} รายการแยกจากกัน (ห้องอื่นมีคะแนนแล้ว จึงไม่ได้ตามการแก้)</span>
-              )}
-            </p>
+          {linked.length === 0 ? (
+            <>
+              <p className="truncate text-sm font-semibold">
+                {subject?.code ?? "—"} · {subject?.name_th ?? "—"}
+              </p>
+              <p className="text-xs text-muted-foreground">{classroomLabel}</p>
+            </>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <div role="group" aria-label="วิชาที่ผูกแผนกัน" className="flex flex-wrap items-center gap-1.5">
+                {[{ id: assignment.id, subject_id: assignment.subject_id, classroom_id: assignment.classroom_id }, ...linked].map((m) => {
+                  const d = describe(m);
+                  const current = m.id === assignment.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      aria-current={current ? "true" : undefined}
+                      onClick={() => !current && onSelect(m.id)}
+                      className={cn(
+                        "flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
+                        current ? "border-foreground bg-card" : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground",
+                      )}
+                    >
+                      <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-medium tabular-nums", d.shade)}>{d.code}</span>
+                      <span className={cn("truncate text-sm", current && "font-semibold")}>{d.name}</span>
+                      <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-medium", levelTone(d.room))}>{d.room}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
+                <LinkIcon className="h-3.5 w-3.5 text-success" aria-hidden />
+                ผูกแผนกัน · รายการและสัดส่วนคะแนนใช้ร่วมกัน
+                {(link?.diverged ?? 0) > 0 && (
+                  <span className="text-amber-600">· {link!.diverged} รายการแยกจากกัน (ห้องอื่นมีคะแนนแล้ว จึงไม่ได้ตามการแก้)</span>
+                )}
+              </p>
+            </div>
           )}
         </div>
         {graded && (
@@ -623,9 +692,9 @@ function GradedPanel({
                 </thead>
                 <tbody>
                   {roster.map((s) => {
-                    const collect = sumItemScores(items, itemScores, s.id, "collect");
-                    const exam = sumItemScores(items, itemScores, s.id, "exam");
-                    const total = collect.score + exam.score;
+                    const collect = weightedItemScores(items, itemScores, s.id, "collect", pct?.collectPct ?? null);
+                    const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
+                    const total = Math.round((collect.score + exam.score) * 100) / 100;
                     const status = statusByStudent.get(s.id);
                     return (
                       <tr key={s.id} className="h-14 border-t border-border first:border-t-0">
@@ -729,14 +798,19 @@ function ScoreRatioFields({ assignment }: { assignment: TeachingAssignment }) {
 
   return (
     <div className="space-y-3">
-      <FormSection title="สัดส่วนของวิชานี้">
-        <Field label="เก็บ (%)">
-          <Input type="number" inputMode="decimal" placeholder="ค่าแผนก" value={collectCustom} onChange={(e) => setCollectCustom(e.target.value)} />
-        </Field>
-        <Field label="สอบ (%)">
-          <Input type="number" inputMode="decimal" placeholder="ค่าแผนก" value={examCustom} onChange={(e) => setExamCustom(e.target.value)} />
-        </Field>
-        <div className="flex min-h-7 items-center justify-between gap-4 text-sm">
+      <FormSection>
+        {/* each row is wrapped to one fixed height, so the Field rows and the switch row line up */}
+        <div className="flex h-10 items-center">
+          <Field label="เก็บ (%)">
+            <Input type="number" inputMode="decimal" placeholder="ค่าแผนก" value={collectCustom} onChange={(e) => setCollectCustom(e.target.value)} />
+          </Field>
+        </div>
+        <div className="flex h-10 items-center">
+          <Field label="สอบ (%)">
+            <Input type="number" inputMode="decimal" placeholder="ค่าแผนก" value={examCustom} onChange={(e) => setExamCustom(e.target.value)} />
+          </Field>
+        </div>
+        <div className="flex h-10 items-center justify-between gap-4 text-sm">
           <span>แยกกลางภาค/ปลายภาค</span>
           <Switch size="xs" checked={splitExam} onChange={setSplitExam} label="แยกกลางภาค/ปลายภาค" />
         </div>
@@ -771,33 +845,64 @@ function ItemManagerSheet({
   const create = useCreateScoreItem();
   const del = useDeleteScoreItem();
   const [gradingItem, setGradingItem] = useState<ScoreItem | null>(null);
+  const [section, setSection] = useState<"ratio" | "collect" | "exam">("ratio");
+  const { data: practiceConfigs = [] } = useAssignmentPracticeConfigs(assignment.id);
+  const practiceOf = new Map(practiceConfigs.map((c) => [c.score_item_id, { lesson: c.lesson, topic: c.title }]));
+  const sumOf = (kind: ScoreItemKind) => items.filter((i) => i.kind === kind).reduce((n, i) => n + i.max_score, 0);
+  // the tab itself says whether that kind's items add up to its share (amber when they do not)
+  const tabs = [
+    { key: "ratio", label: "สัดส่วน", hint: pct ? `${pct.collectPct}/${pct.examPct}` : "ค่าแผนก", off: false },
+    { key: "collect", label: "คะแนนเก็บ", hint: `${sumOf("collect")}${pct ? `/${pct.collectPct}` : ""}`, off: pct !== null && sumOf("collect") !== pct.collectPct },
+    { key: "exam", label: "คะแนนสอบ", hint: `${sumOf("exam")}${pct ? `/${pct.examPct}` : ""}`, off: pct !== null && sumOf("exam") !== pct.examPct },
+  ] as const;
 
   return (
     <Sheet open={open} onOpenChange={(o) => !o && onClose()} title="จัดการรายการคะแนน" side="left">
-      <div className="space-y-4">
-        <ScoreRatioFields assignment={assignment} />
-        <ItemKindSection
-          title="คะแนนเก็บ"
-          kind="collect"
-          items={items.filter((i) => i.kind === "collect")}
-          targetMax={pct?.collectPct ?? null}
-          allowMultiple
-          assignmentId={assignment.id}
-          onCreate={(draft) => create.mutate(draft)}
-          onDelete={(id) => del.mutate(id)}
-          onGrade={setGradingItem}
-        />
-        <ItemKindSection
-          title="คะแนนสอบ"
-          kind="exam"
-          items={items.filter((i) => i.kind === "exam")}
-          targetMax={pct?.examPct ?? null}
-          allowMultiple={assignment.split_exam_items}
-          assignmentId={assignment.id}
-          onCreate={(draft) => create.mutate(draft)}
-          onDelete={(id) => del.mutate(id)}
-          onGrade={setGradingItem}
-        />
+      <div role="tablist" aria-label="ส่วนของการตั้งค่า" className="-mt-1 mb-4 flex w-full border-b border-border">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={section === t.key}
+            onClick={() => setSection(t.key)}
+            className={cn(
+              "-mb-px flex flex-1 flex-col items-center gap-0.5 border-b-2 px-2 py-2 text-sm font-medium whitespace-nowrap",
+              section === t.key ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <span>{t.label}</span>
+            <span className={cn("text-[11px] font-normal tabular-nums", t.off ? "text-warning" : "text-muted-foreground")}>{t.hint}</span>
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" className="space-y-4">
+        {section === "ratio" ? (
+          <ScoreRatioFields assignment={assignment} />
+        ) : section === "collect" ? (
+          <ItemKindSection
+            kind="collect"
+            practiceOf={practiceOf}
+            items={items.filter((i) => i.kind === "collect")}
+            targetMax={pct?.collectPct ?? null}
+            allowMultiple
+            assignmentId={assignment.id}
+            onCreate={(draft) => create.mutate(draft)}
+            onDelete={(id) => del.mutate(id)}
+            onGrade={setGradingItem}
+          />
+        ) : (
+          <ItemKindSection
+            kind="exam"
+            items={items.filter((i) => i.kind === "exam")}
+            targetMax={pct?.examPct ?? null}
+            allowMultiple={assignment.split_exam_items}
+            assignmentId={assignment.id}
+            onCreate={(draft) => create.mutate(draft)}
+            onDelete={(id) => del.mutate(id)}
+            onGrade={setGradingItem}
+          />
+        )}
       </div>
 
       <SubmissionsSheet item={gradingItem} roster={roster} onClose={() => setGradingItem(null)} />
@@ -806,7 +911,7 @@ function ItemManagerSheet({
 }
 
 function ItemKindSection({
-  title,
+  practiceOf,
   kind,
   items,
   targetMax,
@@ -816,7 +921,7 @@ function ItemKindSection({
   onDelete,
   onGrade,
 }: {
-  title: string;
+  practiceOf?: Map<string, { lesson: string | null; topic: string | null }>;
   kind: ScoreItemKind;
   items: ScoreItem[];
   targetMax: number | null;
@@ -829,7 +934,7 @@ function ItemKindSection({
   const [label, setLabel] = useState("");
   const [maxScore, setMaxScore] = useState("");
   const sum = items.reduce((s, i) => s + i.max_score, 0);
-  const canAdd = allowMultiple || items.length === 0;
+  const canAdd = kind !== "collect" && (allowMultiple || items.length === 0); // เก็บ items come from the ใบงาน / แบบฝึกหัด that create them
 
   function add() {
     const n = Number(maxScore);
@@ -840,14 +945,15 @@ function ItemKindSection({
   }
 
   const over = targetMax !== null && sum !== targetMax;
+  const fill = targetMax ? Math.min(100, (sum / targetMax) * 100) : 0;
   return (
-    <FormSection title={title}>
+    <div className="space-y-2">
       {items.map((i) => (
-        <ItemRow key={i.id} item={i} onDelete={() => onDelete(i.id)} onGrade={() => onGrade(i)} />
+        <ItemRow key={i.id} item={i} practice={practiceOf?.get(i.id)} onDelete={() => onDelete(i.id)} onGrade={() => onGrade(i)} />
       ))}
-      {items.length === 0 && <p className="py-1 text-sm text-muted-foreground">ยังไม่มีรายการ</p>}
+      {items.length === 0 && <p className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">ยังไม่มีรายการ</p>}
       {canAdd && (
-        <div className="flex items-center gap-2 py-2">
+        <div className="flex items-center gap-2 rounded-xl border border-dashed border-border p-3">
           <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ชื่อรายการ" className="min-w-0 flex-1" />
           <Input type="number" min="1" inputMode="numeric" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} placeholder="เต็ม" className="w-20 shrink-0" />
           <Button size="icon" className="shrink-0" onClick={add} disabled={!label.trim() || !maxScore} aria-label="เพิ่มรายการ">
@@ -855,14 +961,21 @@ function ItemKindSection({
           </Button>
         </div>
       )}
-      <div className="flex items-center justify-between py-2 text-xs tabular-nums">
-        <span className="text-muted-foreground">รวมคะแนนเต็ม</span>
-        <span className={cn("font-semibold", over ? "text-warning" : "text-foreground")}>
-          {sum}
-          {targetMax !== null && <span className="font-normal text-muted-foreground"> / {targetMax}</span>}
-        </span>
+      <div className="rounded-xl bg-muted p-3">
+        <div className="flex items-baseline justify-between text-xs tabular-nums">
+          <span className="text-muted-foreground">รวมคะแนนเต็ม</span>
+          <span className={cn("text-base font-semibold", over ? "text-warning" : "text-foreground")}>
+            {sum}
+            {targetMax !== null && <span className="text-xs font-normal text-muted-foreground"> / {targetMax}</span>}
+          </span>
+        </div>
+        {targetMax !== null && (
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={targetMax} aria-valuenow={sum} aria-label="รวมคะแนนเต็มเทียบสัดส่วน">
+            <div className={cn("h-full rounded-full", over ? "bg-warning" : "bg-success")} style={{ width: `${fill}%` }} />
+          </div>
+        )}
       </div>
-    </FormSection>
+    </div>
   );
 }
 
@@ -1328,9 +1441,16 @@ function AssignmentPostSheet({
   );
 }
 
-function ItemRow({ item, onDelete, onGrade }: { item: ScoreItem; onDelete: () => void; onGrade: () => void }) {
+function ItemRow({ item, practice: practiceInfo, onDelete, onGrade }: { item: ScoreItem; practice?: { lesson: string | null; topic: string | null }; onDelete: () => void; onGrade: () => void }) {
   const { data: attachments = [] } = useAssignmentAttachments(item.description ? item.id : null);
   const deleteAttachment = useDeleteAssignmentAttachment();
+  // an exam's column is titled "สอบกลางภาค ครั้งที่ 1 <subjects> <room>": the sheet only needs the type and the round
+  const m = item.kind === "exam" ? /^(.*?)\s*ครั้งที่\s*(\d+)/.exec(item.label) : null;
+  const exam = m?.[1]?.trim() ? { type: m[1].trim(), round: m[2] } : null;
+  // a collect item is either a แบบฝึกหัด (its label carries the prefix) or a posted ใบงาน (has a description); the badge shows which
+  const practice = item.kind === "collect" && item.label.startsWith("แบบฝึกหัด: ");
+  const kindBadge = practice ? "แบบฝึกหัด" : item.kind === "collect" && item.description ? "ใบงาน" : null;
+  const name = practice ? item.label.slice("แบบฝึกหัด: ".length) : item.label;
 
   async function openAttachment(path: string) {
     try {
@@ -1340,39 +1460,65 @@ function ItemRow({ item, onDelete, onGrade }: { item: ScoreItem; onDelete: () =>
     }
   }
 
+  // one hue per kind of item, same tinted style as the room / level badges
+  const badge = "rounded-md px-2 py-0.5 text-xs font-medium";
+  const tone = (t: string) => ({
+    emerald: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+    sky: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+    violet: "bg-violet-500/15 text-violet-700 dark:text-violet-300",
+    rose: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
+    amber: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+  })[t];
+  const examTone = tone(exam?.type.includes("ปลายภาค") ? "rose" : exam?.type.includes("กลางภาค") ? "violet" : "amber");
   return (
-    <div className="flex items-center justify-between gap-2 py-2">
-      <div className="min-w-0 text-sm">
-        <span>
-          {item.label} <span className="text-muted-foreground">(เต็ม {item.max_score})</span>
-        </span>
-        {item.description && (
-          <p className="text-[10px] text-muted-foreground">
-            งานที่โพสต์{item.due_date ? ` · กำหนดส่ง ${item.due_date}` : ""}
-            {item.requires_submission ? " · ต้องส่งออนไลน์" : ""}
-          </p>
-        )}
-        {attachments.length > 0 && (
-          <ul className="mt-0.5 space-y-0.5">
-            {attachments.map((a) => (
-              <li key={a.id} className="flex items-center gap-1">
-                <button type="button" className="text-primary underline" onClick={() => openAttachment(a.storage_path)}>
-                  {a.file_name}
-                </button>
-                <button
-                  type="button"
-                  className="text-muted-foreground"
-                  aria-label="ลบไฟล์แนบ"
-                  onClick={() => deleteAttachment.mutate(a)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="rounded-xl border border-border bg-card p-3">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {exam ? (
+              <>
+                <span className={cn(badge, examTone)}>{exam.type}</span>
+                {exam.round && <span className={cn(badge, tone("amber"))}>ครั้งที่ {exam.round}</span>}
+              </>
+            ) : kindBadge ? (
+              <span className={cn(badge, tone(practice ? "emerald" : "sky"))}>{kindBadge}</span>
+            ) : null}
+          </div>
+          {!exam && practiceInfo?.lesson ? (
+            <div className="space-y-0.5 text-sm leading-snug">
+              <p><span className="text-muted-foreground">บทเรียน </span><span className="font-medium">{practiceInfo.lesson}</span></p>
+              <p><span className="text-muted-foreground">หัวข้อ </span><span className="font-medium">{practiceInfo.topic ?? name}</span></p>
+            </div>
+          ) : (
+            !exam && <p className="text-sm font-medium leading-snug">{name}</p>
+          )}
+          {item.description && (
+            <p className="text-xs text-muted-foreground">
+              งานที่โพสต์{item.due_date ? ` · กำหนดส่ง ${item.due_date}` : ""}
+              {item.requires_submission ? " · ต้องส่งออนไลน์" : ""}
+            </p>
+          )}
+        </div>
+        <div className="shrink-0 text-right leading-tight">
+          <p className="text-lg font-semibold tabular-nums">{item.max_score}</p>
+          <p className="text-[11px] text-muted-foreground">คะแนนเต็ม</p>
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-1">
+      {attachments.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-xs">
+          {attachments.map((a) => (
+            <li key={a.id} className="flex items-center gap-1">
+              <button type="button" className="text-primary underline" onClick={() => openAttachment(a.storage_path)}>
+                {a.file_name}
+              </button>
+              <button type="button" className="text-muted-foreground" aria-label="ลบไฟล์แนบ" onClick={() => deleteAttachment.mutate(a)}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-1 flex items-center justify-end gap-1">
         {item.requires_submission && (
           <Button variant="outline" size="sm" onClick={onGrade}>
             งานที่ส่ง
