@@ -1284,8 +1284,10 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
   const passAngle = (cfg.pass_pct / 100) * 360;
 
   return (
-    <div className="mx-auto flex max-w-sm flex-col items-center gap-5 px-1 pt-4 text-center">
-      <div className="relative h-44 w-44">
+    <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
+      {/* Phone: the score owns the screen (ring + verdict centred in the free space), the numbers and the exit button sit at the bottom. */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
+      <div className="relative aspect-square w-[min(72vw,19rem)]">
         <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
           <circle cx="60" cy="60" r={R} fill="none" strokeWidth="9" className="stroke-muted" />
           <circle
@@ -1303,19 +1305,21 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
           <line x1="102" y1="60" x2="118" y2="60" strokeWidth="2.5" className="stroke-foreground" transform={`rotate(${passAngle} 60 60)`} />
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <p className="font-heading text-4xl font-bold tabular-nums leading-tight">{pct}<span className="text-xl font-semibold text-muted-foreground">%</span></p>
-          <p className="text-sm tabular-nums text-muted-foreground">{attempt.score ?? 0} / {attempt.max_score ?? "—"} คะแนน</p>
+          <p className="font-heading text-6xl font-bold tabular-nums leading-tight">{pct}<span className="text-2xl font-semibold text-muted-foreground">%</span></p>
+          <p className="text-base tabular-nums text-muted-foreground">{attempt.score ?? 0} / {attempt.max_score ?? "—"} คะแนน</p>
         </div>
       </div>
 
       <div className="space-y-1">
-        <p className={cn("font-heading text-xl font-semibold", tone)}>{passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์"}</p>
+        <p className={cn("font-heading text-2xl font-semibold", tone)}>{passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์"}</p>
         <p className="text-sm text-muted-foreground">
           {passed ? `ผ่านเกณฑ์ ${cfg.pass_pct}% แล้ว` : `ต้องได้อย่างน้อย ${cfg.pass_pct}% (เส้นขีดบนวงกลม)`}
         </p>
       </div>
 
-      <dl className="grid w-full grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card py-3 text-center">
+      </div>
+
+      <dl className="mb-3 grid w-full grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card py-3 text-center">
         <div className="px-3">
           <dt className="text-xs text-muted-foreground">คะแนนที่ใช้ (ดีที่สุด)</dt>
           <dd className="font-heading text-lg font-semibold tabular-nums">{best != null ? `${best}%` : "—"}</dd>
@@ -1326,7 +1330,7 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
         </div>
       </dl>
 
-      <Button className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
+      <Button className="h-12 w-full text-base" onClick={onExit}>กลับไปหน้ารายการ</Button>
     </div>
   );
 }
