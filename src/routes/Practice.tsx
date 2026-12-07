@@ -19,6 +19,7 @@ import { ExamPaper, type PaperQuestion } from "@/components/ExamPaper";
 import { Modal } from "@/components/Modal";
 import { PracticeBasketProvider, usePracticeBasket } from "@/components/PracticeBasket";
 import { PrintQuestionSheet } from "@/components/PrintQuestionSheet";
+import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import {
   Button,
@@ -1047,6 +1048,49 @@ function SubjectBanner({ subject, code, name, count }: { subject?: Subject; code
   );
 }
 
+/** A student's own เก็บคะแนน tries on one set, newest first: each try's score and verdict, then the best one that counts. Per-question answers stay hidden (scored mode shows score + pass/fail only). */
+function MyScores({ student, set, cfg }: { student: Student; set: PracticeSet; cfg: PracticeScoreMine }) {
+  const { data: attempts = [], isLoading } = useMyPracticeAttempts(set.id, student.id);
+  const tries = attempts.filter((a) => a.config_id === cfg.id && a.status === "submitted");
+  const pctOf = (a: PracticeAttempt) => (a.max_score ? Math.round(((a.score ?? 0) / a.max_score) * 100) : 0);
+  const best = cfg.best_pct != null ? Math.round(cfg.best_pct) : null;
+  const when = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  if (isLoading) return <Skeleton className="h-24 w-full" />;
+  return (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card py-3 text-center">
+        <div className="px-3">
+          <dt className="text-xs text-muted-foreground">คะแนนที่ใช้ (ดีที่สุด)</dt>
+          <dd className="font-heading text-lg font-semibold tabular-nums">{best != null ? `${best}%` : "—"}</dd>
+        </div>
+        <div className="px-3">
+          <dt className="text-xs text-muted-foreground">เกณฑ์ผ่าน</dt>
+          <dd className="font-heading text-lg font-semibold tabular-nums">{cfg.pass_pct}%</dd>
+        </div>
+      </dl>
+      {tries.length === 0 ? (
+        <p className="py-6 text-center text-sm text-muted-foreground">ยังไม่มีครั้งที่ส่งแล้ว</p>
+      ) : (
+        <ul className="space-y-2">
+          {tries.map((a) => {
+            const pct = pctOf(a);
+            const passed = pct >= cfg.pass_pct;
+            return (
+              <li key={a.id} className="flex items-center gap-3 rounded-xl bg-card p-3 shadow-card">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium tabular-nums">{a.score ?? 0}<span className="text-xs font-normal text-muted-foreground"> / {a.max_score ?? 0} ({pct}%)</span></p>
+                  <p className="text-xs text-muted-foreground">{when(a.submitted_at ?? a.created_at)}</p>
+                </div>
+                <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>{passed ? "ผ่าน" : "ยังไม่ผ่าน"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function PracticeHome({
   student,
   onOpen,
@@ -1083,6 +1127,7 @@ function PracticeHome({
   const { profile: me } = useAuth();
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
   const [query, setQuery] = useState("");
+  const [scoreFor, setScoreFor] = useState<{ set: PracticeSet; cfg: PracticeScoreMine; name: string } | null>(null);
   const [confirmTimed, setConfirmTimed] = useState<{ set: PracticeSet; minutes: number } | null>(null);
   const reduce = useReducedMotion();
   const { data: areas = [] } = useLearningAreas();
@@ -1222,9 +1267,15 @@ function PracticeHome({
                             </div>
                           </div>
                           {sc && sc.best_pct != null && (
-                            <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>
+                            <button
+                              type="button"
+                              aria-label="ดูคะแนนของฉัน"
+                              onClick={() => setScoreFor({ set: s, cfg: sc, name: setName(s) })}
+                              className={cn("tappable flex shrink-0 items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}
+                            >
                               ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
-                            </span>
+                              <ChevronForward className="h-3 w-3" />
+                            </button>
                           )}
                         </div>
                         {note && <p className="font-medium tabular-nums text-muted-foreground">{note}</p>}
@@ -1294,6 +1345,9 @@ function PracticeHome({
           )}
         </div>
       )}
+      <Sheet open={!!scoreFor} onOpenChange={(o) => !o && setScoreFor(null)} title={scoreFor?.name ?? "คะแนนของฉัน"} closable>
+        {scoreFor && <MyScores student={student} set={scoreFor.set} cfg={scoreFor.cfg} />}
+      </Sheet>
       <Modal
         open={!!confirmTimed}
         onOpenChange={(o) => !o && setConfirmTimed(null)}
@@ -1369,7 +1423,7 @@ function PracticeFlow({
       return;
     }
     startPractice
-      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: set.practice_draw_count ?? cfg?.question_count ?? DEFAULT_DRAW })
+      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: set.practice_draw_count ?? DEFAULT_DRAW })
       .then(setAttempt, (e: Error) => {
         setStartError(e.message || "เริ่มฝึกไม่สำเร็จ");
         toast("เริ่มฝึกไม่สำเร็จ", "error");
