@@ -355,7 +355,7 @@ export function ExamPaper({
 
       {/* Phone tab switch: iOS segmented control floating above the content (translucent track, raised thumb on the active side). */}
       <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-2 z-10 mt-auto flex justify-center pt-2 lg:hidden">
-        <div role="tablist" className="grid grid-cols-2 gap-0.5 rounded-full border border-border bg-card/80 p-1 shadow-float backdrop-blur-md">
+        <div role="tablist" className="grid grid-cols-2 gap-0.5 rounded-xl border border-border bg-card/80 p-1 shadow-float backdrop-blur-md">
           {([["overview", "ภาพรวม", ListIcon], ["exam", "ข้อสอบ", DocumentTextIcon]] as const).map(([key, label, Icon]) => (
             <button
               key={key}
@@ -364,7 +364,7 @@ export function ExamPaper({
               aria-selected={tab === key}
               onClick={() => setTab(key)}
               className={cn(
-                "flex h-10 min-w-[8.5rem] items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors motion-reduce:transition-none",
+                "flex h-10 min-w-[8.5rem] items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold transition-colors motion-reduce:transition-none",
                 tab === key ? "bg-foreground text-background" : "text-muted-foreground",
               )}
             >

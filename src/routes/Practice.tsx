@@ -911,7 +911,7 @@ function StudentPractice() {
 function SubjectBanner({ subject, name, count }: { subject?: Subject; name: string; count: number }) {
   const url = subject ? subjectCoverUrl(subject) : null;
   return (
-    <div className="relative h-28 overflow-hidden rounded-2xl bg-secondary ring-1 ring-border">
+    <div className="relative h-28 overflow-hidden rounded-lg bg-secondary ring-1 ring-border">
       {url && (
         <img
           src={url}
@@ -926,7 +926,7 @@ function SubjectBanner({ subject, name, count }: { subject?: Subject; name: stri
           {subject?.code && <p className="text-[11px] font-medium uppercase tracking-wide text-white/80">{subject.code}</p>}
           <p className="truncate text-lg font-semibold leading-6">{name}</p>
         </div>
-        <span className="shrink-0 rounded-full bg-white/20 px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur">{count} ชุด</span>
+        <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur">{count} ชุด</span>
       </div>
     </div>
   );
@@ -1011,6 +1011,11 @@ function PracticeHome({
     groups.set(key, g);
   }
 
+  const colors = useSubjectColors([]);
+  const roomLabel = useRoomLabel(student.id);
+  const openSub = openSubjectId ? catalogById.get(openSubjectId) : undefined;
+  const SubjectIcon = colors.icon(openSub?.learning_area_id);
+
   if (isLoading) {
     return (
       <div
@@ -1057,7 +1062,7 @@ function PracticeHome({
             <EmptyState title="ยังไม่มีชุดฝึกหัด" description="ครูยังไม่ได้สร้างแบบฝึกหัดของวิชานี้" />
           ) : (
             <ul className="flex flex-col gap-3">
-              {openSets.map((s, i) => {
+              {openSets.map((s) => {
                 const n = qCounts.get(s.topic_id ?? "")?.count;
                 const sc = scoreBySet.get(s.id);
                 const w = sc ? scoreWindow(sc) : null;
@@ -1065,38 +1070,45 @@ function PracticeHome({
                 const passed = !!sc && sc.best_pct != null && sc.best_pct >= sc.pass_pct;
                 const note = sc && w && (!canScore || sc.open_attempt_id) ? windowNote(sc, w) : sc?.duration_minutes ? `เก็บคะแนนจับเวลา ${sc.duration_minutes} นาที นับตั้งแต่กดเริ่ม` : null;
                 return (
-                  <li key={s.id} className="overflow-hidden rounded-2xl bg-card shadow-card">
-                    <div className="flex items-start gap-3 px-3.5 pb-3 pt-3.5">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-[15px] font-semibold tabular-nums text-accent">{i + 1}</span>
-                      <div className="min-w-0 flex-1">
-                        <p className="text-[15px] font-medium leading-snug">{setName(s)}</p>
-                        {sc && sc.best_pct != null && (
-                          <p className={cn("mt-1 text-xs font-medium tabular-nums", passed ? "text-success" : "text-warning")}>
-                            ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
-                          </p>
-                        )}
+                  <li key={s.id}>
+                    {/* Same card as an online exam: subject tile + title + chips, then the action row. */}
+                    <Card className="flex flex-col gap-0 overflow-hidden rounded-lg p-0 text-xs shadow-float md:p-0">
+                      <div className="space-y-2 p-4">
+                        <div className="flex items-start gap-3">
+                          <GlyphTile icon={SubjectIcon} tone={colors.tile(openSub?.learning_area_id)} className="size-11" iconSize={26} />
+                          <div className="min-w-0 flex-1 space-y-1.5">
+                            <p className="text-[15px] font-semibold leading-tight">{setName(s)}</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {openSub?.code && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(openSub.learning_area_id))}>{openSub.code}</span>}
+                              {roomLabel && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
+                              {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{n} ข้อ</span>}
+                            </div>
+                          </div>
+                          {sc && sc.best_pct != null && (
+                            <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>
+                              ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
+                            </span>
+                          )}
+                        </div>
+                        {note && <p className="font-medium tabular-nums text-muted-foreground">{note}</p>}
                       </div>
-                      {n != null && <span className="shrink-0 rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium tabular-nums text-success">{n} ข้อ</span>}
-                    </div>
-                    {/* action tray: practice is always there, scoring only when the teacher set it up for this room */}
-                    <div className="space-y-1.5 bg-muted px-3.5 py-2.5">
-                      <div className="flex gap-2">
-                        <button type="button" onClick={() => onOpen(s, "practice")} className="tappable h-10 flex-1 rounded-full bg-card text-sm font-medium shadow-card hover:bg-secondary">
+                      {/* practice is always there, scoring only when the teacher set it up for this room */}
+                      <div className="flex gap-2 border-t border-border bg-muted/40 p-3">
+                        <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => onOpen(s, "practice")}>
                           ฝึก
-                        </button>
+                        </Button>
                         {sc && (
-                          <button
+                          <Button
                             type="button"
+                            className="h-10 flex-1"
                             disabled={!canScore}
                             onClick={() => (sc.duration_minutes && !sc.open_attempt_id ? setConfirmTimed({ set: s, minutes: sc.duration_minutes }) : onOpen(s, "scored"))}
-                            className="tappable h-10 flex-1 rounded-full bg-accent text-sm font-medium text-accent-foreground disabled:bg-secondary disabled:text-muted-foreground"
                           >
                             {sc.open_attempt_id && canScore ? "ทำต่อ" : "เก็บคะแนน"}
-                          </button>
+                          </Button>
                         )}
                       </div>
-                      {note && <p className="text-center text-xs tabular-nums text-muted-foreground">{note}</p>}
-                    </div>
+                    </Card>
                   </li>
                 );
               })}
@@ -1119,7 +1131,7 @@ function PracticeHome({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="ค้นหาวิชา"
-                className="h-11 w-full rounded-2xl border border-border bg-card pl-11 pr-4 text-[16px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="h-11 w-full rounded-lg border border-border bg-card pl-11 pr-4 text-[16px] text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               />
             </label>
             <span className={cn(chip, "h-8 shrink-0")}>{cards.length} วิชา</span>
@@ -1348,9 +1360,9 @@ function PracticeHeader({ set, studentId, scored }: { set: PracticeSet; studentI
       <div className="min-w-0 space-y-1.5">
         <p className="text-base font-semibold">{topics[0]?.name ?? set.title ?? subject?.name_th ?? "ฝึก"}</p>
         <div className="flex flex-wrap gap-1.5">
-          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", scored ? "bg-accent/10 text-accent" : "bg-muted text-muted-foreground")}>{scored ? "เก็บคะแนน" : "ฝึก"}</span>
-          {subject && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", colors.shade(subject.learning_area_id))}>{subject.code}</span>}
-          {roomLabel && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
+          <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", scored ? "bg-accent/10 text-accent" : "bg-muted text-muted-foreground")}>{scored ? "เก็บคะแนน" : "ฝึก"}</span>
+          {subject && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(subject.learning_area_id))}>{subject.code}</span>}
+          {roomLabel && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
         </div>
       </div>
     </div>
