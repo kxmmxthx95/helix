@@ -136,6 +136,78 @@ export function useDeletePracticeScoreConfig() {
   });
 }
 
+/** Lesson ids hidden from the students of a room (gradebook tab switches). */
+export function useHiddenLessons(assignmentId: string | null) {
+  return useQuery({
+    queryKey: [...KEY, "hidden", assignmentId],
+    enabled: !!assignmentId,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase.rpc("practice_lesson_hidden_list", { p_assignment_id: assignmentId! });
+      if (error) throw error;
+      return new Set(data.map((r) => r.lesson_id));
+    },
+  });
+}
+
+export function useSetLessonHidden(assignmentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ lessonId, hidden }: { lessonId: string; hidden: boolean }) => {
+      const { error } = await supabase.rpc("practice_lesson_set_hidden", { p_assignment_id: assignmentId, p_lesson_id: lessonId, p_hidden: hidden });
+      if (error) throw error;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [...KEY, "hidden"] }),
+  });
+}
+
+/** Lesson ids the teachers hid from the signed-in student's room. */
+export function useMyHiddenLessons() {
+  return useQuery({
+    queryKey: [...KEY, "hidden", "mine"],
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase.rpc("practice_lesson_hidden_mine");
+      if (error) throw error;
+      return new Set(data.map((r) => r.lesson_id));
+    },
+  });
+}
+
+/** Topic ids hidden from the students of a room (gradebook tab switches). */
+export function useHiddenTopics(assignmentId: string | null) {
+  return useQuery({
+    queryKey: [...KEY, "hidden_topics", assignmentId],
+    enabled: !!assignmentId,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase.rpc("practice_topic_hidden_list", { p_assignment_id: assignmentId! });
+      if (error) throw error;
+      return new Set(data.map((r) => r.topic_id));
+    },
+  });
+}
+
+export function useSetTopicHidden(assignmentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ topicId, hidden }: { topicId: string; hidden: boolean }) => {
+      const { error } = await supabase.rpc("practice_topic_set_hidden", { p_assignment_id: assignmentId, p_topic_id: topicId, p_hidden: hidden });
+      if (error) throw error;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: [...KEY, "hidden_topics"] }),
+  });
+}
+
+/** Topic ids the teachers hid from the signed-in student's room. */
+export function useMyHiddenTopics() {
+  return useQuery({
+    queryKey: [...KEY, "hidden_topics", "mine"],
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase.rpc("practice_topic_hidden_mine");
+      if (error) throw error;
+      return new Set(data.map((r) => r.topic_id));
+    },
+  });
+}
+
 export type PlanPracticeTopic = { id: string; name: string; set: PracticeSet | null; pool: number };
 export type PlanPracticeLesson = { id: string; name: string; gradeLevelId: string; topics: PlanPracticeTopic[] };
 

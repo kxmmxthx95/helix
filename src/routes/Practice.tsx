@@ -1,5 +1,5 @@
 import { useReducedMotion } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { preloadQuestionPromptView, QuestionPromptView } from "@/components/editor/LazyQuestionPromptView";
@@ -7,6 +7,7 @@ import {
   AppsIcon,
   CartIcon,
   ChevronBack,
+  CheckmarkCircleIcon,
   ChevronForward,
   ListIcon,
   PencilIcon,
@@ -48,6 +49,7 @@ import {
   useExamQuestionsByIds,
   useMyPracticeAttempts,
   useMySubjectLinks,
+  useMyTriedSetIds,
   useMySubjects,
   usePracticeAttemptAnswers,
   usePracticeSetProgress,
@@ -63,7 +65,7 @@ import {
   useSubmitPracticeAttempt,
 } from "@/hooks/usePractice";
 import { useDepartments } from "@/hooks/useProfiles";
-import { scoreWindow, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
+import { scoreWindow, useMyHiddenLessons, useMyHiddenTopics, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
 import { usePlanOutline, usePlanSubjects, type PlanLessonNode } from "@/hooks/usePlan";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { canManage, isOrgWide } from "@/lib/roles";
@@ -1025,7 +1027,7 @@ function StudentPractice() {
 }
 
 /** Cover strip heading an opened subject: the same cover as its card, with the code and how many topics have sets. */
-function SubjectBanner({ subject, code, name, count }: { subject?: Subject; code?: string; name: string; count: number }) {
+function SubjectBanner({ subject, code, name, count, unit = "ชุด" }: { subject?: Subject; code?: string; name: string; count: number; unit?: string }) {
   const url = subject ? subjectCoverUrl(subject) : null;
   return (
     <div className="relative h-28 overflow-hidden rounded-lg bg-secondary ring-1 ring-border">
@@ -1043,7 +1045,7 @@ function SubjectBanner({ subject, code, name, count }: { subject?: Subject; code
           {(code ?? subject?.code) && <p className="text-[11px] font-medium uppercase tracking-wide text-white/80">{code ?? subject?.code}</p>}
           <p className="truncate text-lg font-semibold leading-6">{name}</p>
         </div>
-        <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur">{count} ชุด</span>
+        <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur">{count} {unit}</span>
       </div>
     </div>
   );
@@ -1092,6 +1094,62 @@ function MyScores({ student, set, cfg }: { student: Student; set: PracticeSet; c
   );
 }
 
+const GENERAL_LESSON = "general";
+
+/** One lesson as a tappable card: tile, name, how many of its topics the student has tried, and a progress bar. */
+function LessonCard({ name, total, done, icon, onOpen }: { name: string; total: number; done: number; icon: ReactNode; onOpen: () => void }) {
+  const pct = total ? Math.round((done / total) * 100) : 0;
+  return (
+    <button type="button" onClick={onOpen} className="tappable block w-full text-left" aria-label={`เปิดบทเรียน ${name}`}>
+      <Card className="flex items-center gap-3 rounded-lg p-4 shadow-float md:p-4">
+        {icon}
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <p className="text-[15px] font-semibold leading-tight">{name}</p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="h-full rounded-full bg-success" style={{ width: `${pct}%` }} />
+          </div>
+          <p className="text-[11px] tabular-nums text-muted-foreground">ฝึกแล้ว {done}/{total} หัวข้อ</p>
+        </div>
+        <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </Card>
+    </button>
+  );
+}
+
+/** A lesson's topics as a vertical path of nodes joined by a dashed line: new (grey), tried (accent), passed (green). Any order. */
+function TopicMap({ name, sets, nameOf, subLabel, state, onPick }: { name: string; sets: PracticeSet[]; nameOf: (s: PracticeSet) => string; subLabel: (s: PracticeSet) => string | null; state: (s: PracticeSet) => "new" | "tried" | "passed"; onPick: (s: PracticeSet) => void }) {
+  const done = sets.filter((s) => state(s) !== "new").length;
+  return (
+    <div className="space-y-4">
+      <div>
+        <h2 className="text-lg font-semibold leading-6">{name}</h2>
+        <p className="text-xs tabular-nums text-muted-foreground">ฝึกแล้ว {done}/{sets.length} หัวข้อ</p>
+      </div>
+      <ol className="flex flex-col">
+        {sets.map((s, i) => {
+          const st = state(s);
+          const sub = subLabel(s);
+          return (
+            <li key={s.id} className="relative">
+              {i < sets.length - 1 && <span aria-hidden className="absolute bottom-0 left-[21px] top-11 border-l-2 border-dashed border-border" />}
+              <button type="button" onClick={() => onPick(s)} className="tappable relative flex w-full items-center gap-3 pb-5 text-left">
+                <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-full text-sm font-semibold tabular-nums", st === "passed" ? "bg-success text-white" : st === "tried" ? "bg-accent text-white" : "bg-muted text-muted-foreground")}>
+                  {st === "passed" ? <CheckmarkCircleIcon className="h-6 w-6" /> : i + 1}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-medium leading-tight">{nameOf(s)}</span>
+                  {sub && <span className="block text-[11px] tabular-nums text-muted-foreground">{sub}</span>}
+                </span>
+                <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground" />
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function PracticeHome({
   student,
   onOpen,
@@ -1117,6 +1175,9 @@ function PracticeHome({
   const { data: scoreCfgs = [] } = useMyPracticeScoreConfigs();
   const scoreBySet = new Map(scoreCfgs.map((c) => [c.set_id, c]));
   const { data: qCounts = new Map<string, { setId: string; count: number }>() } = useTopicPracticeCounts(topicIds);
+  const { data: hiddenLessons } = useMyHiddenLessons();
+  const { data: hiddenTopics } = useMyHiddenTopics();
+  const { data: tried } = useMyTriedSetIds(sets.map((x) => x.id), student.id);
   const topicById = new Map(topics.map((t) => [t.id, t]));
   const setName = (s: PracticeSet) =>
     s.topic_id ? (topicById.get(s.topic_id)?.name ?? "—") : (s.title ?? "—");
@@ -1125,6 +1186,7 @@ function PracticeHome({
   const [params, setParams] = useSearchParams();
   const openParam = params.get("subject");
   const closeSubject = () => setParams({});
+  const lessonParam = params.get("lesson");
   const { profile: me } = useAuth();
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
   const [query, setQuery] = useState("");
@@ -1161,6 +1223,9 @@ function PracticeHome({
   const groupName = new Map(subjects.map((s) => [s.id, s.name_th]));
   // The name rides in history state so the student shell's header can show it on phones.
   const openSubjectById = (id: string) => setParams({ subject: id }, { state: { title: groupName.get(id) } });
+  const openLessonById = (id: string, name: string) => setParams({ subject: openParam ?? "", lesson: id }, { state: { title: name, subjectTitle: groupName.get(repOf.get(openParam ?? "") ?? openParam ?? "") } });
+  const closeLesson = () => setParams({ subject: openParam ?? "" }, { state: { title: groupName.get(repOf.get(openParam ?? "") ?? openParam ?? "") } });
+  const [pickSet, setPickSet] = useState<PracticeSet | null>(null);
   const openSubjectId = openParam ? (repOf.get(openParam) ?? openParam) : null; // an old link to a merged-away subject opens its group
   const codesOf = (id: string) => (members.get(id) ?? []).map((m) => m.code).join(" · ");
 
@@ -1224,6 +1289,21 @@ function PracticeHome({
 
   const orderOf = (s: PracticeSet) => topicById.get(s.topic_id ?? "")?.order ?? [0, 0];
   const openSets = [...(setsBySubject.get(openSubjectId ?? "") ?? [])].sort((a, b) => orderOf(a)[0] - orderOf(b)[0] || orderOf(a)[1] - orderOf(b)[1]);
+  // One card per ผังการเรียน lesson; sets with no lesson (old subject-level sets) gather under a last "แบบฝึกหัดทั่วไป".
+  const lessons: { id: string; name: string; sets: PracticeSet[] }[] = [];
+  for (const s of openSets) {
+    if (s.topic_id && hiddenTopics?.has(s.topic_id)) continue; // teachers switched this topic off for the room
+    const t = topicById.get(s.topic_id ?? "");
+    const id = t?.lessonId || GENERAL_LESSON;
+    let l = lessons.find((x) => x.id === id);
+    if (!l) lessons.push((l = { id, name: t?.lessonName || "แบบฝึกหัดทั่วไป", sets: [] }));
+    l.sets.push(s);
+  }
+  for (let i = lessons.length - 1; i >= 0; i--) if (hiddenLessons?.has(lessons[i]!.id)) lessons.splice(i, 1); // teachers switched these cards off for this room
+  lessons.sort((a, b) => Number(a.id === GENERAL_LESSON) - Number(b.id === GENERAL_LESSON)); // stable: the rest keep their ผังการเรียน order
+  const openLesson = lessonParam ? lessons.find((l) => l.id === lessonParam) : undefined;
+  const passedOf = (s: PracticeSet) => { const c = scoreBySet.get(s.id); return !!c && c.best_pct != null && c.best_pct >= c.pass_pct; };
+  const triedOf = (s: PracticeSet) => (tried?.has(s.id) ?? false) || scoreBySet.get(s.id)?.best_pct != null;
   const openSubject = openSubjectId ? { id: openSubjectId, name_th: groupName.get(openSubjectId) ?? "—" } : null;
 
   return (
@@ -1234,79 +1314,48 @@ function PracticeHome({
           <div className={cn(gameShell && "hidden lg:block")}>
             <button
               type="button"
-              onClick={closeSubject}
+              onClick={openLesson ? closeLesson : closeSubject}
               className="tappable flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
             >
-              <ChevronBack className="h-3.5 w-3.5" /> วิชาทั้งหมด
+              <ChevronBack className="h-3.5 w-3.5" /> {openLesson ? "บทเรียนทั้งหมด" : "วิชาทั้งหมด"}
             </button>
           </div>
-          <SubjectBanner subject={catalogById.get(openSubject.id)} code={codesOf(openSubject.id)} name={openSubject.name_th} count={openSets.length} />
-          {openSets.length === 0 ? (
-            <EmptyState title="ยังไม่มีชุดฝึกหัด" description="ครูยังไม่ได้สร้างแบบฝึกหัดของวิชานี้" />
-          ) : (
-            <ul className="flex flex-col gap-3">
-              {openSets.map((s) => {
+          {openLesson ? (
+            <TopicMap
+              name={openLesson.name}
+              sets={openLesson.sets}
+              nameOf={setName}
+              subLabel={(s) => {
                 const n = qCounts.get(s.topic_id ?? "")?.count;
-                const sc = scoreBySet.get(s.id);
-                const w = sc ? scoreWindow(sc) : null;
-                const canScore = !!sc && w === "open" && (!!sc.open_attempt_id || sc.used_today < sc.attempts_per_day);
-                const passed = !!sc && sc.best_pct != null && sc.best_pct >= sc.pass_pct;
-                const note = sc && w && (!canScore || sc.open_attempt_id) ? windowNote(sc, w) : sc?.duration_minutes ? `เก็บคะแนนจับเวลา ${sc.duration_minutes} นาที นับตั้งแต่กดเริ่ม` : null;
-                return (
-                  <li key={s.id}>
-                    {/* Same card as an online exam: subject tile + title + chips, then the action row. */}
-                    <Card className="flex flex-col gap-0 overflow-hidden rounded-lg p-0 text-xs shadow-float md:p-0">
-                      <div className="space-y-2 p-4">
-                        <div className="flex items-start gap-3">
-                          <GlyphTile icon={SubjectIcon} tone={colors.tile(openSub?.learning_area_id)} className="size-11" iconSize={26} />
-                          <div className="min-w-0 flex-1 space-y-1.5">
-                            <p className="text-[15px] font-semibold leading-tight">{setName(s)}</p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {openSub?.code && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(openSub.learning_area_id))}>{codesOf(openSub.id)}</span>}
-                              {roomLabel && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
-                              {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{(s.practice_draw_count ?? DEFAULT_DRAW) < n ? `สุ่ม ${s.practice_draw_count ?? DEFAULT_DRAW} จาก ${n} ข้อ` : `${n} ข้อ`}</span>}
-                            </div>
-                          </div>
-                          {sc && sc.best_pct != null && (
-                            <button
-                              type="button"
-                              aria-label="ดูคะแนนของฉัน"
-                              onClick={() => setScoreFor({ set: s, cfg: sc, name: setName(s) })}
-                              className={cn("tappable flex shrink-0 items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}
-                            >
-                              ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
-                              <ChevronForward className="h-3 w-3" />
-                            </button>
-                          )}
-                        </div>
-                        {note && <p className="font-medium tabular-nums text-muted-foreground">{note}</p>}
-                      </div>
-                      {/* practice is always there, scoring only when the teacher set it up for this room */}
-                      <div className="flex gap-2 border-t border-border bg-muted/40 p-3">
-                        <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => onOpen(s, "practice")}>
-                          ฝึก
-                        </Button>
-                        {sc && (
-                          <Button
-                            type="button"
-                            className="h-10 flex-1 flex-col gap-0 leading-tight"
-                            disabled={!canScore}
-                            onClick={() => (sc.duration_minutes && !sc.open_attempt_id ? setConfirmTimed({ set: s, minutes: sc.duration_minutes }) : onOpen(s, "scored"))}
-                          >
-                            {sc.open_attempt_id && canScore ? "ทำต่อ" : "เก็บคะแนน"}
-                            {w === "open" && (
-                              <span className="text-[10px] font-normal tabular-nums opacity-80">
-                                วันนี้ทำได้อีก {Math.max(0, sc.attempts_per_day - sc.used_today)}/{sc.attempts_per_day} ครั้ง
-                              </span>
-                            )}
-                          </Button>
-                        )}
-                      </div>
-                    </Card>
-                  </li>
-                );
-              })}
-            </ul>
+                return n == null ? null : (s.practice_draw_count ?? DEFAULT_DRAW) < n ? `สุ่ม ${s.practice_draw_count ?? DEFAULT_DRAW} จาก ${n} ข้อ` : `${n} ข้อ`;
+              }}
+              state={(s) => (passedOf(s) ? "passed" : triedOf(s) ? "tried" : "new")}
+              onPick={setPickSet}
+            />
+          ) : (
+            <>
+              <SubjectBanner subject={catalogById.get(openSubject.id)} code={codesOf(openSubject.id)} name={openSubject.name_th} count={lessons.length} unit="บทเรียน" />
+              {lessons.length === 0 ? (
+                <EmptyState title="ยังไม่มีชุดฝึกหัด" description="ครูยังไม่ได้สร้างแบบฝึกหัดของวิชานี้" />
+              ) : (
+                <ul className="flex flex-col gap-3">
+                  {lessons.map((l) => {
+                    const done = l.sets.filter(triedOf).length;
+                    return (
+                      <li key={l.id}>
+                        <LessonCard
+                          name={l.name}
+                          total={l.sets.length}
+                          done={done}
+                          icon={<GlyphTile icon={SubjectIcon} tone={colors.tile(openSub?.learning_area_id)} className="size-11" iconSize={26} />}
+                          onOpen={() => openLessonById(l.id, l.name)}
+                        />
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </>
           )}
         </div>
       ) : subjectEntries.length === 0 ? (
@@ -1351,6 +1400,59 @@ function PracticeHome({
           )}
         </div>
       )}
+      <Sheet open={!!pickSet} onOpenChange={(o) => !o && setPickSet(null)} title={pickSet ? setName(pickSet) : ""} closable>
+        {pickSet && (() => {
+          const s = pickSet;
+          const n = qCounts.get(s.topic_id ?? "")?.count;
+          const sc = scoreBySet.get(s.id);
+          const w = sc ? scoreWindow(sc) : null;
+          const canScore = !!sc && w === "open" && (!!sc.open_attempt_id || sc.used_today < sc.attempts_per_day);
+          const passed = passedOf(s);
+          const note = sc && w && (!canScore || sc.open_attempt_id) ? windowNote(sc, w) : sc?.duration_minutes ? `เก็บคะแนนจับเวลา ${sc.duration_minutes} นาที นับตั้งแต่กดเริ่ม` : null;
+          return (
+            <div className="space-y-4 pb-2 text-xs">
+              <div className="flex flex-wrap gap-1.5">
+                {openSub?.code && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(openSub.learning_area_id))}>{codesOf(openSub.id)}</span>}
+                {roomLabel && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
+                {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{(s.practice_draw_count ?? DEFAULT_DRAW) < n ? `สุ่ม ${s.practice_draw_count ?? DEFAULT_DRAW} จาก ${n} ข้อ` : `${n} ข้อ`}</span>}
+              </div>
+              {sc && sc.best_pct != null && (
+                <button
+                  type="button"
+                  aria-label="ดูคะแนนของฉัน"
+                  onClick={() => { setPickSet(null); setScoreFor({ set: s, cfg: sc, name: setName(s) }); }}
+                  className={cn("tappable flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}
+                >
+                  ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
+                  <ChevronForward className="h-3 w-3" />
+                </button>
+              )}
+              {note && <p className="font-medium tabular-nums text-muted-foreground">{note}</p>}
+              {/* practice is always there, scoring only when the teacher set it up for this room */}
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => { setPickSet(null); onOpen(s, "practice"); }}>
+                  ฝึก
+                </Button>
+                {sc && (
+                  <Button
+                    type="button"
+                    className="h-10 flex-1 flex-col gap-0 leading-tight"
+                    disabled={!canScore}
+                    onClick={() => { setPickSet(null); if (sc.duration_minutes && !sc.open_attempt_id) setConfirmTimed({ set: s, minutes: sc.duration_minutes }); else onOpen(s, "scored"); }}
+                  >
+                    {sc.open_attempt_id && canScore ? "ทำต่อ" : "เก็บคะแนน"}
+                    {w === "open" && (
+                      <span className="text-[10px] font-normal tabular-nums opacity-80">
+                        วันนี้ทำได้อีก {Math.max(0, sc.attempts_per_day - sc.used_today)}/{sc.attempts_per_day} ครั้ง
+                      </span>
+                    )}
+                  </Button>
+                )}
+              </div>
+            </div>
+          );
+        })()}
+      </Sheet>
       <Sheet open={!!scoreFor} onOpenChange={(o) => !o && setScoreFor(null)} title={scoreFor?.name ?? "คะแนนของฉัน"} closable>
         {scoreFor && <MyScores student={student} set={scoreFor.set} cfg={scoreFor.cfg} />}
       </Sheet>

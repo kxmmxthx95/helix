@@ -300,6 +300,64 @@ export const practiceScore: Record<string, Rpc> = {
          ${MINE}`, st.id);
   },
 
+  /** Lessons the teachers of a room have hidden from the student แบบฝึกหัด page (gradebook tab switches). */
+  async practice_lesson_hidden_list(c) {
+    const ta = s(c, "p_assignment_id");
+    if (!(await yes(c, "can_read_teaching_assignment", ta))) fail("ไม่มีสิทธิ์ดูแบบฝึกหัดของวิชานี้");
+    return c.all(`SELECT h.lesson_id FROM practice_lesson_hidden h JOIN teaching_assignments a ON a.classroom_id = h.classroom_id WHERE a.id = ?`, ta);
+  },
+
+  /** Shows or hides one lesson card for the assignment's room. The student list only hides the card; the sets themselves stay reachable. */
+  async practice_lesson_set_hidden(c) {
+    const ta = s(c, "p_assignment_id");
+    if (!(await yes(c, "can_write_teaching_assignment", ta))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
+    const room = await c.one<{ classroom_id: string }>(`SELECT classroom_id FROM teaching_assignments WHERE id = ?`, ta);
+    if (!room) fail("ไม่พบวิชา");
+    const lesson = s(c, "p_lesson_id");
+    await c.write([c.args["p_hidden"]
+      ? { sql: `INSERT OR IGNORE INTO practice_lesson_hidden (classroom_id, lesson_id, hidden_by) VALUES (?, ?, ?)`, params: [room!.classroom_id, lesson, c.who.uid] }
+      : { sql: `DELETE FROM practice_lesson_hidden WHERE classroom_id = ? AND lesson_id = ?`, params: [room!.classroom_id, lesson] }]);
+    return null;
+  },
+
+  /** Lesson ids hidden in the student's current room. */
+  async practice_lesson_hidden_mine(c) {
+    const st = await myStudent(c);
+    if (!st) return [];
+    return c.all(
+      `SELECT h.lesson_id FROM practice_lesson_hidden h
+        WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = ? ORDER BY created_at DESC LIMIT 1)`, st.id);
+  },
+
+  /** Topics hidden from the students of a room (gradebook tab switches). */
+  async practice_topic_hidden_list(c) {
+    const ta = s(c, "p_assignment_id");
+    if (!(await yes(c, "can_read_teaching_assignment", ta))) fail("ไม่มีสิทธิ์ดูแบบฝึกหัดของวิชานี้");
+    return c.all(`SELECT h.topic_id FROM practice_topic_hidden h JOIN teaching_assignments a ON a.classroom_id = h.classroom_id WHERE a.id = ?`, ta);
+  },
+
+  /** Shows or hides one topic for the assignment's room. Hides the card only; the set stays reachable. */
+  async practice_topic_set_hidden(c) {
+    const ta = s(c, "p_assignment_id");
+    if (!(await yes(c, "can_write_teaching_assignment", ta))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
+    const room = await c.one<{ classroom_id: string }>(`SELECT classroom_id FROM teaching_assignments WHERE id = ?`, ta);
+    if (!room) fail("ไม่พบวิชา");
+    const topic = s(c, "p_topic_id");
+    await c.write([c.args["p_hidden"]
+      ? { sql: `INSERT OR IGNORE INTO practice_topic_hidden (classroom_id, topic_id, hidden_by) VALUES (?, ?, ?)`, params: [room!.classroom_id, topic, c.who.uid] }
+      : { sql: `DELETE FROM practice_topic_hidden WHERE classroom_id = ? AND topic_id = ?`, params: [room!.classroom_id, topic] }]);
+    return null;
+  },
+
+  /** Topic ids hidden in the student's current room. */
+  async practice_topic_hidden_mine(c) {
+    const st = await myStudent(c);
+    if (!st) return [];
+    return c.all(
+      `SELECT h.topic_id FROM practice_topic_hidden h
+        WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = ? ORDER BY created_at DESC LIMIT 1)`, st.id);
+  },
+
   /** Starts a scored attempt (or resumes the open one): checks the window and the daily limit, draws the questions. */
   async practice_score_start(c) {
     const st = await myStudent(c);
