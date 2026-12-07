@@ -40,6 +40,7 @@ import {
   Users,
   WatchIcon,
 } from "@/components/icons";
+import { prefetchProps } from "@/lib/routePrefetch";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { GlyphTile, SECTION_TONE } from "@/components/IconTile";
@@ -774,6 +775,7 @@ function AppShellInner() {
                     to={to}
                     end={to === "/"}
                     title={label}
+                    {...prefetchProps(to)}
                     className={({ isActive }) =>
                       cn(
                         "group font-ui tappable flex items-center rounded-lg text-[13px] font-semibold transition-colors",
@@ -958,6 +960,7 @@ function AppShellInner() {
                         key={to}
                         to={to}
                         end={to === "/"}
+                        {...prefetchProps(to)}
                         onClick={closeNav}
                         className={section ? navDrawerLink : navDrawerTopLink}
                       >

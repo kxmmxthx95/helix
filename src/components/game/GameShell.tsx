@@ -1,4 +1,5 @@
 import { MotionConfig } from "framer-motion";
+import { prefetchProps } from "@/lib/routePrefetch";
 import { Fragment, Suspense, useEffect, useState } from "react";
 import { FiSidebar } from "react-icons/fi";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
@@ -210,6 +211,7 @@ function GameShellInner() {
               <button
                 type="button"
                 aria-current={isActive(location.pathname, to) ? "page" : undefined}
+                {...prefetchProps(to)}
                 onClick={() => {
                   setMenuOpen(false);
                   navigate(to);
@@ -285,6 +287,7 @@ function Sidebar({ pathname, collapsed }: { pathname: string; collapsed: boolean
             <button
               type="button"
               aria-current={active ? "page" : undefined}
+              {...prefetchProps(to)}
               onClick={() => navigate(to)}
               className={cn(
                 "group tappable flex items-center gap-2.5 rounded-lg px-2 py-1.5 text-[13px] font-semibold transition-colors",

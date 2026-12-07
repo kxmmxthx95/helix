@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "@/auth/AuthProvider";
 import { AppShell } from "@/components/AppShell";
 const GameHud = lazy(() => import("@/components/game/GameHud").then((m) => ({ default: m.GameHud })));
 const GameShell = lazy(() => import("@/components/game/GameShell").then((m) => ({ default: m.GameShell })));
+import { prefetchIdle } from "@/lib/routePrefetch";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/Toast";
 import { Spinner } from "@/components/ui";
@@ -68,6 +69,10 @@ function PosDenied() {
 function Gate() {
   const { session, profile, loading, onboardingStep, onboardingLoading } = useAuth();
   const location = useLocation();
+  const signedIn = !!session;
+  useEffect(() => {
+    if (signedIn) prefetchIdle(["/practice", "/assignments", "/exams"]);
+  }, [signedIn]);
 
   if (loading || (session && !profile) || (session && onboardingLoading)) {
     return (
