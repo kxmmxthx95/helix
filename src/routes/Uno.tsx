@@ -40,6 +40,15 @@ const cardName = (c: Card) => `${c.c === "w" ? "" : NAME[c.c] + " "}${c.k === "S
 
 // ---- the table: full-screen scene with its own top bar (the student shell's chrome would break the game feel) ----
 export function Table({ title, onBack, right, children }: { title: ReactNode; onBack: () => void; right?: ReactNode; children: ReactNode }) {
+  // iOS shows the page behind the safe areas (status bar, home indicator): paint them the table's top / bottom colours while it is open
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const prev = { bg: els.map((e) => e.style.background), meta: meta?.content };
+    els.forEach((e) => { e.style.background = "linear-gradient(#5a30d6, #1d0f5c)"; });
+    if (meta) meta.content = "#5a30d6";
+    return () => { els.forEach((e, i) => { e.style.background = prev.bg[i]!; }); if (meta) meta.content = prev.meta!; };
+  }, []);
   // portal to <body>: inside the teacher shell the page sits in a stacking context below the shell's header, which would cover the top bar
   return createPortal(
     <div className="uno uno-bg fixed inset-0 z-[100] flex flex-col overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
