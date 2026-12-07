@@ -58,7 +58,7 @@ import {
   DRAW_ALL,
   useSetPracticeDrawCount,
   useSetPracticeSetQuestions,
-  useStartOrResumePracticeAttempt,
+  useStartPracticeAttempt,
   useSubmitPracticeAttempt,
 } from "@/hooks/usePractice";
 import { useDepartments } from "@/hooks/useProfiles";
@@ -1345,7 +1345,7 @@ function PracticeFlow({
 }) {
   const { data: setQuestions = [], isLoading: loadingQuestions } = usePracticeSetQuestions(set.id);
   const { data: pastAttempts = [] } = useMyPracticeAttempts(set.id, student.id);
-  const startOrResume = useStartOrResumePracticeAttempt();
+  const startPractice = useStartPracticeAttempt();
   const startScored = useStartScoredAttempt();
   const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
   const [round, setRound] = useState(0);
@@ -1368,7 +1368,7 @@ function PracticeFlow({
       });
       return;
     }
-    startOrResume
+    startPractice
       .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: set.practice_draw_count ?? cfg?.question_count ?? DEFAULT_DRAW })
       .then(setAttempt, (e: Error) => {
         setStartError(e.message || "เริ่มฝึกไม่สำเร็จ");
@@ -1605,7 +1605,7 @@ function PracticeRunner({
       onSubmit={doSubmit}
       submitting={submit.isPending}
       onLeave={onExit}
-      leaveLabel={scored ? "ออกไปก่อน (ทำต่อได้ ชุดข้อเดิม)" : "ออกไปก่อน (ทำต่อได้ภายหลัง)"}
+      leaveLabel={scored ? "ออกไปก่อน (ทำต่อได้ ชุดข้อเดิม)" : "ออก (กลับมาจะสุ่มโจทย์และเริ่มใหม่)"}
       hideLeave={deadline !== null}
       remainingSec={remainingSec}
       totalSec={totalSec}
