@@ -1288,11 +1288,16 @@ function PracticeHome({
                         {sc && (
                           <Button
                             type="button"
-                            className="h-10 flex-1"
+                            className="h-10 flex-1 flex-col gap-0 leading-tight"
                             disabled={!canScore}
                             onClick={() => (sc.duration_minutes && !sc.open_attempt_id ? setConfirmTimed({ set: s, minutes: sc.duration_minutes }) : onOpen(s, "scored"))}
                           >
                             {sc.open_attempt_id && canScore ? "ทำต่อ" : "เก็บคะแนน"}
+                            {w === "open" && (
+                              <span className="text-[10px] font-normal tabular-nums opacity-80">
+                                วันนี้ทำได้อีก {Math.max(0, sc.attempts_per_day - sc.used_today)}/{sc.attempts_per_day} ครั้ง
+                              </span>
+                            )}
                           </Button>
                         )}
                       </div>
