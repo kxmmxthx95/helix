@@ -85,8 +85,8 @@ export function compileSelect(req: SelectRequest, pred: Pred, who?: Caller): { r
       return `${q(o.col)} ${o.asc ? "ASC" : "DESC"} NULLS ${first ? "FIRST" : "LAST"}`;
     });
     const int = (n: number | undefined, d: number) => (n === undefined ? d : Number.isInteger(n) && n >= 0 ? n : (() => { throw new ApiFailure(400, "22023", "bad limit/offset"); })());
-    // single()/maybeSingle() read 2 rows so a duplicate is detectable.
-    const limit = req.single ? 2 : Math.min(int(req.limit, MAX_ROWS), MAX_ROWS);
+    // single()/maybeSingle() read 2 rows so a duplicate is detectable, unless .limit(1) already narrowed it (PostgREST: limit applies first).
+    const limit = req.single ? Math.min(2, int(req.limit, 2)) : Math.min(int(req.limit, MAX_ROWS), MAX_ROWS);
     const embeds = who ? (req.embeds ?? []).map((e) => ({ alias: e.alias, ...embedSelect(table, '"__row"', e, who) })) : [];
     if (req.embeds?.length && !who) throw new ApiFailure(400, "PGRST100", "embeds need a caller");
     if (!cols.length && !embeds.length) throw new ApiFailure(400, "PGRST100", "nothing to select");

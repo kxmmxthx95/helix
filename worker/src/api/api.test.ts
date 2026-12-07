@@ -103,6 +103,7 @@ describe("query features", () => {
     const none = await ask(ID.stuA, { table: "profiles", filters: [{ col: "id", op: "eq", val: "none" }], single: "one" });
     expect(none).toMatchObject({ status: 406, body: { error: { code: "PGRST116" } } });
     expect((await ask(ID.admin, { table: "profiles", single: "maybe" })).status).toBe(406); // many rows
+    expect((await ask(ID.admin, { table: "profiles", single: "maybe", limit: 1 })).status).toBe(200); // limit(1) first, like PostgREST
   });
 
   it("converts booleans and never lets identifiers or values become SQL", async () => {
