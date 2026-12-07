@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from "react";
-import { QuestionPromptView } from "@/components/editor/QuestionPromptView";
+import { QuestionPromptView } from "@/components/editor/LazyQuestionPromptView";
 import { CartIcon, PrintIcon, TrashIcon, X } from "@/components/icons";
 import { PrintQuestionSheet } from "@/components/PrintQuestionSheet";
 import { Sheet } from "@/components/Sheet";

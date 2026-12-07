@@ -2,7 +2,7 @@ import { useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
-import { QuestionPromptView } from "@/components/editor/QuestionPromptView";
+import { preloadQuestionPromptView, QuestionPromptView } from "@/components/editor/LazyQuestionPromptView";
 import {
   AppsIcon,
   CartIcon,
@@ -96,6 +96,7 @@ export function Practice() {
   const isTeacher = me?.roles.includes("teacher") ?? false;
   const isManager = me ? canManage(me.roles) : false;
   const isParent = me?.roles.includes("parent") ?? false;
+  useEffect(() => preloadQuestionPromptView(), []); // editor chunk downloads while the first data loads
 
   if (isTeacher || isManager) return <PracticeBasketProvider><TeacherPractice me={me!} /></PracticeBasketProvider>;
   if (myStudent || isParent) return <StudentPractice />;
