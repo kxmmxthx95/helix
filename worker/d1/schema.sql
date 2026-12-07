@@ -1081,6 +1081,7 @@ CREATE TABLE practice_score_configs (
   created_by TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  duration_minutes INTEGER CHECK (duration_minutes IS NULL OR duration_minutes > 0),
   PRIMARY KEY (id),
   FOREIGN KEY (teaching_assignment_id) REFERENCES teaching_assignments(id) ON DELETE CASCADE,
   FOREIGN KEY (set_id) REFERENCES practice_sets(id) ON DELETE CASCADE,
@@ -1101,6 +1102,7 @@ CREATE TABLE practice_score_presets (
   closes_at TEXT,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  duration_minutes INTEGER CHECK (duration_minutes IS NULL OR duration_minutes > 0),
   PRIMARY KEY (id),
   FOREIGN KEY (owner_id) REFERENCES profiles(id) ON DELETE CASCADE,
   UNIQUE (owner_id, name)
@@ -1118,12 +1120,14 @@ CREATE TABLE practice_attempts (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   config_id TEXT,
   max_score REAL,
+  expires_at TEXT,
   PRIMARY KEY (id),
   FOREIGN KEY (set_id) REFERENCES practice_sets(id) ON DELETE CASCADE,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE RESTRICT,
   FOREIGN KEY (config_id) REFERENCES practice_score_configs(id) ON DELETE SET NULL
 );
 CREATE INDEX practice_attempts_config_idx ON practice_attempts (config_id, student_id);
+CREATE INDEX practice_attempts_expiry_idx ON practice_attempts (expires_at) WHERE status = 'in_progress' AND expires_at IS NOT NULL;
 CREATE TABLE practice_set_questions (
   set_id TEXT NOT NULL,
   question_id TEXT NOT NULL,

@@ -14,6 +14,8 @@ import {
   Search,
   X,
 } from "@/components/icons";
+import { ExamPaper, type PaperQuestion } from "@/components/ExamPaper";
+import { Modal } from "@/components/Modal";
 import { PrintQuestionSheet } from "@/components/PrintQuestionSheet";
 import { useToast } from "@/components/Toast";
 import {
@@ -21,6 +23,7 @@ import {
   Card,
   EmptyState,
   Input,
+  PageSpinner,
   Select,
   Skeleton,
 } from "@/components/ui";
@@ -852,7 +855,7 @@ function StudentPractice() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const current =
     options.find((s) => s.id === selectedId) ?? options[0] ?? null;
-  const [activeSet, setActiveSet] = useState<PracticeSet | null>(null);
+  const [active, setActive] = useState<{ set: PracticeSet; mode: "practice" | "scored" } | null>(null);
 
   if (options.length === 0) {
     return (
@@ -865,14 +868,8 @@ function StudentPractice() {
     );
   }
 
-  if (current && activeSet) {
-    return (
-      <TakePractice
-        student={current}
-        set={activeSet}
-        onExit={() => setActiveSet(null)}
-      />
-    );
+  if (current && active) {
+    return <TakePractice student={current} set={active.set} mode={active.mode} onExit={() => setActive(null)} />;
   }
 
   return (
@@ -896,7 +893,7 @@ function StudentPractice() {
           ))}
         </div>
       )}
-      {current && <PracticeHome student={current} onOpen={setActiveSet} />}
+      {current && <PracticeHome student={current} onOpen={(set, mode) => setActive({ set, mode })} />}
     </div>
   );
 }
@@ -931,7 +928,7 @@ function PracticeHome({
   onOpen,
 }: {
   student: Student;
-  onOpen: (s: PracticeSet) => void;
+  onOpen: (s: PracticeSet, mode: "practice" | "scored") => void;
 }) {
   const { data: classroom } = useMyCurrentClassroom(student.id);
   const { data: subjectIds = [] } = useMySubjects(
@@ -958,6 +955,7 @@ function PracticeHome({
   const { profile: me } = useAuth();
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
   const [query, setQuery] = useState("");
+  const [confirmTimed, setConfirmTimed] = useState<{ set: PracticeSet; minutes: number } | null>(null);
   const reduce = useReducedMotion();
   const { data: areas = [] } = useLearningAreas();
 
@@ -1049,39 +1047,47 @@ function PracticeHome({
           {openSets.length === 0 ? (
             <EmptyState title="ยังไม่มีชุดฝึกหัด" description="ครูยังไม่ได้สร้างแบบฝึกหัดของวิชานี้" />
           ) : (
-            <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card ring-1 ring-border">
+            <ul className="flex flex-col gap-3">
               {openSets.map((s, i) => {
                 const n = qCounts.get(s.topic_id ?? "")?.count;
+                const sc = scoreBySet.get(s.id);
+                const w = sc ? scoreWindow(sc) : null;
+                const canScore = !!sc && w === "open" && (!!sc.open_attempt_id || sc.used_today < sc.attempts_per_day);
+                const passed = !!sc && sc.best_pct != null && sc.best_pct >= sc.pass_pct;
+                const note = sc && w && (!canScore || sc.open_attempt_id) ? windowNote(sc, w) : sc?.duration_minutes ? `เก็บคะแนนจับเวลา ${sc.duration_minutes} นาที นับตั้งแต่กดเริ่ม` : null;
                 return (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => onOpen(s)}
-                      className="tappable group flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors hover:bg-muted active:bg-secondary"
-                    >
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-[15px] font-semibold tabular-nums text-accent">
-                        {i + 1}
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-[15px] font-medium leading-snug">{setName(s)}</span>
-                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums text-muted-foreground">
-                          {n != null && <span>{n} ข้อ</span>}
-                          {(() => {
-                            const sc = scoreBySet.get(s.id);
-                            if (!sc) return null;
-                            const w = scoreWindow(sc);
-                            const passed = sc.best_pct != null && sc.best_pct >= sc.pass_pct;
-                            return (
-                              <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", w === "open" ? "bg-accent-soft text-accent" : "bg-secondary text-muted-foreground")}>
-                                {sc.best_pct != null ? `เก็บคะแนน · ${passed ? "ผ่าน" : "ยังไม่ผ่าน"} ${Math.round(sc.best_pct)}%` : w === "open" ? "เก็บคะแนนได้" : w === "upcoming" ? "เก็บคะแนน · ยังไม่เปิด" : "เก็บคะแนน · ปิดแล้ว"}
-                              </span>
-                            );
-                          })()}
-                        </span>
-                      </span>
-                      <span className="shrink-0 text-sm font-medium text-accent">ฝึก</span>
-                      <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-                    </button>
+                  <li key={s.id} className="overflow-hidden rounded-2xl bg-card shadow-card">
+                    <div className="flex items-start gap-3 px-3.5 pb-3 pt-3.5">
+                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-[15px] font-semibold tabular-nums text-accent">{i + 1}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[15px] font-medium leading-snug">{setName(s)}</p>
+                        {sc && sc.best_pct != null && (
+                          <p className={cn("mt-1 text-xs font-medium tabular-nums", passed ? "text-success" : "text-warning")}>
+                            ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
+                          </p>
+                        )}
+                      </div>
+                      {n != null && <span className="shrink-0 rounded-full bg-success/15 px-2.5 py-0.5 text-xs font-medium tabular-nums text-success">{n} ข้อ</span>}
+                    </div>
+                    {/* action tray: practice is always there, scoring only when the teacher set it up for this room */}
+                    <div className="space-y-1.5 bg-muted px-3.5 py-2.5">
+                      <div className="flex gap-2">
+                        <button type="button" onClick={() => onOpen(s, "practice")} className="tappable h-10 flex-1 rounded-full bg-card text-sm font-medium shadow-card hover:bg-secondary">
+                          ฝึก
+                        </button>
+                        {sc && (
+                          <button
+                            type="button"
+                            disabled={!canScore}
+                            onClick={() => (sc.duration_minutes && !sc.open_attempt_id ? setConfirmTimed({ set: s, minutes: sc.duration_minutes }) : onOpen(s, "scored"))}
+                            className="tappable h-10 flex-1 rounded-full bg-accent text-sm font-medium text-accent-foreground disabled:bg-secondary disabled:text-muted-foreground"
+                          >
+                            {sc.open_attempt_id && canScore ? "ทำต่อ" : "เก็บคะแนน"}
+                          </button>
+                        )}
+                      </div>
+                      {note && <p className="text-center text-xs tabular-nums text-muted-foreground">{note}</p>}
+                    </div>
                   </li>
                 );
               })}
@@ -1125,19 +1131,31 @@ function PracticeHome({
           )}
         </div>
       )}
+      <Modal
+        open={!!confirmTimed}
+        onOpenChange={(o) => !o && setConfirmTimed(null)}
+        title={`เริ่มจับเวลา ${confirmTimed?.minutes ?? ""} นาที?`}
+        description="เริ่มแล้วออกไปพักไม่ได้ นาฬิกาเดินต่อแม้ปิดหน้านี้ หมดเวลาระบบจะส่งคำตอบที่ตอบไว้ให้ และนับเป็น 1 ครั้งของวันนี้"
+        centered
+        footer={
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setConfirmTimed(null)}>ยกเลิก</Button>
+            <Button className="flex-1" onClick={() => { const t = confirmTimed; setConfirmTimed(null); if (t) onOpen(t.set, "scored"); }}>เริ่มทำ</Button>
+          </div>
+        }
+      >
+        {null}
+      </Modal>
     </div>
   );
 }
 
-/** A set with a score config for this student's room first asks which mode; every other set goes straight to practice. */
-function TakePractice({ student, set, onExit }: { student: Student; set: PracticeSet; onExit: () => void }) {
+/** The student picks the mode on the subject list (ฝึก / เก็บคะแนน); a set without a score config for their room can only be practiced. */
+function TakePractice({ student, set, mode, onExit }: { student: Student; set: PracticeSet; mode: "practice" | "scored"; onExit: () => void }) {
   const { data: configs, isLoading } = useMyPracticeScoreConfigs();
-  const [mode, setMode] = useState<"practice" | "scored" | null>(null);
-  const cfg = configs?.find((c) => c.set_id === set.id);
   if (isLoading) return <Skeleton className="mx-auto h-40 w-full max-w-xl" />;
-  if (!cfg) return <PracticeFlow student={student} set={set} mode="practice" cfg={null} onExit={onExit} onModes={onExit} />;
-  if (!mode) return <ModePicker cfg={cfg} name={set.title ?? "แบบฝึกหัด"} onPick={setMode} onExit={onExit} />;
-  return <PracticeFlow student={student} set={set} mode={mode} cfg={cfg} onExit={onExit} onModes={() => setMode(null)} />;
+  const cfg = configs?.find((c) => c.set_id === set.id) ?? null;
+  return <PracticeFlow student={student} set={set} mode={cfg ? mode : "practice"} cfg={cfg} onExit={onExit} />;
 }
 
 const windowNote = (c: PracticeScoreMine, w: ReturnType<typeof scoreWindow>) => {
@@ -1149,61 +1167,26 @@ const windowNote = (c: PracticeScoreMine, w: ReturnType<typeof scoreWindow>) => 
   return c.closes_at ? `ปิดรับ ${at(c.closes_at)}` : `เหลือ ${c.attempts_per_day - c.used_today} ครั้งวันนี้`;
 };
 
-function ModePicker({ cfg, name, onPick, onExit }: { cfg: PracticeScoreMine; name: string; onPick: (m: "practice" | "scored") => void; onExit: () => void }) {
-  const w = scoreWindow(cfg);
-  const canScore = w === "open" && (!!cfg.open_attempt_id || cfg.used_today < cfg.attempts_per_day);
-  const passed = cfg.best_pct != null && cfg.best_pct >= cfg.pass_pct;
-  return (
-    <div className="mx-auto w-full max-w-xl space-y-3">
-      <p className="text-sm font-semibold">{name}</p>
-      <button type="button" onClick={() => onPick("practice")} className="tappable w-full rounded-2xl bg-card p-4 text-left shadow-card ring-1 ring-border hover:bg-muted">
-        <p className="text-[15px] font-semibold">ฝึกซ้อม</p>
-        <p className="mt-0.5 text-xs text-muted-foreground">ไม่นับคะแนน ทำซ้ำได้ไม่จำกัด เห็นเฉลยทุกข้อทันที สุ่ม {cfg.question_count} ข้อ</p>
-      </button>
-      <button
-        type="button"
-        disabled={!canScore}
-        onClick={() => onPick("scored")}
-        className={cn("tappable w-full rounded-2xl p-4 text-left ring-1", canScore ? "bg-accent-soft ring-accent/40 hover:bg-accent-soft/70" : "bg-muted ring-border opacity-70")}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-[15px] font-semibold">เก็บคะแนน</p>
-          {cfg.best_pct != null && (
-            <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>
-              ดีที่สุด {Math.round(cfg.best_pct)}% · {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
-            </span>
-          )}
-        </div>
-        <p className="mt-0.5 text-xs text-muted-foreground">นับเข้าคะแนนเก็บ สุ่ม {cfg.question_count} ข้อ ผ่านเมื่อได้ ≥ {cfg.pass_pct}% ใช้ครั้งที่ดีที่สุด</p>
-        <p className="mt-1 text-xs font-medium tabular-nums">{windowNote(cfg, w)}</p>
-      </button>
-      <Button variant="outline" className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
-    </div>
-  );
-}
-
 function PracticeFlow({
   student,
   set,
   mode,
   cfg,
   onExit,
-  onModes,
 }: {
   student: Student;
   set: PracticeSet;
   mode: "practice" | "scored";
   cfg: PracticeScoreMine | null;
   onExit: () => void;
-  /** Back to the mode picker (or the list when the set has no scored mode). */
-  onModes: () => void;
 }) {
-  const { data: setQuestions = [] } = usePracticeSetQuestions(set.id);
+  const { data: setQuestions = [], isLoading: loadingQuestions } = usePracticeSetQuestions(set.id);
   const { data: pastAttempts = [] } = useMyPracticeAttempts(set.id, student.id);
   const startOrResume = useStartOrResumePracticeAttempt();
   const startScored = useStartScoredAttempt();
   const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
   const [round, setRound] = useState(0);
+  const [startError, setStartError] = useState<string | null>(null);
   const toast = useToast();
   const scored = mode === "scored" && !!cfg;
 
@@ -1214,17 +1197,26 @@ function PracticeFlow({
         onSuccess: setAttempt,
         onError: (e) => {
           toast(e.message, "error");
-          onModes();
+          onExit();
         },
       });
       return;
     }
     startOrResume.mutate(
       { setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: cfg?.question_count },
-      { onSuccess: setAttempt, onError: () => toast("เริ่มฝึกไม่สำเร็จ", "error") },
+      { onSuccess: setAttempt, onError: (e) => { setStartError(e.message || "เริ่มฝึกไม่สำเร็จ"); toast("เริ่มฝึกไม่สำเร็จ", "error"); } },
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setQuestions.length, round]);
+
+  if (!attempt && (startError || (!loadingQuestions && setQuestions.length === 0))) {
+    return (
+      <div className="mx-auto max-w-xl space-y-3">
+        <EmptyState title={startError ? "เริ่มฝึกไม่สำเร็จ" : "ชุดนี้ยังไม่มีโจทย์"} description={startError ?? "ครูยังไม่ได้เพิ่มโจทย์ในหัวข้อนี้"} />
+        <Button variant="outline" className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
+      </div>
+    );
+  }
 
   if (!attempt) {
     return (
@@ -1252,7 +1244,7 @@ function PracticeFlow({
     // the submit refreshed the list: take the graded copy (the one in state only knows it is submitted)
     const graded = pastAttempts.find((a) => a.id === attempt.id) ?? attempt;
     return scored ? (
-      <ScoredSummary attempt={graded} cfg={cfg!} onModes={onModes} onExit={onExit} />
+      <ScoredSummary attempt={graded} cfg={cfg!} onExit={onExit} />
     ) : (
       <AttemptSummary
         attempt={graded}
@@ -1271,7 +1263,7 @@ function PracticeFlow({
 }
 
 /** After a scored attempt: the share and pass mark only — no per-question verdict. */
-function ScoredSummary({ attempt, cfg, onModes, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onModes: () => void; onExit: () => void }) {
+function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onExit: () => void }) {
   const { data: mine } = useMyPracticeScoreConfigs();
   const now = mine?.find((c) => c.id === cfg.id) ?? cfg;
   const pct = attempt.max_score ? Math.round(((attempt.score ?? 0) / attempt.max_score) * 100) : 0;
@@ -1287,10 +1279,7 @@ function ScoredSummary({ attempt, cfg, onModes, onExit }: { attempt: PracticeAtt
           {best != null && `คะแนนที่ใช้ (ดีที่สุด) ${best}% · `}ใช้ไปแล้ว {now.used_today}/{cfg.attempts_per_day} ครั้งวันนี้
         </p>
       </Card>
-      <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={onExit}>กลับไปหน้ารายการ</Button>
-        <Button className="flex-1" onClick={onModes}>เลือกโหมดอีกครั้ง</Button>
-      </div>
+      <Button variant="outline" className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
     </div>
   );
 }
@@ -1307,122 +1296,88 @@ function PracticeRunner({
   onSubmitted: (a: PracticeAttempt) => void;
   onExit: () => void;
 }) {
-  const { data: questions = [] } = useExamQuestionsByIds(
-    attempt.question_order,
-  );
+  const { data: questions = [] } = useExamQuestionsByIds(attempt.question_order);
   const { data: answers } = usePracticeAttemptAnswers(attempt.id);
   const saveAnswer = useSavePracticeAnswer();
   const submit = useSubmitPracticeAttempt();
   const toast = useToast();
+  // Timed scored try: the server froze the deadline on the attempt; the clock keeps running while the page is closed (see practice_score_start).
+  const deadline = scored && attempt.expires_at ? Date.parse(attempt.expires_at) : null;
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (deadline === null) return;
+    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(t);
+  }, [deadline]);
+  const remainingSec = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
+  const totalSec = deadline === null ? null : Math.round((deadline - Date.parse(attempt.started_at)) / 1000);
+  const timeUp = remainingSec === 0;
+  // Typed text is shown from here so the box does not wait for the server round trip; the server still grades every change.
+  const [typed, setTyped] = useState<Record<string, string>>({});
 
-  const orderedQuestions = attempt.question_order
+  const ordered = attempt.question_order
     .map((id) => questions.find((q) => q.id === id))
     .filter((q): q is NonNullable<typeof q> => !!q);
-  const answeredCount = orderedQuestions.filter((q) =>
-    answers?.has(q.id),
-  ).length;
+
+  // out of time: hand in what is saved (once)
+  useEffect(() => {
+    if (timeUp && !submit.isPending && !submit.isSuccess) doSubmit();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeUp]);
+
+  if (questions.length === 0) return <PageSpinner />;
+
+  // Same exam page as สอบออนไลน์ (ExamPaper); in practice mode each answer also carries its instant verdict.
+  const paperQuestions: PaperQuestion[] = ordered.map((q) => {
+    const ans = answers?.get(q.id);
+    const isShort = q.question_type === "short_answer";
+    const key = isShort ? q.correct_answer : q.choices.find((c) => c.is_correct)?.label_json;
+    return {
+      id: q.id,
+      prompt: <QuestionPromptView value={q.prompt_json} />,
+      choices: isShort ? undefined : q.choices.map((c) => ({ id: c.id, label: <QuestionPromptView value={c.label_json} /> })),
+      live:
+        scored || !ans || ans.is_correct == null
+          ? undefined
+          : {
+              right: ans.is_correct,
+              title: ans.is_correct ? "ถูกต้อง" : "ยังไม่ถูก ลองอีกครั้งได้",
+              note: ans.is_correct || !key ? undefined : <>เฉลย: {isShort ? String(key) : <QuestionPromptView value={key as never} />}</>,
+            },
+    };
+  });
+  const paperAnswers = Object.fromEntries(
+    ordered.map((q) => {
+      const a = answers?.get(q.id);
+      return [q.id, { choiceId: a?.choice_id ?? null, text: typed[q.id] ?? a?.short_answer ?? "" }];
+    }),
+  );
 
   function doSubmit() {
     submit.mutate(attempt.id, {
       onSuccess: () => onSubmitted({ ...attempt, status: "submitted" }),
-      onError: () => toast("ส่งไม่สำเร็จ", "error"),
+      // past the deadline the server may have closed the try already: that is a submitted try, not a failure
+      onError: () => (timeUp ? onSubmitted({ ...attempt, status: "submitted" }) : toast("ส่งไม่สำเร็จ", "error")),
     });
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-3 pb-4">
-      <div className="sticky top-0 z-10 -mx-3 flex items-center justify-between bg-background/95 px-3 py-2 backdrop-blur">
-        <p className="text-xs text-muted-foreground">
-          ตอบแล้ว {answeredCount}/{orderedQuestions.length} ข้อ
-        </p>
-      </div>
-
-      {orderedQuestions.map((q, i) => {
-        const answer = answers?.get(q.id);
-        const answered = !!answer;
-        return (
-          <Card
-            key={q.id}
-            className={cn(
-              "space-y-2 text-sm",
-              answered &&
-                !scored &&
-                (answer.is_correct
-                  ? "border-success/40"
-                  : "border-destructive/40"),
-            )}
-          >
-            <div className="font-medium">
-              {i + 1}. <QuestionPromptView value={q.prompt_json} />
-            </div>
-            {q.question_type === "short_answer" ? (
-              <Input
-                value={answer?.short_answer ?? ""}
-                onChange={(e) =>
-                  saveAnswer.mutate({
-                    attempt_id: attempt.id,
-                    question_id: q.id,
-                    choice_id: null,
-                    short_answer: e.target.value,
-                  })
-                }
-                placeholder="พิมพ์คำตอบ"
-              />
-            ) : (
-              <div className="space-y-1.5">
-                {q.choices.map((c) => (
-                  <label key={c.id} className="flex items-center gap-2 text-xs">
-                    <input
-                      type="radio"
-                      name={q.id}
-                      checked={answer?.choice_id === c.id}
-                      onChange={() =>
-                        saveAnswer.mutate({
-                          attempt_id: attempt.id,
-                          question_id: q.id,
-                          choice_id: c.id,
-                          short_answer: null,
-                        })
-                      }
-                    />
-                    <QuestionPromptView value={c.label_json} />
-                  </label>
-                ))}
-              </div>
-            )}
-            {answered && !scored && (
-              <p
-                className={cn(
-                  "text-xs",
-                  answer.is_correct ? "text-success" : "text-destructive",
-                )}
-              >
-                {answer.is_correct ? "ถูกต้อง" : "ยังไม่ถูก ลองอีกครั้งได้"}
-                {q.question_type === "short_answer" &&
-                  !answer.is_correct &&
-                  ` — เฉลย: ${q.correct_answer}`}
-                {q.question_type !== "short_answer" &&
-                  !answer.is_correct &&
-                  ` — เฉลย: ${q.choices.find((c) => c.is_correct)?.label ?? "—"}`}
-              </p>
-            )}
-          </Card>
-        );
-      })}
-
-      <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={onExit}>
-          {scored ? "ออกไปก่อน (กลับมาทำต่อได้ ชุดข้อเดิม)" : "ออกไปก่อน (ทำต่อได้ภายหลัง)"}
-        </Button>
-        <Button
-          className="flex-1"
-          onClick={doSubmit}
-          disabled={submit.isPending}
-        >
-          เสร็จแล้ว
-        </Button>
-      </div>
-    </div>
+    <ExamPaper
+      questions={paperQuestions}
+      answers={paperAnswers}
+      onChoice={(qid, cid) => saveAnswer.mutate({ attempt_id: attempt.id, question_id: qid, choice_id: cid, short_answer: null })}
+      onText={(qid, text) => {
+        setTyped((t) => ({ ...t, [qid]: text }));
+        saveAnswer.mutate({ attempt_id: attempt.id, question_id: qid, choice_id: null, short_answer: text });
+      }}
+      onSubmit={doSubmit}
+      submitting={submit.isPending}
+      onLeave={onExit}
+      leaveLabel={scored ? "ออกไปก่อน (ทำต่อได้ ชุดข้อเดิม)" : "ออกไปก่อน (ทำต่อได้ภายหลัง)"}
+      hideLeave={deadline !== null}
+      remainingSec={remainingSec}
+      totalSec={totalSec}
+    />
   );
 }
 

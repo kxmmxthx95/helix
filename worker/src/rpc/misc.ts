@@ -1,7 +1,7 @@
 import type { Sql } from "../api/compile";
 import { toApiRow } from "../api/convert";
 import { NOW, fail } from "./common";
-import { syncStatements } from "./practice-score";
+import { finalizeExpired, syncStatements } from "./practice-score";
 import type { Ctx, Rpc } from "./index";
 
 /** Small RPCs: staff attendance, notifications opt-in, push subscriptions, document review, practice exams, duty/cover lists. */
@@ -67,6 +67,7 @@ export const misc: Record<string, Rpc> = {
   /** Student's answer in a practice round: saved and graded at once; returns the stored row. */
   async save_practice_answer(c) {
     const attempt = s(c, "p_attempt_id"), question = s(c, "p_question_id");
+    await finalizeExpired(c, { attemptId: attempt }); // answers after the deadline are refused: the try is closed with what it had
     if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`, attempt, c.who.uid))) fail("attempt not found, not yours, or already submitted");
     const right = `CASE WHEN q.question_type = 'short_answer' THEN paa.short_answer IS NOT NULL AND lower(trim(paa.short_answer)) = lower(trim(q.correct_answer))
                         ELSE EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = paa.choice_id AND c.is_correct) END`;

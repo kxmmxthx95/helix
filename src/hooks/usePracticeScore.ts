@@ -57,7 +57,7 @@ export function useSavePracticeScorePreset() {
   return useMutation({
     mutationFn: async (d: PracticeScorePresetDraft): Promise<string> => {
       const { data, error } = await supabase.rpc("practice_score_preset_save", {
-        p_name: d.name, p_question_count: d.question_count, p_max_score: d.max_score, p_attempts_per_day: d.attempts_per_day, p_pass_pct: d.pass_pct, p_opens_at: d.opens_at, p_closes_at: d.closes_at,
+        p_name: d.name, p_question_count: d.question_count, p_max_score: d.max_score, p_attempts_per_day: d.attempts_per_day, p_pass_pct: d.pass_pct, p_duration_minutes: d.duration_minutes, p_opens_at: d.opens_at, p_closes_at: d.closes_at,
       });
       if (error) throw error;
       return data;
@@ -87,6 +87,7 @@ export type PracticeScoreDraft = {
   attemptsPerDay: number;
   passPct: number;
   maxScore: number;
+  durationMinutes: number | null;
 };
 
 export function useSavePracticeScoreConfig() {
@@ -103,6 +104,7 @@ export function useSavePracticeScoreConfig() {
         p_attempts_per_day: d.attemptsPerDay,
         p_pass_pct: d.passPct,
         p_max_score: d.maxScore,
+        p_duration_minutes: d.durationMinutes,
       });
       if (error) throw error;
       return data;
