@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { ChevronBack } from "@/components/icons";
 import { useToast } from "@/components/Toast";
@@ -39,7 +40,8 @@ const cardName = (c: Card) => `${c.c === "w" ? "" : NAME[c.c] + " "}${c.k === "S
 
 // ---- the table: full-screen scene with its own top bar (the student shell's chrome would break the game feel) ----
 export function Table({ title, onBack, right, children }: { title: ReactNode; onBack: () => void; right?: ReactNode; children: ReactNode }) {
-  return (
+  // portal to <body>: inside the teacher shell the page sits in a stacking context below the shell's header, which would cover the top bar
+  return createPortal(
     <div className="uno uno-bg fixed inset-0 z-[100] flex flex-col overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
       <header className="mx-auto flex w-full max-w-[34rem] items-center gap-2 pb-2 pt-1">
         <button type="button" aria-label="ย้อนกลับ" onClick={onBack} className="uno-btn grid h-10 w-10 shrink-0 place-items-center" style={BTN("#fff8e7")}>
@@ -49,7 +51,8 @@ export function Table({ title, onBack, right, children }: { title: ReactNode; on
         {right}
       </header>
       <div className="relative mx-auto flex min-h-0 w-full max-w-[34rem] flex-1 flex-col gap-2.5">{children}</div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
