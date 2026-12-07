@@ -253,6 +253,18 @@ export function useSetPracticeSetQuestions() {
   });
 }
 
+/** ฝึก draws this many random questions per try; null = every question. Takes effect on the next try (an open one keeps its order). */
+export function useSetPracticeDrawCount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ setId, count }: { setId: string; count: number | null }) => {
+      const { error } = await supabase.from("practice_sets").update({ practice_draw_count: count }).eq("id", setId);
+      if (error) throw error;
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["practice_sets"] }),
+  });
+}
+
 export function useDeletePracticeSet() {
   const qc = useQueryClient();
   return useMutation({

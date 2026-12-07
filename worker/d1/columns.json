@@ -2673,6 +2673,10 @@
   {
    "col": "topic_id",
    "kind": "text"
+  },
+  {
+   "col": "practice_draw_count",
+   "kind": "int"
   }
  ],
  "premises_exit_requests": [

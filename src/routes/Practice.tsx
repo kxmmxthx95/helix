@@ -54,6 +54,7 @@ import {
   usePracticeTopicsByIds,
   useTopicPracticeCounts,
   useSavePracticeAnswer,
+  useSetPracticeDrawCount,
   useSetPracticeSetQuestions,
   useStartOrResumePracticeAttempt,
   useSubmitPracticeAttempt,
@@ -643,6 +644,9 @@ function SetDetail({
       : null;
   const [pageSize, setPageSize] = useState(() => Number(localStorage.getItem(PAGE_SIZE_KEY)) || 10);
   const [page, setPage] = useState(0);
+  const [drawOpen, setDrawOpen] = useState(false);
+  const [drawDraft, setDrawDraft] = useState("");
+  const setDraw = useSetPracticeDrawCount();
   const [addingQuestion, setAddingQuestion] = useState(autoAdd);
   const [editingQuestion, setEditingQuestion] =
     useState<ExamQuestionWithChoices | null>(null);
@@ -681,10 +685,51 @@ function SetDetail({
             {avgScore != null && ` · เฉลี่ย ${avgScore} คะแนน`}
           </p>
         </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setDrawDraft(set.practice_draw_count ? String(set.practice_draw_count) : "");
+            setDrawOpen(true);
+          }}
+        >
+          {set.practice_draw_count ? `สุ่ม ${set.practice_draw_count} ข้อ` : "ตั้งค่าการสุ่ม"}
+        </Button>
         <Button size="sm" onClick={() => setAddingQuestion(true)}>
           <Plus className="h-3 w-3" /> เพิ่มโจทย์
         </Button>
       </div>
+
+      <Modal
+        open={drawOpen}
+        onOpenChange={setDrawOpen}
+        title="ตั้งค่าการสุ่มโจทย์ (โหมดฝึก)"
+        description="นักเรียนฝึกแต่ละรอบจะได้โจทย์สุ่มกี่ข้อจากชุดนี้ เว้นว่างไว้ = ทำครบทุกข้อ มีผลกับรอบฝึกถัดไป ไม่กระทบโหมดเก็บคะแนน"
+        footer={
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setDrawOpen(false)}>ยกเลิก</Button>
+            <Button
+              className="flex-1"
+              disabled={setDraw.isPending}
+              onClick={() => {
+                const n = Math.floor(Number(drawDraft));
+                setDraw.mutate(
+                  { setId: set.id, count: drawDraft.trim() && n > 0 ? n : null },
+                  { onSuccess: () => setDrawOpen(false), onError: () => toast("บันทึกไม่สำเร็จ", "error") },
+                );
+              }}
+            >
+              บันทึก
+            </Button>
+          </div>
+        }
+      >
+        <label className="flex items-center gap-2 text-sm">
+          สุ่ม
+          <Input type="number" min={1} inputMode="numeric" className="w-24" value={drawDraft} onChange={(e) => setDrawDraft(e.target.value)} placeholder="ทั้งหมด" aria-label="จำนวนข้อที่สุ่มต่อรอบ" />
+          ข้อต่อรอบ (ชุดนี้มี {setQuestions.length} ข้อ)
+        </label>
+      </Modal>
 
       {me && (
         <QuestionSheet
@@ -1141,7 +1186,7 @@ function PracticeHome({
                             <div className="flex flex-wrap gap-1.5">
                               {openSub?.code && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(openSub.learning_area_id))}>{codesOf(openSub.id)}</span>}
                               {roomLabel && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
-                              {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{n} ข้อ</span>}
+                              {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{s.practice_draw_count && s.practice_draw_count < n ? `สุ่ม ${s.practice_draw_count} จาก ${n} ข้อ` : `${n} ข้อ`}</span>}
                             </div>
                           </div>
                           {sc && sc.best_pct != null && (
@@ -1292,7 +1337,7 @@ function PracticeFlow({
       return;
     }
     startOrResume
-      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: cfg?.question_count })
+      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: set.practice_draw_count ?? cfg?.question_count })
       .then(setAttempt, (e: Error) => {
         setStartError(e.message || "เริ่มฝึกไม่สำเร็จ");
         toast("เริ่มฝึกไม่สำเร็จ", "error");

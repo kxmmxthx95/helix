@@ -1002,6 +1002,8 @@ export type PracticeSet = {
   /** Self-serve filters this pull was drawn from — null on teacher-curated sets. */
   topic: string | null;
   difficulty: ExamQuestionDifficulty | null;
+  /** ฝึก draws this many random questions per try; null = all. Migration 0013. */
+  practice_draw_count: number | null;
   created_at: string;
 };
 
@@ -2041,7 +2043,7 @@ export type Database = {
       plan_lesson_subjects: Table<PlanLessonSubject, InsertOf<PlanLessonSubject, never>>;
       dept_overview_hidden_subjects: Table<DeptOverviewHiddenSubject, InsertOf<DeptOverviewHiddenSubject, "created_at">>;
       plan_topics: Table<PlanTopic, InsertOf<PlanTopic, "sort_order">>;
-      practice_sets: Table<PracticeSet, InsertOf<PracticeSet, "subject_id" | "title" | "topic_id" | "topic" | "difficulty">>;
+      practice_sets: Table<PracticeSet, InsertOf<PracticeSet, "subject_id" | "title" | "topic_id" | "topic" | "difficulty" | "practice_draw_count">>;
       practice_set_questions: Table<PracticeSetQuestion, PracticeSetQuestion>;
       practice_attempts: Table<
         PracticeAttempt,
