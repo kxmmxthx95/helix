@@ -348,19 +348,31 @@ export function ExamPaper({
         <div className={cn("lg:sticky lg:top-28", tab !== "overview" && "hidden lg:block")}>{overview}</div>
       </div>
 
-      <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-float lg:hidden">
-        {([["overview", "ภาพรวม", ListIcon], ["exam", "ข้อสอบ", DocumentTextIcon]] as const).map(([key, label, Icon]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            aria-current={tab === key}
-            className={cn("flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-xs font-medium", tab === key ? "bg-accent/10 text-accent" : "text-muted-foreground")}
-          >
-            <Icon className="h-5 w-5" />
-            {label}
-          </button>
-        ))}
+      {/* Phone tab switch: iOS segmented control floating above the content (translucent track, raised thumb on the active side). */}
+      <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-2 z-10 mt-auto flex justify-center pt-2 lg:hidden">
+        <div role="tablist" className="grid grid-cols-2 gap-0.5 rounded-full border border-border bg-card/80 p-1 shadow-float backdrop-blur-md">
+          {([["overview", "ภาพรวม", ListIcon], ["exam", "ข้อสอบ", DocumentTextIcon]] as const).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={tab === key}
+              onClick={() => setTab(key)}
+              className={cn(
+                "flex h-10 min-w-[8.5rem] items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors motion-reduce:transition-none",
+                tab === key ? "bg-foreground text-background" : "text-muted-foreground",
+              )}
+            >
+              <Icon className="h-[18px] w-[18px]" />
+              {label}
+              {key === "overview" && !review && unanswered > 0 && (
+                <span className={cn("min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold tabular-nums leading-5", tab === key ? "bg-background/20" : "bg-muted")} aria-label={`ยังไม่ตอบ ${unanswered} ข้อ`}>
+                  {unanswered}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
       </nav>
 
       {!review && (
