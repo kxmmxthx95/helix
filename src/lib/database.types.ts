@@ -1022,6 +1022,7 @@ export type PracticeAttempt = {
   score: number | null;
   config_id: string | null; // set on a scored attempt (โหมดเก็บคะแนน); null = plain practice
   max_score: number | null; // points of the drawn questions, scored attempts only
+  expires_at: string | null; // deadline of a timed scored attempt (0010); null = no limit
   created_at: string;
   updated_at: string;
 };
@@ -1035,6 +1036,7 @@ export type PracticeScoreConfig = {
   closes_at: string | null;
   attempts_per_day: number;
   pass_pct: number;
+  duration_minutes: number | null; // time limit per try, null = untimed (0010)
 };
 /** Teacher list row: the config plus the column it feeds, the set's pool size and how many students have scored / passed. */
 export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; pool: number; done: number; passed: number };
@@ -1046,6 +1048,7 @@ export type PracticeScorePreset = {
   max_score: number | null;
   attempts_per_day: number | null;
   pass_pct: number | null;
+  duration_minutes: number | null;
   opens_at: string | null;
   closes_at: string | null;
 };
@@ -2040,7 +2043,7 @@ export type Database = {
       practice_set_questions: Table<PracticeSetQuestion, PracticeSetQuestion>;
       practice_attempts: Table<
         PracticeAttempt,
-        InsertOf<PracticeAttempt, "started_at" | "submitted_at" | "status" | "question_order" | "score" | "config_id" | "max_score">
+        InsertOf<PracticeAttempt, "started_at" | "submitted_at" | "status" | "question_order" | "score" | "config_id" | "max_score" | "expires_at">
       >;
       practice_attempt_answers: Table<
         PracticeAttemptAnswer,
@@ -2202,7 +2205,7 @@ export type Database = {
         Returns: void;
       };
       practice_score_save: {
-        Args: { p_id?: string | null; p_assignment_id: string; p_set_id: string; p_question_count: number; p_opens_at: string | null; p_closes_at: string | null; p_attempts_per_day: number; p_pass_pct: number; p_max_score: number };
+        Args: { p_id?: string | null; p_assignment_id: string; p_set_id: string; p_question_count: number; p_opens_at: string | null; p_closes_at: string | null; p_attempts_per_day: number; p_pass_pct: number; p_max_score: number; p_duration_minutes: number | null };
         Returns: string;
       };
       practice_score_copy: { Args: { p_id: string; p_assignment_ids: string[] }; Returns: number };
@@ -2211,7 +2214,7 @@ export type Database = {
       practice_score_mine: { Args: Record<string, never>; Returns: PracticeScoreMine[] };
       practice_score_preset_list: { Args: Record<string, never>; Returns: PracticeScorePreset[] };
       practice_score_preset_save: {
-        Args: { p_name: string; p_question_count: number | null; p_max_score: number | null; p_attempts_per_day: number | null; p_pass_pct: number | null; p_opens_at: string | null; p_closes_at: string | null };
+        Args: { p_name: string; p_question_count: number | null; p_max_score: number | null; p_attempts_per_day: number | null; p_pass_pct: number | null; p_duration_minutes: number | null; p_opens_at: string | null; p_closes_at: string | null };
         Returns: string;
       };
       practice_score_preset_delete: { Args: { p_id: string }; Returns: void };

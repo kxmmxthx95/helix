@@ -2502,6 +2502,10 @@
   {
    "col": "max_score",
    "kind": "real"
+  },
+  {
+   "col": "expires_at",
+   "kind": "ts"
   }
  ],
  "practice_score_configs": [
@@ -2557,6 +2561,10 @@
    "col": "updated_at",
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "duration_minutes",
+   "kind": "int"
   }
  ],
  "practice_score_presets": [
@@ -2606,6 +2614,10 @@
    "col": "updated_at",
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "duration_minutes",
+   "kind": "int"
   }
  ],
  "practice_set_questions": [

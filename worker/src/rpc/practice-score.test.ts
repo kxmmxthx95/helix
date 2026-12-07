@@ -110,6 +110,12 @@ describe("practice score presets (teacher)", () => {
     expect((await rpc("practice_score_preset_list", teacher)).data).toEqual([]);
   });
 
+  it("keeps the time limit as one of the optional values", async () => {
+    await rpc("practice_score_preset_save", teacher, { ...P, p_attempts_per_day: null, p_pass_pct: null, p_duration_minutes: 15 });
+    expect((await rpc("practice_score_preset_list", teacher)).data).toMatchObject([{ duration_minutes: 15, attempts_per_day: null }]);
+    expect((await rpc("practice_score_preset_save", teacher, { ...P, p_duration_minutes: 0 })).ok).toBe(false);
+  });
+
   it("deletes only the caller's own preset", async () => {
     const id = (await rpc("practice_score_preset_save", teacher, P)).data as string;
     await rpc("practice_score_preset_delete", outsider, { p_id: id });
@@ -185,6 +191,60 @@ describe("scored attempts (student)", () => {
     const r = (await rpc("practice_score_students", teacher, { p_config_id: cfg })).data;
     expect(r).toMatchObject([{ student_id: "s1", attempts: 1, best_pct: 0, in_progress: 0 }]);
     expect((await rpc("practice_score_students", stu, { p_config_id: cfg })).ok).toBe(false); // classmates never see results
+  });
+
+  describe("time limit", () => {
+    const timed = (extra: object = {}) => rpc("practice_score_save", teacher, { ...SAVE, p_duration_minutes: 20, ...extra });
+
+    it("saves the limit, rejects a bad one, and freezes the deadline on the attempt (capped at the window close)", async () => {
+      expect((await timed({ p_duration_minutes: 0 })).ok).toBe(false);
+      expect((await timed({ p_duration_minutes: 601 })).ok).toBe(false);
+      expect((await timed()).ok).toBe(true);
+      expect((await rpc("practice_score_list", teacher, { p_assignment_id: "ta" })).data[0].duration_minutes).toBe(20);
+      expect((await rpc("practice_score_mine", stu)).data[0].duration_minutes).toBe(20);
+      const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+      expect(Date.parse(a.expires_at) - Date.now()).toBeGreaterThan(19 * 60_000);
+      expect(Date.parse(a.expires_at) - Date.now()).toBeLessThanOrEqual(20 * 60_000);
+      // editing the limit does not move a running clock
+      await timed({ p_duration_minutes: 5 });
+      expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).data.expires_at).toBe(a.expires_at);
+      // the window close caps a new attempt
+      run("DELETE FROM practice_attempts");
+      const closes = new Date(Date.now() + 2 * 60_000).toISOString();
+      await timed({ p_closes_at: closes });
+      expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).data.expires_at).toBe(closes);
+    });
+
+    it("an untimed set has no deadline", async () => {
+      const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+      expect(a.expires_at).toBeNull();
+    });
+
+    it("refuses answers after the deadline and closes the try with what it had, feeding the gradebook", async () => {
+      await timed();
+      const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+      const q = a.question_order[0] as string;
+      ins("exam_question_choices", { id: "ok", question_id: q, is_correct: 1 });
+      expect((await rpc("save_practice_answer", stu, { p_attempt_id: a.id, p_question_id: q, p_choice_id: "ok", p_short_answer: null })).ok).toBe(true);
+      run("UPDATE practice_attempts SET expires_at = ? WHERE id = ?", new Date(Date.now() - 1000).toISOString(), a.id);
+      const late = await rpc("save_practice_answer", stu, { p_attempt_id: a.id, p_question_id: a.question_order[1], p_choice_id: null, p_short_answer: "x" });
+      expect(late.ok).toBe(false);
+      expect(rows("SELECT status, score FROM practice_attempts")[0]).toMatchObject({ status: "submitted" });
+      expect(rows("SELECT score FROM student_item_scores")[0]!.score).toBeGreaterThan(0);
+      expect(rows("SELECT count(*) n FROM practice_attempt_answers")[0]!.n).toBe(1);
+    });
+
+    it("looking at the lists closes timed-out tries too, and the daily limit still counts them", async () => {
+      await timed({ p_attempts_per_day: 1 });
+      const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+      run("UPDATE practice_attempts SET expires_at = ? WHERE id = ?", new Date(Date.now() - 1000).toISOString(), a.id);
+      const mine = (await rpc("practice_score_mine", stu)).data[0];
+      expect(mine).toMatchObject({ open_attempt_id: null, used_today: 1 });
+      expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).message).toContain("ครบจำนวนครั้ง");
+      // the teacher's sheet sees it as tried (not "doing")
+      const b = (await rpc("practice_score_students", teacher, { p_config_id: cfg })).data;
+      expect(b[0]).toMatchObject({ attempts: 1, in_progress: 0 });
+    });
   });
 
   it("a locked term keeps the attempt but leaves the gradebook alone", async () => {

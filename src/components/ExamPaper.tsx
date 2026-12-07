@@ -28,6 +28,8 @@ export type PaperQuestion = {
   correctAnswer?: string | null;
   /** Review only: "ได้ 1/1 คะแนน". */
   points?: string;
+  /** Practice only: the instant verdict of the answer just given (the exam itself checks nothing). `title` heads the status box, `note` is the key shown when wrong. */
+  live?: { right: boolean; title: string; note?: React.ReactNode };
 };
 export type PaperAnswer = { choiceId: string | null; text: string };
 
@@ -48,6 +50,7 @@ export function ExamPaper({
   submitting,
   onLeave,
   leaveLabel,
+  hideLeave,
   review,
 }: {
   questions: PaperQuestion[];
@@ -65,6 +68,8 @@ export function ExamPaper({
   submitting?: boolean;
   onLeave: () => void;
   leaveLabel: string;
+  /** No "leave for now" while the clock runs (a timed scored practice): only submit is offered. */
+  hideLeave?: boolean;
   /** Read-only review of a finished attempt; `scoreLabel` replaces the timer. */
   review?: { scoreLabel: string };
 }) {
@@ -93,9 +98,13 @@ export function ExamPaper({
         : x.verdict === "wrong"
           ? "bg-destructive"
           : "bg-border"
-      : isAnswered(answers[x.id])
-        ? "bg-accent"
-        : "bg-border";
+      : x.live
+        ? x.live.right
+          ? "bg-success"
+          : "bg-destructive"
+        : isAnswered(answers[x.id])
+          ? "bg-accent"
+          : "bg-border";
   const cellTone = (x: PaperQuestion) =>
     review
       ? x.verdict === "right"
@@ -103,9 +112,13 @@ export function ExamPaper({
         : x.verdict === "wrong"
           ? "border-destructive/40 bg-destructive/10 text-destructive"
           : "border-border bg-card text-muted-foreground"
-      : isAnswered(answers[x.id])
-        ? "border-accent/40 bg-accent/10 text-accent"
-        : "border-border bg-card text-muted-foreground";
+      : x.live
+        ? x.live.right
+          ? "border-success/40 bg-success/10 text-success"
+          : "border-destructive/40 bg-destructive/10 text-destructive"
+        : isAnswered(answers[x.id])
+          ? "border-accent/40 bg-accent/10 text-accent"
+          : "border-border bg-card text-muted-foreground";
 
   const overview = (
     <Card className="space-y-4">
@@ -133,7 +146,14 @@ export function ExamPaper({
         ) : (
           <>
             <span>ขาว = ยังไม่ตอบ</span>
-            <span className="text-accent">ฟ้า = ตอบแล้ว</span>
+            {questions.some((x) => x.live) ? (
+              <>
+                <span className="text-success">เขียว = ถูก</span>
+                <span className="text-destructive">แดง = ยังไม่ถูก</span>
+              </>
+            ) : (
+              <span className="text-accent">ฟ้า = ตอบแล้ว</span>
+            )}
           </>
         )}
       </div>
@@ -143,9 +163,11 @@ export function ExamPaper({
             ส่งคำตอบ
           </Button>
         )}
-        <Button type="button" variant={review ? "default" : "outline"} className="w-full" onClick={onLeave}>
-          {leaveLabel}
-        </Button>
+        {(review || !hideLeave) && (
+          <Button type="button" variant={review ? "default" : "outline"} className="w-full" onClick={onLeave}>
+            {leaveLabel}
+          </Button>
+        )}
       </div>
     </Card>
   );
@@ -225,12 +247,12 @@ export function ExamPaper({
               <div className="space-y-2.5" role={review ? "list" : "radiogroup"}>
                 {q.choices.map((c, ci) => {
                   const selected = a?.choiceId === c.id;
-                  const right = !!review && !!c.correct;
-                  const wrong = !!review && selected && !c.correct;
+                  const right = (!!review && !!c.correct) || (!review && selected && q.live?.right === true);
+                  const wrong = (!!review && selected && !c.correct) || (!review && selected && q.live?.right === false);
                   const rowClass = cn(
                     "flex items-start gap-3 rounded-2xl border border-border bg-card p-3 font-sarabun text-[15px] leading-snug transition-colors",
                     !review && "cursor-pointer active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
-                    !review && selected && "border-accent bg-accent/5",
+                    !review && selected && !q.live && "border-accent bg-accent/5",
                     right && "border-success/60 bg-success/10",
                     wrong && "border-destructive/60 bg-destructive/10",
                   );
@@ -239,7 +261,7 @@ export function ExamPaper({
                       aria-hidden
                       className={cn(
                         "flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-[13px] font-semibold text-muted-foreground",
-                        !review && selected && "border-accent bg-accent text-accent-foreground",
+                        !review && selected && !q.live && "border-accent bg-accent text-accent-foreground",
                         right && "border-success bg-success text-white",
                         wrong && "border-destructive bg-destructive text-white",
                       )}
@@ -274,30 +296,35 @@ export function ExamPaper({
                 readOnly={!!review}
               />
             )}
-            {review && q.verdict && (
-              <div
-                role="status"
-                className={cn(
-                  "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-sm",
-                  q.verdict === "right" ? "bg-success/10" : q.verdict === "wrong" ? "bg-destructive/10" : "bg-muted",
-                )}
-              >
-                <span
-                  aria-hidden
+            {(() => {
+              const verdict: Verdict | undefined = review ? q.verdict : q.live ? (q.live.right ? "right" : "wrong") : undefined;
+              if (!verdict) return null;
+              return (
+                <div
+                  role="status"
                   className={cn(
-                    "mt-px flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
-                    q.verdict === "right" ? "bg-success" : q.verdict === "wrong" ? "bg-destructive" : "bg-muted-foreground",
+                    "flex items-start gap-2.5 rounded-xl px-3 py-2.5 text-sm",
+                    verdict === "right" ? "bg-success/10" : verdict === "wrong" ? "bg-destructive/10" : "bg-muted",
                   )}
                 >
-                  {q.verdict === "right" ? "✓" : q.verdict === "wrong" ? "✕" : "–"}
-                </span>
-                <div>
-                  <p className="font-semibold">{q.verdict === "right" ? "ถูกต้อง" : q.verdict === "wrong" ? "ไม่ถูกต้อง" : "ไม่ได้ตอบ"}</p>
-                  {!q.choices && q.verdict !== "right" && q.correctAnswer && <p className="text-muted-foreground">เฉลย: {q.correctAnswer}</p>}
-                  {q.points && <p className="text-xs text-muted-foreground">{q.points}</p>}
+                  <span
+                    aria-hidden
+                    className={cn(
+                      "mt-px flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white",
+                      verdict === "right" ? "bg-success" : verdict === "wrong" ? "bg-destructive" : "bg-muted-foreground",
+                    )}
+                  >
+                    {verdict === "right" ? "✓" : verdict === "wrong" ? "✕" : "–"}
+                  </span>
+                  <div>
+                    <p className="font-semibold">{q.live ? q.live.title : verdict === "right" ? "ถูกต้อง" : verdict === "wrong" ? "ไม่ถูกต้อง" : "ไม่ได้ตอบ"}</p>
+                    {q.live?.note && <div className="text-muted-foreground">{q.live.note}</div>}
+                    {review && !q.choices && verdict !== "right" && q.correctAnswer && <p className="text-muted-foreground">เฉลย: {q.correctAnswer}</p>}
+                    {q.points && <p className="text-xs text-muted-foreground">{q.points}</p>}
+                  </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
           </Card>
           <div className="flex gap-2">
             <Button type="button" variant="outline" className="flex-1 border-border" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>

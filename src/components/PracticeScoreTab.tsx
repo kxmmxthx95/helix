@@ -264,6 +264,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
   const [perDay, setPerDay] = useState(String(row?.attempts_per_day ?? 1));
   const [pass, setPass] = useState(String(row?.pass_pct ?? 50));
   const [max, setMax] = useState(String(row?.max_score ?? 10));
+  const [minutes, setMinutes] = useState(row?.duration_minutes ? String(row.duration_minutes) : "");
   const { data: presets = [] } = usePracticeScorePresets();
   const delPreset = useDeletePracticeScorePreset();
   const [naming, setNaming] = useState(false);
@@ -275,13 +276,14 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
     if (p.max_score !== null) setMax(String(p.max_score));
     if (p.attempts_per_day !== null) setPerDay(String(p.attempts_per_day));
     if (p.pass_pct !== null) setPass(String(p.pass_pct));
+    if (p.duration_minutes !== null) setMinutes(String(p.duration_minutes));
     if (p.opens_at !== null) setOpens(toLocalInput(p.opens_at));
     if (p.closes_at !== null) setCloses(toLocalInput(p.closes_at));
   };
 
   const submit = () =>
     save.mutate(
-      { id: row?.id, assignmentId: assignment.id, setId: topic.set!.id, questionCount: Number(count), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max) },
+      { id: row?.id, assignmentId: assignment.id, setId: topic.set!.id, questionCount: Number(count), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max), durationMinutes: minutes.trim() === "" ? null : Number(minutes) },
       { onSuccess: onClose, onError: (e) => toast(e.message, "error") },
     );
 
@@ -325,6 +327,9 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
           <Field label="เกณฑ์ผ่าน (%)" required>
             <Input type="number" min={0} max={100} value={pass} onChange={(e) => setPass(e.target.value)} />
           </Field>
+          <Field label="จับเวลา (นาที)">
+            <Input type="number" min={1} max={600} placeholder="ไม่จำกัด" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          </Field>
         </FormSection>
         <FormSection title="ช่วงเวลารับคะแนน">
           <Field label="เปิดรับ">
@@ -335,14 +340,16 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
           </Field>
         </FormSection>
         <p className="px-1 text-xs text-muted-foreground">
-          เว้นว่างเปิดรับ = รับทันที เว้นว่างปิดรับ = ไม่กำหนด
+          เว้นว่างเปิดรับ = รับทันที เว้นว่างปิดรับ = ไม่กำหนด เว้นว่างจับเวลา = ไม่จำกัดเวลา
+          <br />
+          ชุดที่จับเวลา: นับตั้งแต่กดเริ่ม ออกไปพักไม่ได้ หมดเวลาระบบส่งคำตอบให้ และไม่เกินเวลาปิดรับ
           <br />
           คะแนนในสมุดคือครั้งที่ดีที่สุด คิดเป็นสัดส่วนของคะแนนเต็ม ส่วนเกณฑ์ผ่านใช้ดูผลเท่านั้น ไม่กระทบคะแนนที่บันทึก
         </p>
         <Button variant="ghost" size="sm" className="w-full text-accent hover:bg-accent-soft" onClick={() => setNaming(true)}>บันทึกค่านี้เป็น preset</Button>
       </div>
 
-      {naming && <PresetSaveSheet values={{ count, max, perDay, pass, opens, closes }} onClose={() => setNaming(false)} />}
+      {naming && <PresetSaveSheet values={{ count, max, perDay, pass, minutes, opens, closes }} onClose={() => setNaming(false)} />}
       <ConfirmDialog
         open={!!removing}
         title="ลบ preset นี้"
@@ -356,7 +363,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
 }
 
 /** Names a preset and picks which of the form's current values it keeps (dates are off by default: a fixed date rarely fits the next set). Same name overwrites. */
-function PresetSaveSheet({ values, onClose }: { values: { count: string; max: string; perDay: string; pass: string; opens: string; closes: string }; onClose: () => void }) {
+function PresetSaveSheet({ values, onClose }: { values: { count: string; max: string; perDay: string; pass: string; minutes: string; opens: string; closes: string }; onClose: () => void }) {
   const save = useSavePracticeScorePreset();
   const toast = useToast();
   const [name, setName] = useState("");
@@ -365,6 +372,7 @@ function PresetSaveSheet({ values, onClose }: { values: { count: string; max: st
     ["max", "คะแนนเต็ม", values.max, true],
     ["perDay", "ทำได้วันละ (ครั้ง)", values.perDay, true],
     ["pass", "เกณฑ์ผ่าน (%)", values.pass, true],
+    ["minutes", "จับเวลา (นาที)", values.minutes, true],
     ["opens", "เปิดรับ", values.opens, false],
     ["closes", "ปิดรับ", values.closes, false],
   ] as const;
@@ -375,7 +383,7 @@ function PresetSaveSheet({ values, onClose }: { values: { count: string; max: st
 
   const submit = () =>
     save.mutate(
-      { name: name.trim(), question_count: num("count"), max_score: num("max"), attempts_per_day: num("perDay"), pass_pct: num("pass"), opens_at: fromLocalInput(pick("opens")), closes_at: fromLocalInput(pick("closes")) },
+      { name: name.trim(), question_count: num("count"), max_score: num("max"), attempts_per_day: num("perDay"), pass_pct: num("pass"), duration_minutes: num("minutes"), opens_at: fromLocalInput(pick("opens")), closes_at: fromLocalInput(pick("closes")) },
       { onSuccess: () => { toast("บันทึก preset แล้ว"); onClose(); }, onError: (e) => toast(e.message, "error") },
     );
 
