@@ -52,7 +52,7 @@ export function useTopicPracticeCounts(topicIds: string[]) {
 }
 
 /** Topics by id — resolves a practice_set's displayed name (its topic's name) and its ผังการเรียน subject (for grouping topic-only sets) without a per-set query. */
-export type PracticeTopicInfo = { id: string; name: string; planSubjectId: string; planSubjectName: string; taggedSubjectIds: string[]; order: [number, number] };
+export type PracticeTopicInfo = { id: string; name: string; planSubjectId: string; planSubjectName: string; taggedSubjectIds: string[]; order: [number, number]; lessonId: string; lessonName: string };
 
 export function usePracticeTopicsByIds(topicIds: string[]) {
   return useQuery({
@@ -61,13 +61,15 @@ export function usePracticeTopicsByIds(topicIds: string[]) {
     queryFn: async (): Promise<PracticeTopicInfo[]> => {
       const { data, error } = await supabase
         .from("plan_topics")
-        .select("id,name,sort_order,plan_lessons(sort_order,subject_id,plan_subjects(name),plan_lesson_subjects(subject_id))")
+        .select("id,name,sort_order,plan_lessons(id,name,sort_order,subject_id,plan_subjects(name),plan_lesson_subjects(subject_id))")
         .in("id", topicIds);
       if (error) throw error;
-      type Row = { id: string; name: string; sort_order: number; plan_lessons: { sort_order: number; subject_id: string; plan_subjects: { name: string } | null; plan_lesson_subjects: { subject_id: string }[] } | null };
+      type Row = { id: string; name: string; sort_order: number; plan_lessons: { id: string; name: string; sort_order: number; subject_id: string; plan_subjects: { name: string } | null; plan_lesson_subjects: { subject_id: string }[] } | null };
       return (data as unknown as Row[]).map((t) => ({
         id: t.id,
         name: t.name,
+        lessonId: t.plan_lessons?.id ?? "",
+        lessonName: t.plan_lessons?.name ?? "",
         planSubjectId: t.plan_lessons?.subject_id ?? "",
         planSubjectName: t.plan_lessons?.plan_subjects?.name ?? "—",
         order: [t.plan_lessons?.sort_order ?? 0, t.sort_order],
@@ -353,6 +355,24 @@ export function useMyPracticeAttempts(setId: string | null, studentId: string | 
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
+    },
+  });
+}
+
+/** Which of these sets the student has finished at least once (any mode) — drives the "ฝึกแล้ว" state on the topic map. */
+export function useMyTriedSetIds(setIds: string[], studentId: string | null) {
+  return useQuery({
+    queryKey: ["practice_attempts", "tried", studentId, setIds],
+    enabled: !!studentId && setIds.length > 0,
+    queryFn: async (): Promise<Set<string>> => {
+      const { data, error } = await supabase
+        .from("practice_attempts")
+        .select("set_id")
+        .eq("student_id", studentId!)
+        .eq("status", "submitted")
+        .in("set_id", setIds);
+      if (error) throw error;
+      return new Set(data.map((r) => r.set_id));
     },
   });
 }

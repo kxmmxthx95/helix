@@ -914,7 +914,6 @@ function AppShellInner() {
         <header
           className={cn(
             "glass sticky top-0 z-20 shrink-0 pt-safe lg:hidden",
-            !isStudentHome && "border-b border-border",
           )}
         >
           {/* Title centered between the menu and the end slot; pt-safe on the header keeps it clear of the Dynamic Island */}
@@ -1042,7 +1041,6 @@ function AppShellInner() {
             <header
               className={cn(
                 "sticky top-0 z-20 hidden h-12 shrink-0 items-center bg-background lg:flex",
-                !isStudentHome && "border-b border-border",
               )}
             >
               {!isStudentHome && (

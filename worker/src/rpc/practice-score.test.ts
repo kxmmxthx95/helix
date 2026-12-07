@@ -125,6 +125,41 @@ describe("practice score presets (teacher)", () => {
   });
 });
 
+describe("hiding a lesson card from students", () => {
+  it("only the room's teacher flips it; only that room's students see it hidden; no row = shown", async () => {
+    ins("plan_subjects", { id: "psub" });
+    ins("plan_lessons", { id: "les", subject_id: "psub", grade_level_id: "g" });
+    const hide = { p_assignment_id: "ta", p_lesson_id: "les", p_hidden: true };
+    expect((await rpc("practice_lesson_set_hidden", outsider, hide)).ok).toBe(false);
+    expect((await rpc("practice_lesson_hidden_mine", stu)).data).toEqual([]);
+    expect((await rpc("practice_lesson_set_hidden", teacher, hide)).ok).toBe(true);
+    await rpc("practice_lesson_set_hidden", teacher, hide); // idempotent
+    expect((await rpc("practice_lesson_hidden_list", teacher, { p_assignment_id: "ta" })).data).toEqual([{ lesson_id: "les" }]);
+    expect((await rpc("practice_lesson_hidden_mine", stu)).data).toEqual([{ lesson_id: "les" }]);
+    expect((await rpc("practice_lesson_hidden_mine", other)).data).toEqual([]); // another room
+    await rpc("practice_lesson_set_hidden", teacher, { ...hide, p_hidden: false });
+    expect((await rpc("practice_lesson_hidden_mine", stu)).data).toEqual([]);
+  });
+});
+
+describe("hiding a topic card from students", () => {
+  it("only the room's teacher flips it; only that room's students see it hidden; no row = shown", async () => {
+    ins("plan_subjects", { id: "psub" });
+    ins("plan_lessons", { id: "les", subject_id: "psub", grade_level_id: "g" });
+    ins("plan_topics", { id: "top", lesson_id: "les" });
+    const hide = { p_assignment_id: "ta", p_topic_id: "top", p_hidden: true };
+    expect((await rpc("practice_topic_set_hidden", outsider, hide)).ok).toBe(false);
+    expect((await rpc("practice_topic_hidden_mine", stu)).data).toEqual([]);
+    expect((await rpc("practice_topic_set_hidden", teacher, hide)).ok).toBe(true);
+    await rpc("practice_topic_set_hidden", teacher, hide); // idempotent
+    expect((await rpc("practice_topic_hidden_list", teacher, { p_assignment_id: "ta" })).data).toEqual([{ topic_id: "top" }]);
+    expect((await rpc("practice_topic_hidden_mine", stu)).data).toEqual([{ topic_id: "top" }]);
+    expect((await rpc("practice_topic_hidden_mine", other)).data).toEqual([]); // another room
+    await rpc("practice_topic_set_hidden", teacher, { ...hide, p_hidden: false });
+    expect((await rpc("practice_topic_hidden_mine", stu)).data).toEqual([]);
+  });
+});
+
 describe("scored attempts (student)", () => {
   let cfg: string;
   beforeEach(async () => {

@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronBack, LinkIcon, PeopleIcon, PersonIcon, Plus, Search, SettingsIcon } from "@/components/icons";
+import { ChevronBack, LinkIcon, PeopleIcon, PersonIcon, Plus, PrintIcon, Search, SettingsIcon } from "@/components/icons";
 import { PracticeScoreTab } from "@/components/PracticeScoreTab";
+import { ScoreSheetPrint } from "@/components/ScoreSheetPrint";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, Select, Skeleton, Spinner, Switch } from "@/components/ui";
@@ -231,6 +232,7 @@ export function ScoreRecording() {
           assignment={selected}
           subject={subjectById.get(selected.subject_id) ?? null}
           classroomLabel={roomLabel(selected.classroom_id)}
+          teacherName={(() => { const t = selected.teacher_id ? teacherById.get(selected.teacher_id) : null; return t ? `${t.first_name} ${t.last_name}` : null; })()}
           gradeLevelId={classroomById.get(selected.classroom_id)?.grade_level_id ?? null}
           describe={(m) => {
             const sb = subjectById.get(m.subject_id);
@@ -385,6 +387,7 @@ function AssignmentPanel({
   assignment,
   subject,
   classroomLabel,
+  teacherName,
   siblings,
   describe,
   onSelect,
@@ -395,6 +398,7 @@ function AssignmentPanel({
   assignment: TeachingAssignment;
   subject: Subject | null;
   classroomLabel: string;
+  teacherName: string | null;
   siblings: { id: string; label: string }[];
   describe: (m: { subject_id: string; classroom_id: string }) => { code: string; name: string; shade: string; room: string };
   onSelect: (id: string) => void;
@@ -408,13 +412,14 @@ function AssignmentPanel({
   const [itemsOpen, setItemsOpen] = useState(false);
   const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice">("score");
   const [creating, setCreating] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const { data: link } = useScoreLink(assignment.id, assignment.plan_group_id);
   const linked = link?.mates ?? [];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Button variant="ghost" size="icon" onClick={onBack} aria-label="กลับ">
+        <Button variant="outline" size="icon" onClick={onBack} aria-label="กลับ">
           <ChevronBack className="h-4 w-4" />
         </Button>
         <div className="min-w-0 flex-1">
@@ -427,40 +432,34 @@ function AssignmentPanel({
             </>
           ) : (
             <div className="flex flex-col gap-1.5">
-              <div role="group" aria-label="วิชาที่ผูกแผนกัน" className="flex flex-wrap items-center gap-1.5">
+              <Select
+                className="w-auto max-w-full"
+                aria-label="วิชาที่ผูกแผนกัน"
+                value={assignment.id}
+                onChange={(e) => onSelect(e.target.value)}
+              >
                 {[{ id: assignment.id, subject_id: assignment.subject_id, classroom_id: assignment.classroom_id }, ...linked].map((m) => {
                   const d = describe(m);
-                  const current = m.id === assignment.id;
                   return (
-                    <button
-                      key={m.id}
-                      type="button"
-                      aria-current={current ? "true" : undefined}
-                      onClick={() => !current && onSelect(m.id)}
-                      className={cn(
-                        "flex min-w-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left transition-colors",
-                        current ? "border-foreground bg-card" : "border-border text-muted-foreground hover:border-foreground/40 hover:text-foreground",
-                      )}
-                    >
-                      <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-medium tabular-nums", d.shade)}>{d.code}</span>
-                      <span className={cn("truncate text-sm", current && "font-semibold")}>{d.name}</span>
-                      <span className={cn("shrink-0 rounded-md px-2 py-0.5 text-xs font-medium", levelTone(d.room))}>{d.room}</span>
-                    </button>
+                    <option key={m.id} value={m.id}>
+                      {d.code} {d.name}
+                    </option>
                   );
                 })}
-              </div>
-              <p className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
-                <LinkIcon className="h-3.5 w-3.5 text-success" aria-hidden />
-                ผูกแผนกัน · รายการและสัดส่วนคะแนนใช้ร่วมกัน
-                {(link?.diverged ?? 0) > 0 && (
-                  <span className="text-amber-600">· {link!.diverged} รายการแยกจากกัน (ห้องอื่นมีคะแนนแล้ว จึงไม่ได้ตามการแก้)</span>
-                )}
-              </p>
+              </Select>
+              {(link?.diverged ?? 0) > 0 && (
+                <p className="text-xs text-amber-600">{link!.diverged} รายการแยกจากกัน (ห้องอื่นมีคะแนนแล้ว จึงไม่ได้ตามการแก้)</p>
+              )}
             </div>
           )}
         </div>
         {graded && (
           <>
+            {tab === "score" && (
+              <Button variant="outline" size="icon" className="shrink-0" onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
+                <PrintIcon className="h-4 w-4" />
+              </Button>
+            )}
             {tab === "score" ? (
               <Button
                 variant={itemsOpen ? "default" : "outline"}
@@ -562,6 +561,9 @@ function AssignmentPanel({
           onCreatingChange={setCreating}
           siblings={siblings}
           gradeLevelId={gradeLevelId}
+          printing={printing && tab === "score"}
+          onPrintDone={() => setPrinting(false)}
+          printInfo={{ subject: `${subject?.code ?? ""} ${subject?.name_th ?? ""}`.trim(), room: classroomLabel, teacher: teacherName }}
         />
       )}
     </div>
@@ -650,10 +652,16 @@ function GradedPanel({
   onCreatingChange,
   siblings,
   gradeLevelId,
+  printing,
+  onPrintDone,
+  printInfo,
 }: {
   assignment: TeachingAssignment;
   roster: StudentListItem[];
   departmentId: string;
+  printing: boolean;
+  onPrintDone: () => void;
+  printInfo: { subject: string; room: string; teacher: string | null };
   siblings: { id: string; label: string }[];
   gradeLevelId: string | null;
   tab: "score" | "collect" | "exam" | "practice";
@@ -673,21 +681,36 @@ function GradedPanel({
   const statusByStudent = new Map(resolvedStatuses.map((g) => [g.student_id, g.status]));
   const manualByStudent = new Set(resolvedStatuses.filter((g) => g.is_manual).map((g) => g.student_id));
 
+  const printRows = roster.map((s) => {
+    const collect = weightedItemScores(items, itemScores, s.id, "collect", pct?.collectPct ?? null);
+    const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
+    const total = Math.round((collect.score + exam.score) * 100) / 100;
+    return { code: s.student_code, name: `${s.prefix ?? ""}${s.first_name} ${s.last_name}`, collect: collect.score, exam: exam.score, total, grade: String(statusByStudent.get(s.id) ?? scoreToGrade(total)) };
+  });
+  const maxes = roster[0] && { collect: weightedItemScores(items, itemScores, roster[0].id, "collect", pct?.collectPct ?? null).max, exam: weightedItemScores(items, itemScores, roster[0].id, "exam", pct?.examPct ?? null).max };
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {printing && maxes && (
+        <ScoreSheetPrint
+          info={{ ...printInfo, year: assignment.academic_year, term: assignment.term, collectMax: maxes.collect, examMax: maxes.exam }}
+          rows={printRows}
+          onDone={onPrintDone}
+        />
+      )}
       {tab === "score" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <div className="table-panel flex-1 rounded-none border-t border-border shadow-none">
+          <div className="table-panel flex-1 rounded-none shadow-none">
             <div className="table-panel-scroll scrollbar-hidden">
               <table className="w-full min-w-[36rem] text-[13px]">
-                <thead className="sticky top-0 z-10 text-left text-xs">
+                <thead className="sticky top-0 z-10 text-left text-xs !shadow-none">
                   <tr>
-                    <th className="px-4 py-3">รหัสนักเรียน</th>
-                    <th className="px-4 py-3">รายชื่อ</th>
-                    <th className="px-4 py-3 text-right">เก็บ</th>
-                    <th className="px-4 py-3 text-right">สอบ</th>
-                    <th className="px-4 py-3 text-right">รวม</th>
-                    <th className="px-4 py-3 text-center">เกรด</th>
+                    <th className="!bg-muted !text-foreground font-semibold px-4 py-3">รหัสนักเรียน</th>
+                    <th className="!bg-muted !text-foreground font-semibold px-4 py-3">รายชื่อ</th>
+                    <th className="!bg-muted !text-foreground font-semibold px-4 py-3 text-right">เก็บ</th>
+                    <th className="!bg-muted !text-foreground font-semibold px-4 py-3 text-right">สอบ</th>
+                    <th className="!bg-muted !text-foreground font-semibold px-4 py-3 text-right">รวม</th>
+                    <th className="!bg-muted !text-foreground font-semibold px-4 py-3 text-center">เกรด</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -697,7 +720,7 @@ function GradedPanel({
                     const total = Math.round((collect.score + exam.score) * 100) / 100;
                     const status = statusByStudent.get(s.id);
                     return (
-                      <tr key={s.id} className="h-14 border-t border-border first:border-t-0">
+                      <tr key={s.id} className="h-14 even:bg-muted/50">
                         <td className="px-4 py-0">{s.student_code}</td>
                         <td className="px-4 py-0">
                           <button
@@ -711,11 +734,9 @@ function GradedPanel({
                         </td>
                         <td className="px-4 py-0 text-right">
                           {collect.score}
-                          <span className="text-muted-foreground">/{collect.max}</span>
                         </td>
                         <td className="px-4 py-0 text-right">
                           {exam.score}
-                          <span className="text-muted-foreground">/{exam.max}</span>
                         </td>
                         <td className="px-4 py-0 text-right font-semibold">{total}</td>
                         <td className="px-4 py-0 text-center">

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useClassroomRoster } from "@/hooks/useAttendance";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { ChevronForward, CopyIcon, PencilIcon, TrashIcon } from "@/components/icons";
+import { AppsIcon, ChevronForward, CopyIcon, ListIcon, PencilIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Avatar, Button, EmptyState, Field, FormSection, Input, Skeleton, Switch } from "@/components/ui";
@@ -12,6 +12,10 @@ import {
   useCopyPracticeScoreConfig,
   useDeletePracticeScoreConfig,
   useDeletePracticeScorePreset,
+  useHiddenLessons,
+  useHiddenTopics,
+  useSetLessonHidden,
+  useSetTopicHidden,
   usePracticeScorePresets,
   useSavePracticeScorePreset,
   useSavePracticeScoreConfig,
@@ -30,12 +34,29 @@ const toLocalInput = (iso: string | null) => {
 };
 const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 
+const VIEW_KEY = "practice-score-view";
+
 const WINDOW_BADGE = {
   upcoming: { label: "ยังไม่เปิด", badge: "bg-warning/15 text-warning" },
   open: { label: "เปิดอยู่", badge: "bg-success/15 text-success" },
   closed: { label: "ปิดแล้ว", badge: "bg-muted text-muted-foreground" },
 } as const;
 
+
+/** macOS-style progress: a thin ring around the lesson number, filled to the share of topics set up. */
+function ProgressRing({ pct, label }: { pct: number; label: number }) {
+  const r = 12;
+  const c = 2 * Math.PI * r;
+  return (
+    <span className="relative flex size-7 shrink-0 items-center justify-center" role="img" aria-label={`ตั้งค่าแล้ว ${pct}%`}>
+      <svg className="absolute inset-0 -rotate-90" viewBox="0 0 28 28" aria-hidden>
+        <circle cx="14" cy="14" r={r} fill="none" strokeWidth="2.5" className="stroke-fill-strong" />
+        <circle cx="14" cy="14" r={r} fill="none" strokeWidth="2.5" strokeLinecap="round" className="stroke-accent transition-[stroke-dasharray] duration-300" strokeDasharray={`${(c * pct) / 100} ${c}`} />
+      </svg>
+      <span className="text-[11px] font-semibold tabular-nums">{label}</span>
+    </span>
+  );
+}
 
 /** Gradebook tab "แบบฝึกหัด": the subject's teaching content (lessons → topics of this room's grade); each topic with exercises can be set up for scoring in this room.
  *  Laid out like the แบบฝึกหัด page: a summary card, then one collapsible card per lesson. */
@@ -52,6 +73,10 @@ export function PracticeScoreTab({
 }) {
   const { data: lessons, isLoading, error } = useSubjectPlanPractice(assignment.subject_id);
   const { data: rows, error: rowsError } = useAssignmentPracticeConfigs(assignment.id);
+  const { data: hiddenLessons } = useHiddenLessons(assignment.id);
+  const setHidden = useSetLessonHidden(assignment.id);
+  const { data: hiddenTopics } = useHiddenTopics(assignment.id);
+  const setTopicHidden = useSetTopicHidden(assignment.id);
   const del = useDeletePracticeScoreConfig();
   const toast = useToast();
   const [editing, setEditing] = useState<{ topic: PlanPracticeTopic; row: PracticeScoreConfigRow | null } | null>(null);
@@ -59,6 +84,9 @@ export function PracticeScoreTab({
   const [viewing, setViewing] = useState<{ topic: PlanPracticeTopic; row: PracticeScoreConfigRow } | null>(null);
   const [deleting, setDeleting] = useState<PracticeScoreConfigRow | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [view, setViewState] = useState<"card" | "table">(() => (localStorage.getItem(VIEW_KEY) === "table" ? "table" : "card"));
+  const setView = (v: "card" | "table") => { setViewState(v); localStorage.setItem(VIEW_KEY, v); };
 
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (error || rowsError) return <EmptyState title="โหลดไม่สำเร็จ" description={(error ?? rowsError)!.message} />;
@@ -69,90 +97,216 @@ export function PracticeScoreTab({
     .filter((l) => l.topics.length > 0);
   if (all.length === 0) return <EmptyState title="ยังไม่มีแบบฝึกหัด" description="ยังไม่มีหัวข้อของวิชานี้ในระดับชั้นนี้ที่มีโจทย์แบบฝึกหัด" />;
   const byTopic = new Map((rows ?? []).map((r) => [r.set_id, r]));
-  const tone = (p: number) => (p < 40 ? "bg-destructive" : p < 80 ? "bg-warning" : "bg-success");
   const cfgOf = (t: PlanPracticeTopic) => (t.set ? byTopic.get(t.set.id) : undefined);
+  const everyTopic = all.flatMap((l) => l.topics);
+  const todo = everyTopic.filter((t) => !cfgOf(t));
+  const skipped = everyTopic.length - todo.length;
 
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
+  /** The "show this lesson's card to students" switch, shared by both views. */
+  const lessonSwitch = (lesson: { id: string; name: string }, hidden: boolean) => (
+    <span className="flex shrink-0 items-center gap-2" title="เปิดให้นักเรียนเห็นการ์ดบทเรียนนี้">
+      <Switch
+        checked={!hidden}
+        disabled={setHidden.isPending}
+        label={`แสดงบทเรียน ${lesson.name} ให้นักเรียน`}
+        size="xs"
+        onChange={(on) => setHidden.mutate({ lessonId: lesson.id, hidden: !on }, { onError: () => toast("บันทึกไม่สำเร็จ", "error") })}
+      />
+    </span>
+  );
+  /** The "show this topic's card to students" switch, shared by both views. */
+  const topicSwitch = (t: PlanPracticeTopic) => (
+    <Switch
+      checked={!hiddenTopics?.has(t.id)}
+      disabled={setTopicHidden.isPending}
+      label={`แสดงหัวข้อ ${t.name} ให้นักเรียน`}
+      size="xs"
+      onChange={(on) => setTopicHidden.mutate({ topicId: t.id, hidden: !on }, { onError: () => toast("บันทึกไม่สำเร็จ", "error") })}
+    />
+  );
+  /** A topic's status chip + edit/copy/delete, or the "ตั้งเก็บคะแนน" button when it is not set up yet. */
+  const actions = (t: PlanPracticeTopic, row: PracticeScoreConfigRow | undefined, w: (typeof WINDOW_BADGE)[keyof typeof WINDOW_BADGE] | null, chip = true) =>
+    row && w ? (
+      <>
+        {chip && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span>}
+        <div className="flex shrink-0 items-center">
+          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditing({ topic: t, row })} aria-label="แก้ไข" title="แก้ไข"><PencilIcon className="h-3.5 w-3.5" /></Button>
+          {siblings.length > 0 && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setCopying(row)} aria-label="คัดลอกไปห้องอื่น" title="คัดลอกไปห้องอื่น"><CopyIcon className="h-3.5 w-3.5" /></Button>}
+          <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-destructive" onClick={() => setDeleting(row)} aria-label="ลบ" title="ลบ"><TrashIcon className="h-3.5 w-3.5" /></Button>
+        </div>
+      </>
+    ) : (
+      <Button size="sm" variant="ghost" className="h-7 shrink-0 px-2.5 text-[12px] font-medium text-accent hover:bg-accent-soft" onClick={() => setEditing({ topic: t, row: null })}>
+        ตั้งเก็บคะแนน
+      </Button>
+    );
+
 
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-1 pb-4">
-      {all.map((lesson) => {
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-1 pb-6">
+      <div className="flex items-center justify-end gap-2">
+        {todo.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+            ตั้งเก็บคะแนนทั้งหมด
+          </Button>
+        )}
+        <div role="group" aria-label="มุมมองรายการ" className="inline-flex h-8 items-center gap-0.5 rounded-[9px] bg-secondary p-0.5">
+          {([["card", "การ์ด", AppsIcon], ["table", "ตาราง", ListIcon]] as const).map(([v, label, Icon]) => (
+            <button
+              key={v}
+              type="button"
+              aria-label={label}
+              title={label}
+              aria-pressed={view === v}
+              onClick={() => setView(v)}
+              className={cn(
+                "flex h-full items-center rounded-[7px] px-2.5 transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                view === v ? "bg-card font-semibold text-foreground shadow-card" : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <Icon className="h-3.5 w-3.5" />
+            </button>
+          ))}
+        </div>
+      </div>
+      {view === "card" ? all.map((lesson) => {
         const idx = all.findIndex((l) => l.id === lesson.id);
         const full = all[idx]!.topics;
         const done = full.filter((t) => cfgOf(t)).length;
         const lp = Math.round((100 * done) / full.length);
         const isOpen = open.has(lesson.id);
+        const hidden = hiddenLessons?.has(lesson.id) ?? false;
         return (
-          <div key={lesson.id} className="shrink-0 overflow-hidden rounded-xl bg-card shadow-card">
-            <button type="button" aria-expanded={isOpen} onClick={() => toggle(lesson.id)} className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left hover:bg-background sm:px-5">
-              <ChevronForward className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", isOpen && "rotate-90")} />
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-background text-[13px] font-medium tabular-nums shadow-[inset_0_0_0_1px_hsl(var(--border))]">{idx + 1}</span>
-              <span className="min-w-0 flex-1 text-base font-semibold leading-6">{lesson.name}</span>
-              <span className="flex shrink-0 items-center gap-3">
-                <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">{lp}%</span>
-                <span aria-hidden className="block h-1 w-14 overflow-hidden rounded-full bg-muted">
-                  <span className={cn("block h-1 transition-[width]", tone(lp))} style={{ width: `${lp}%` }} />
+          <section
+            key={lesson.id}
+            className={cn("shrink-0 overflow-hidden rounded-[10px] bg-card shadow-card transition-opacity duration-200", hidden && "opacity-60")}
+          >
+            <div className="flex min-h-12 items-center gap-3 py-2 pl-2 pr-4">
+              <button
+                type="button"
+                aria-expanded={isOpen}
+                onClick={() => toggle(lesson.id)}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-1 pl-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ChevronForward className={cn("h-3 w-3 shrink-0 text-muted-foreground transition-transform duration-200", isOpen && "rotate-90")} />
+                <ProgressRing pct={lp} label={idx + 1} />
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block truncate text-[13px] font-medium", hidden && "text-muted-foreground")}>{lesson.name}</span>
+                  <span className="block text-[11px] tabular-nums text-muted-foreground">
+                    ตั้งค่าแล้ว {done}/{full.length} หัวข้อ
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+              {lessonSwitch(lesson, hidden)}
+            </div>
             {isOpen && (
-              <ol className="flex flex-col gap-1 border-t border-border p-2">
+              <ol className="border-t border-border/70 py-1 pl-[58px] pr-3">
                 {lesson.topics.map((t) => {
                   const row = cfgOf(t);
                   const w = row ? WINDOW_BADGE[scoreWindow(row)] : null;
                   const no = `${idx + 1}.${full.indexOf(t) + 1}`;
                   return (
-                    <li
-                      key={t.id}
-                      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg px-3 py-2.5 hover:bg-muted sm:flex-nowrap"
-                    >
+                    <li key={t.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/50 py-2.5 last:border-b-0 sm:flex-nowrap", hiddenTopics?.has(t.id) && "opacity-60")}>
                       {(() => {
                         const label = (
                           <>
-                            <span className="w-9 shrink-0 text-[13px] tabular-nums text-muted-foreground">{no}</span>
+                            <span className="w-7 shrink-0 text-[12px] tabular-nums text-muted-foreground">{no}</span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium">{t.name}</span>
-                              <span className="mt-0.5 block text-xs tabular-nums text-muted-foreground">
-                                {row ? `ส่งแล้ว ${row.done} คน ผ่าน ${row.passed}` : `คลังโจทย์ ${t.pool} ข้อ`}
+                              <span className="block truncate text-[13px] font-medium">{t.name}</span>
+                              <span className="mt-0.5 block text-[11px] tabular-nums text-muted-foreground">
+                                {row ? `ส่งแล้ว ${row.done} คน · ผ่าน ${row.done > 0 ? Math.round((100 * row.passed) / row.done) : 0}%` : `คลังโจทย์ ${t.pool} ข้อ`}
                               </span>
                             </span>
                           </>
                         );
                         return row ? (
-                          <button type="button" onClick={() => setViewing({ topic: t, row })} aria-label={`ดูรายชื่อนักเรียน ${t.name}`} className="flex min-w-0 flex-1 basis-40 items-center gap-0 text-left">
+                          <button type="button" onClick={() => setViewing({ topic: t, row })} aria-label={`ดูรายชื่อนักเรียน ${t.name}`} className="flex min-w-0 flex-1 basis-40 items-center text-left">
                             {label}
-                            <ChevronForward className="ml-2 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <ChevronForward className="ml-2 h-3 w-3 shrink-0 text-muted-foreground" />
                           </button>
                         ) : (
                           <div className="flex min-w-0 flex-1 basis-40 items-center">{label}</div>
                         );
                       })()}
-                      {row && w ? (
-                        <>
-                          <span className={cn("shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium", w.badge)}>{w.label}</span>
-                          <div className="flex shrink-0">
-                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setEditing({ topic: t, row })} aria-label="แก้ไข" title="แก้ไข"><PencilIcon className="h-4 w-4" /></Button>
-                            {siblings.length > 0 && <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setCopying(row)} aria-label="คัดลอกไปห้องอื่น" title="คัดลอกไปห้องอื่น"><CopyIcon className="h-4 w-4" /></Button>}
-                            <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => setDeleting(row)} aria-label="ลบ" title="ลบ"><TrashIcon className="h-4 w-4" /></Button>
-                          </div>
-                        </>
-                      ) : (
-                        <Button size="sm" variant="ghost" className="shrink-0 font-medium text-accent hover:bg-accent-soft" onClick={() => setEditing({ topic: t, row: null })}>
-                          ตั้งเก็บคะแนน
-                        </Button>
-                      )}
+                      {topicSwitch(t)}
+                      {actions(t, row, w)}
                     </li>
                   );
                 })}
               </ol>
             )}
-          </div>
+          </section>
         );
-      })}
+      }) : (
+        <div className="shrink-0 overflow-x-auto rounded-[10px] bg-card shadow-card">
+          <table className="w-full min-w-[40rem] text-[13px]">
+            <thead>
+              <tr className="bg-muted text-left text-xs text-foreground">
+                <th className="w-16 px-4 py-2.5 font-semibold">ที่</th>
+                <th className="px-4 py-2.5 font-semibold">หัวข้อ</th>
+                <th className="px-4 py-2.5 text-right font-semibold">คลังโจทย์</th>
+                <th className="px-4 py-2.5 text-right font-semibold">สุ่ม (ข้อ)</th>
+                <th className="px-4 py-2.5 text-right font-semibold">คะแนนเต็ม</th>
+                <th className="px-4 py-2.5 font-semibold">สถานะ</th>
+                <th className="px-4 py-2.5 text-right font-semibold">ส่งแล้ว</th>
+                <th className="px-4 py-2.5 text-right font-semibold">ผ่าน</th>
+                <th className="w-16 px-4 py-2.5 text-center font-semibold">แสดง</th>
+                <th className="w-32 px-4 py-2.5" />
+              </tr>
+            </thead>
+            {all.map((lesson, idx) => {
+              const hidden = hiddenLessons?.has(lesson.id) ?? false;
+              return (
+                <tbody key={lesson.id} className={cn("transition-opacity duration-200", hidden && "opacity-60")}>
+                  <tr className="bg-muted/50">
+                    <th colSpan={10} className="px-4 py-2 text-left font-semibold">
+                      <span className="flex items-center justify-between gap-3">
+                        <span className="min-w-0 truncate">{idx + 1}. {lesson.name}</span>
+                        {lessonSwitch(lesson, hidden)}
+                      </span>
+                    </th>
+                  </tr>
+                  {lesson.topics.map((t, n) => {
+                    const row = cfgOf(t);
+                    const w = row ? WINDOW_BADGE[scoreWindow(row)] : null;
+                    return (
+                      <tr key={t.id} className={cn("h-11 hover:bg-muted/40", hiddenTopics?.has(t.id) && "opacity-60")}>
+                        <td className="px-4 py-0 tabular-nums text-muted-foreground">{idx + 1}.{n + 1}</td>
+                        <td className="px-4 py-0">
+                          {row ? (
+                            <button type="button" onClick={() => setViewing({ topic: t, row })} aria-label={`ดูรายชื่อนักเรียน ${t.name}`} className="flex items-center gap-1 text-left font-medium">
+                              {t.name}
+                              <ChevronForward className="h-3 w-3 shrink-0 text-muted-foreground" />
+                            </button>
+                          ) : (
+                            <span className="font-medium">{t.name}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-0 text-right tabular-nums">{t.pool}</td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.question_count : "—"}</td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.max_score : "—"}</td>
+                        <td className="px-4 py-0">
+                          {w ? <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="text-muted-foreground">ยังไม่ตั้งค่า</span>}
+                        </td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.done : "—"}</td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? (row.done > 0 ? `${Math.round((100 * row.passed) / row.done)}%` : "—") : "—"}</td>
+                        <td className="px-4 py-0"><div className="flex justify-center">{topicSwitch(t)}</div></td>
+                        <td className="px-4 py-0"><div className="flex justify-end">{actions(t, row, w, false)}</div></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+      )}
 
       {viewing && <ResultsSheet key={viewing.row.id} assignment={assignment} topic={viewing.topic} row={viewing.row} onClose={() => setViewing(null)} />}
-      {editing && <ConfigSheet key={editing.topic.id} assignment={assignment} topic={editing.topic} row={editing.row} onClose={() => setEditing(null)} />}
+      {editing && <ConfigSheet key={editing.topic.id} assignment={assignment} topics={[editing.topic]} row={editing.row} onClose={() => setEditing(null)} />}
+      {bulkOpen && <ConfigSheet key="bulk" assignment={assignment} topics={todo} row={null} bulk={{ skipped }} onClose={() => setBulkOpen(false)} />}
       <CopySheet row={copying} siblings={siblings} onClose={() => setCopying(null)} />
       <ConfirmDialog
         open={!!deleting}
@@ -252,10 +406,13 @@ function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Teachin
   );
 }
 
-function ConfigSheet({ assignment, topic, row, onClose }: { assignment: TeachingAssignment; topic: PlanPracticeTopic; row: PracticeScoreConfigRow | null; onClose: () => void }) {
+/** Sets up one topic (`row` = its existing config) or, with `bulk`, every topic in `topics` at once with the same values (topics already set up are left out by the caller; `bulk.skipped` is their count). */
+function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: TeachingAssignment; topics: PlanPracticeTopic[]; row: PracticeScoreConfigRow | null; bulk?: { skipped: number }; onClose: () => void }) {
+  const topic = topics[0]!;
+  const maxPool = Math.max(...topics.map((t) => t.pool));
   const save = useSavePracticeScoreConfig();
   const toast = useToast();
-  const [count, setCount] = useState(String(row?.question_count ?? Math.min(10, topic.pool)));
+  const [count, setCount] = useState(String(row?.question_count ?? Math.min(10, maxPool)));
   const [opens, setOpens] = useState(toLocalInput(row?.opens_at ?? null));
   const [closes, setCloses] = useState(toLocalInput(row?.closes_at ?? null));
   const [perDay, setPerDay] = useState(String(row?.attempts_per_day ?? 1));
@@ -269,7 +426,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
 
   /** Fills only the values the preset stores; the rest of the form stays as it is. A draw size above this set's pool is capped to the pool. */
   const apply = (p: PracticeScorePreset) => {
-    if (p.question_count !== null) setCount(String(Math.min(p.question_count, topic.pool)));
+    if (p.question_count !== null) setCount(String(Math.min(p.question_count, maxPool)));
     if (p.max_score !== null) setMax(String(p.max_score));
     if (p.attempts_per_day !== null) setPerDay(String(p.attempts_per_day));
     if (p.pass_pct !== null) setPass(String(p.pass_pct));
@@ -278,22 +435,37 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
     if (p.closes_at !== null) setCloses(toLocalInput(p.closes_at));
   };
 
+  const draft = (t: PlanPracticeTopic, id?: string) => ({ id, assignmentId: assignment.id, setId: t.set!.id, questionCount: Math.min(Number(count), t.pool), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max), durationMinutes: minutes.trim() === "" ? null : Number(minutes) });
+  const capped = bulk ? topics.filter((t) => t.pool < Number(count)).length : 0;
+  const [running, setRunning] = useState(false);
+  // One topic after another through the same save as a single topic; a failure (e.g. a locked term) does not stop the rest.
+  const submitAll = async () => {
+    setRunning(true);
+    let ok = 0;
+    const errors: string[] = [];
+    for (const t of topics) {
+      try { await save.mutateAsync(draft(t)); ok++; } catch (e) { errors.push((e as Error).message); }
+    }
+    setRunning(false);
+    if (errors.length === 0) toast(`ตั้งเก็บคะแนนแล้ว ${ok} หัวข้อ`);
+    else toast(`ตั้งสำเร็จ ${ok} หัวข้อ ไม่สำเร็จ ${errors.length} หัวข้อ: ${errors[0]}`, "error");
+    onClose();
+  };
   const submit = () =>
-    save.mutate(
-      { id: row?.id, assignmentId: assignment.id, setId: topic.set!.id, questionCount: Number(count), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max), durationMinutes: minutes.trim() === "" ? null : Number(minutes) },
-      { onSuccess: onClose, onError: (e) => toast(e.message, "error") },
-    );
+    bulk
+      ? void submitAll()
+      : save.mutate(draft(topic, row?.id), { onSuccess: onClose, onError: (e) => toast(e.message, "error") });
 
   return (
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
-      title={row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
-      description={`${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
+      title={bulk ? "ตั้งเก็บคะแนนทั้งหมด" : row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
+      description={bulk ? `ตั้ง ${topics.length} หัวข้อ${bulk.skipped > 0 ? ` · ข้าม ${bulk.skipped} หัวข้อที่ตั้งไว้แล้ว` : ""}${capped > 0 ? ` · ${capped} หัวข้อปรับจำนวนสุ่มตามคลังโจทย์` : ""}` : `${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
       footer={
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
-          <Button className="flex-1" onClick={submit} disabled={save.isPending}>บันทึก</Button>
+          <Button className="flex-1" onClick={submit} disabled={save.isPending || running}>บันทึก</Button>
         </div>
       }
     >
@@ -313,7 +485,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
         )}
         <FormSection title="การสุ่มและคะแนน">
           <Field label="สุ่มกี่ข้อ" required>
-            <Input type="number" min={1} max={topic.pool} value={count} onChange={(e) => setCount(e.target.value)} />
+            <Input type="number" min={1} max={maxPool} value={count} onChange={(e) => setCount(e.target.value)} />
           </Field>
           <Field label="คะแนนเต็ม" required>
             <Input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} />
@@ -336,13 +508,6 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
             <Input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} />
           </Field>
         </FormSection>
-        <p className="px-1 text-xs text-muted-foreground">
-          เว้นว่างเปิดรับ = รับทันที เว้นว่างปิดรับ = ไม่กำหนด เว้นว่างจับเวลา = ไม่จำกัดเวลา
-          <br />
-          ชุดที่จับเวลา: นับตั้งแต่กดเริ่ม ออกไปพักไม่ได้ หมดเวลาระบบส่งคำตอบให้ และไม่เกินเวลาปิดรับ
-          <br />
-          คะแนนในสมุดคือครั้งที่ดีที่สุด คิดเป็นสัดส่วนของคะแนนเต็ม ส่วนเกณฑ์ผ่านใช้ดูผลเท่านั้น ไม่กระทบคะแนนที่บันทึก
-        </p>
         <Button variant="ghost" size="sm" className="w-full text-accent hover:bg-accent-soft" onClick={() => setNaming(true)}>บันทึกค่านี้เป็น preset</Button>
       </div>
 

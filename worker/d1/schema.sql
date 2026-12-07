@@ -1090,6 +1090,28 @@ CREATE TABLE practice_score_configs (
   UNIQUE (teaching_assignment_id, set_id)
 );
 CREATE INDEX practice_score_configs_set_idx ON practice_score_configs (set_id);
+CREATE TABLE practice_lesson_hidden (
+  classroom_id TEXT NOT NULL,
+  lesson_id TEXT NOT NULL,
+  hidden_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (classroom_id, lesson_id),
+  FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE CASCADE,
+  FOREIGN KEY (lesson_id) REFERENCES plan_lessons(id) ON DELETE CASCADE,
+  FOREIGN KEY (hidden_by) REFERENCES profiles(id) ON DELETE SET NULL
+);
+CREATE INDEX practice_lesson_hidden_lesson_idx ON practice_lesson_hidden (lesson_id);
+CREATE TABLE practice_topic_hidden (
+  classroom_id TEXT NOT NULL,
+  topic_id TEXT NOT NULL,
+  hidden_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (classroom_id, topic_id),
+  FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE CASCADE,
+  FOREIGN KEY (topic_id) REFERENCES plan_topics(id) ON DELETE CASCADE,
+  FOREIGN KEY (hidden_by) REFERENCES profiles(id) ON DELETE SET NULL
+);
+CREATE INDEX practice_topic_hidden_topic_idx ON practice_topic_hidden (topic_id);
 CREATE TABLE practice_score_presets (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   owner_id TEXT NOT NULL,

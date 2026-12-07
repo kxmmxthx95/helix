@@ -2508,6 +2508,44 @@
    "kind": "ts"
   }
  ],
+ "practice_lesson_hidden": [
+  {
+   "col": "classroom_id",
+   "kind": "text"
+  },
+  {
+   "col": "lesson_id",
+   "kind": "text"
+  },
+  {
+   "col": "hidden_by",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "practice_topic_hidden": [
+  {
+   "col": "classroom_id",
+   "kind": "text"
+  },
+  {
+   "col": "topic_id",
+   "kind": "text"
+  },
+  {
+   "col": "hidden_by",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
  "practice_score_configs": [
   {
    "col": "id",
