@@ -235,7 +235,7 @@ export function ExamPaper({
       </div>
 
       <div className="space-y-3 pb-4 pt-1 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4 lg:space-y-0">
-        <div className={cn("space-y-3", tab !== "exam" && "max-lg:hidden")}>
+        <div className={cn("space-y-3", tab !== "exam" && "hidden lg:block") /* tabs only apply below lg; max-lg: is not generated (raw screen in tailwind.config) */}>
           <Card className="space-y-5 p-5">
             <div className="flex items-start gap-3">
               <span aria-hidden className="font-heading text-4xl font-semibold leading-[1.1] tabular-nums text-accent/25">
@@ -345,7 +345,7 @@ export function ExamPaper({
             )}
           </div>
         </div>
-        <div className={cn("lg:sticky lg:top-28", tab !== "overview" && "max-lg:hidden")}>{overview}</div>
+        <div className={cn("lg:sticky lg:top-28", tab !== "overview" && "hidden lg:block")}>{overview}</div>
       </div>
 
       <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-float lg:hidden">
