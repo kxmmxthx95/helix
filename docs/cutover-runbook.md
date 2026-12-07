@@ -57,7 +57,6 @@ VITE_DB_BACKEND=worker  VITE_AUTH_BACKEND=worker  VITE_GATEWAY_BUCKETS=*
 VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=…   # still needed: public files are read from Supabase Storage
 npm run deploy:cf
 ```
-(The previous Vercel deployment stays untouched: it is the rollback.)
 
 ## 6. LINE
 
@@ -69,13 +68,13 @@ Point the domain at the Cloudflare site (or announce the new address). Watch `np
 
 ## 8. Rollback
 
-* **Within the first hours** (little was written on D1): point the domain back at Vercel, `python3 scripts/pg-freeze.py unfreeze freeze-state.json`, restore the LINE webhook URL to the Supabase function. What users did on D1 meanwhile is lost unless exported: staff changes are in D1's `audit_logs` (who, what, old and new values); exam answers, attendance and POS sales are not. Export what you need first with `npx wrangler d1 export helix --remote --output=d1-after.sql`.
+* **Within the first hours** (little was written on D1): `python3 scripts/pg-freeze.py unfreeze freeze-state.json`, restore the LINE webhook URL to the Supabase function. What users did on D1 meanwhile is lost unless exported: staff changes are in D1's `audit_logs` (who, what, old and new values); exam answers, attendance and POS sales are not. Export what you need first with `npx wrangler d1 export helix --remote --output=d1-after.sql`.
 * **Later**: there is no automatic way back; fix forward. That is why Supabase stays frozen but intact for at least 30 days (phase 7), and the first working day after the cutover is spent with the school watching.
 * Never unfreeze Supabase while the app still writes to D1: two databases would drift.
 
 ## 9. After
 
-Keep Supabase frozen 30 days, then phase 7 (downgrade to Free, kept for `subject-documents`; re-enable `usage` only for what the worker needs: it uses the service-role key, which the freeze does not touch). Remove the Vercel project after the school has run a full week on Cloudflare.
+Keep Supabase frozen 30 days, then phase 7 (downgrade to Free, kept for `subject-documents`; re-enable `usage` only for what the worker needs: it uses the service-role key, which the freeze does not touch).
 
 ## Known gaps the person running this should know
 
@@ -130,4 +129,3 @@ The load is slower than the first run's 67 s because that run stopped when the f
 * secret `CLOUDFLARE_API_TOKEN`: dashboard → My Profile → API Tokens → Create Token → template "Edit Cloudflare Workers" (account resources: this account). `gh secret set CLOUDFLARE_API_TOKEN`.
 * variables `CLOUDFLARE_ACCOUNT_ID`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_VAPID_PUBLIC_KEY`, `VITE_LINE_OA_URL` and secret `VITE_GOOGLE_MAPS_API_KEY` (all already set; the first two Supabase ones are only there because the build still imports supabase-js).
 
-The Vercel project still builds on every push too; turn its Git integration off (Vercel → project → Settings → Git) when the rollback window is over.

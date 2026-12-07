@@ -1,6 +1,6 @@
 # Helix
 
-ระบบจัดการสถานศึกษา — React + Supabase + Vercel, ติดตั้งเป็น PWA ได้
+ระบบจัดการสถานศึกษา — React + Cloudflare Workers/D1/R2, ติดตั้งเป็น PWA ได้
 
 ## เริ่มใช้งาน
 

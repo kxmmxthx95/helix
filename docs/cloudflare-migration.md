@@ -50,7 +50,7 @@ npm run deploy:cf   # build + wrangler deploy; ~12 min the first time (148 MB, 4
 ```
 
 Before pointing the real domain at it: add the origin to Supabase → Auth → URL Configuration and to `ALLOWED_ORIGINS` in `worker/wrangler.jsonc`;
-smoke-test login, a POS sale (offline outbox) and the PWA update prompt on the workers.dev URL. `vercel.json` stays until DNS moves.
+smoke-test login, a POS sale (offline outbox) and the PWA update prompt on the workers.dev URL.
 
 ## Phase 4.1 findings (schema → D1)
 
