@@ -2559,6 +2559,55 @@
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
  ],
+ "practice_score_presets": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "owner_id",
+   "kind": "text"
+  },
+  {
+   "col": "name",
+   "kind": "text"
+  },
+  {
+   "col": "question_count",
+   "kind": "int"
+  },
+  {
+   "col": "max_score",
+   "kind": "real"
+  },
+  {
+   "col": "attempts_per_day",
+   "kind": "int"
+  },
+  {
+   "col": "pass_pct",
+   "kind": "int"
+  },
+  {
+   "col": "opens_at",
+   "kind": "ts"
+  },
+  {
+   "col": "closes_at",
+   "kind": "ts"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
  "practice_set_questions": [
   {
    "col": "set_id",

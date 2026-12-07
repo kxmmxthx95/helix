@@ -1038,6 +1038,17 @@ export type PracticeScoreConfig = {
 };
 /** Teacher list row: the config plus the column it feeds, the set's pool size and how many students have scored / passed. */
 export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; pool: number; done: number; passed: number };
+/** A teacher's saved starting values for the scored-set form; a null value is not part of the preset. */
+export type PracticeScorePreset = {
+  id: string;
+  name: string;
+  question_count: number | null;
+  max_score: number | null;
+  attempts_per_day: number | null;
+  pass_pct: number | null;
+  opens_at: string | null;
+  closes_at: string | null;
+};
 /** One student's progress on a scored set (teacher sheet). Students with no try are absent; best_pct is the best submitted share (0–100). */
 export type PracticeScoreStudent = { student_id: string; attempts: number; best_pct: number | null; in_progress: number };
 /** What a student sees of a config: today's usage, an unfinished attempt and the best share so far (0–100). */
@@ -2198,6 +2209,12 @@ export type Database = {
       practice_score_delete: { Args: { p_id: string }; Returns: void };
       practice_score_list: { Args: { p_assignment_id: string }; Returns: PracticeScoreConfigRow[] };
       practice_score_mine: { Args: Record<string, never>; Returns: PracticeScoreMine[] };
+      practice_score_preset_list: { Args: Record<string, never>; Returns: PracticeScorePreset[] };
+      practice_score_preset_save: {
+        Args: { p_name: string; p_question_count: number | null; p_max_score: number | null; p_attempts_per_day: number | null; p_pass_pct: number | null; p_opens_at: string | null; p_closes_at: string | null };
+        Returns: string;
+      };
+      practice_score_preset_delete: { Args: { p_id: string }; Returns: void };
       practice_score_students: { Args: { p_config_id: string }; Returns: PracticeScoreStudent[] };
       practice_score_start: { Args: { p_config_id: string }; Returns: PracticeAttempt };
       staff_attendance_status: {

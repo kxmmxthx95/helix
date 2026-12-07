@@ -4,19 +4,22 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ChevronForward, CopyIcon, PencilIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Avatar, Button, EmptyState, Field, FormSection, Input, Skeleton } from "@/components/ui";
+import { Avatar, Button, EmptyState, Field, FormSection, Input, Skeleton, Switch } from "@/components/ui";
 import { avatarUrl, studentAvatarUrl } from "@/hooks/useAvatar";
 import {
   scoreWindow,
   useAssignmentPracticeConfigs,
   useCopyPracticeScoreConfig,
   useDeletePracticeScoreConfig,
+  useDeletePracticeScorePreset,
+  usePracticeScorePresets,
+  useSavePracticeScorePreset,
   useSavePracticeScoreConfig,
   usePracticeScoreStudents,
   useSubjectPlanPractice,
   type PlanPracticeTopic,
 } from "@/hooks/usePracticeScore";
-import type { PracticeScoreConfigRow, TeachingAssignment } from "@/lib/database.types";
+import type { PracticeScoreConfigRow, PracticeScorePreset, TeachingAssignment } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
 
 /** "2026-12-05T08:30:00.000Z" → value for <input type="datetime-local"> in the teacher's own zone. */
@@ -261,6 +264,20 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
   const [perDay, setPerDay] = useState(String(row?.attempts_per_day ?? 1));
   const [pass, setPass] = useState(String(row?.pass_pct ?? 50));
   const [max, setMax] = useState(String(row?.max_score ?? 10));
+  const { data: presets = [] } = usePracticeScorePresets();
+  const delPreset = useDeletePracticeScorePreset();
+  const [naming, setNaming] = useState(false);
+  const [removing, setRemoving] = useState<PracticeScorePreset | null>(null);
+
+  /** Fills only the values the preset stores; the rest of the form stays as it is. A draw size above this set's pool is capped to the pool. */
+  const apply = (p: PracticeScorePreset) => {
+    if (p.question_count !== null) setCount(String(Math.min(p.question_count, topic.pool)));
+    if (p.max_score !== null) setMax(String(p.max_score));
+    if (p.attempts_per_day !== null) setPerDay(String(p.attempts_per_day));
+    if (p.pass_pct !== null) setPass(String(p.pass_pct));
+    if (p.opens_at !== null) setOpens(toLocalInput(p.opens_at));
+    if (p.closes_at !== null) setCloses(toLocalInput(p.closes_at));
+  };
 
   const submit = () =>
     save.mutate(
@@ -282,6 +299,19 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
       }
     >
       <div className="space-y-4">
+        {presets.length > 0 && (
+          <section aria-label="ค่าสำเร็จรูปของฉัน">
+            <h3 className="font-heading mb-2 px-0.5 text-[15px] font-semibold leading-tight">ค่าสำเร็จรูปของฉัน</h3>
+            <ul className="flex flex-wrap gap-2">
+              {presets.map((p) => (
+                <li key={p.id} className="flex items-center overflow-hidden rounded-full bg-secondary text-sm">
+                  <button type="button" onClick={() => apply(p)} className="tappable py-1.5 pl-3.5 pr-2 font-medium hover:bg-fill-strong">{p.name}</button>
+                  <button type="button" onClick={() => setRemoving(p)} aria-label={`ลบ preset ${p.name}`} className="tappable py-1.5 pl-1 pr-3 text-muted-foreground hover:text-destructive">×</button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <FormSection title="การสุ่มและคะแนน">
           <Field label="สุ่มกี่ข้อ" required>
             <Input type="number" min={1} max={topic.pool} value={count} onChange={(e) => setCount(e.target.value)} />
@@ -309,6 +339,76 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
           <br />
           คะแนนในสมุดคือครั้งที่ดีที่สุด คิดเป็นสัดส่วนของคะแนนเต็ม ส่วนเกณฑ์ผ่านใช้ดูผลเท่านั้น ไม่กระทบคะแนนที่บันทึก
         </p>
+        <Button variant="ghost" size="sm" className="w-full text-accent hover:bg-accent-soft" onClick={() => setNaming(true)}>บันทึกค่านี้เป็น preset</Button>
+      </div>
+
+      {naming && <PresetSaveSheet values={{ count, max, perDay, pass, opens, closes }} onClose={() => setNaming(false)} />}
+      <ConfirmDialog
+        open={!!removing}
+        title="ลบ preset นี้"
+        description={`ลบ “${removing?.name ?? ""}” ออกจากค่าสำเร็จรูปของคุณ การตั้งเก็บคะแนนที่ใช้ค่านี้ไปแล้วไม่เปลี่ยน`}
+        pending={delPreset.isPending}
+        onCancel={() => setRemoving(null)}
+        onConfirm={() => removing && delPreset.mutate(removing.id, { onSuccess: () => setRemoving(null), onError: (e) => toast(e.message, "error") })}
+      />
+    </Sheet>
+  );
+}
+
+/** Names a preset and picks which of the form's current values it keeps (dates are off by default: a fixed date rarely fits the next set). Same name overwrites. */
+function PresetSaveSheet({ values, onClose }: { values: { count: string; max: string; perDay: string; pass: string; opens: string; closes: string }; onClose: () => void }) {
+  const save = useSavePracticeScorePreset();
+  const toast = useToast();
+  const [name, setName] = useState("");
+  const fields = [
+    ["count", "สุ่มกี่ข้อ", values.count, true],
+    ["max", "คะแนนเต็ม", values.max, true],
+    ["perDay", "ทำได้วันละ (ครั้ง)", values.perDay, true],
+    ["pass", "เกณฑ์ผ่าน (%)", values.pass, true],
+    ["opens", "เปิดรับ", values.opens, false],
+    ["closes", "ปิดรับ", values.closes, false],
+  ] as const;
+  const [keep, setKeep] = useState<Record<string, boolean>>(() => Object.fromEntries(fields.map(([k, , v, on]) => [k, on && v !== ""])));
+  const pick = (k: string) => (keep[k] ? values[k as keyof typeof values] : "");
+  const num = (k: string) => (pick(k) === "" ? null : Number(pick(k)));
+  const none = !fields.some(([k]) => keep[k] && values[k] !== "");
+
+  const submit = () =>
+    save.mutate(
+      { name: name.trim(), question_count: num("count"), max_score: num("max"), attempts_per_day: num("perDay"), pass_pct: num("pass"), opens_at: fromLocalInput(pick("opens")), closes_at: fromLocalInput(pick("closes")) },
+      { onSuccess: () => { toast("บันทึก preset แล้ว"); onClose(); }, onError: (e) => toast(e.message, "error") },
+    );
+
+  return (
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title="บันทึกเป็น preset"
+      footer={
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
+          <Button className="flex-1" onClick={submit} disabled={save.isPending || !name.trim() || none}>บันทึก</Button>
+        </div>
+      }
+    >
+      <div className="space-y-4">
+        <FormSection title="ชื่อ preset">
+          <Field label="ชื่อ" required>
+            <Input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          </Field>
+        </FormSection>
+        <FormSection title="ค่าที่จะเก็บ">
+          {fields.map(([k, label, v]) => (
+            <div key={k} className="flex min-h-9 items-center justify-between gap-4 text-sm">
+              <div className="min-w-0">
+                <p>{label}</p>
+                <p className="text-xs tabular-nums text-muted-foreground">{v === "" ? "ไม่ได้ตั้ง" : v.replace("T", " ")}</p>
+              </div>
+              <Switch size="xs" checked={!!keep[k] && v !== ""} disabled={v === ""} onChange={(on) => setKeep((s) => ({ ...s, [k]: on }))} label={`เก็บ ${label}`} />
+            </div>
+          ))}
+        </FormSection>
+        <p className="px-1 text-xs text-muted-foreground">ใช้ชื่อเดิมซ้ำเพื่อทับ preset ที่มีอยู่ ค่าที่ไม่เก็บจะไม่ถูกเปลี่ยนตอนนำ preset ไปใช้</p>
       </div>
     </Sheet>
   );

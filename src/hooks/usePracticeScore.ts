@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import type { PracticeAttempt, PracticeScoreConfigRow, PracticeScoreMine, PracticeScoreStudent, PracticeSet } from "@/lib/database.types";
+import type { PracticeAttempt, PracticeScoreConfigRow, PracticeScoreMine, PracticeScorePreset, PracticeScoreStudent, PracticeSet } from "@/lib/database.types";
 
 /** Practice score mode (โหมดเก็บคะแนน) — see worker/src/rpc/practice-score.ts. */
 
@@ -35,6 +35,45 @@ export function usePracticeScoreStudents(configId: string | null) {
       if (error) throw error;
       return data;
     },
+  });
+}
+
+/** The caller's own saved presets for the "ตั้งเก็บคะแนน" form. */
+export function usePracticeScorePresets() {
+  return useQuery({
+    queryKey: [...KEY, "presets"],
+    queryFn: async (): Promise<PracticeScorePreset[]> => {
+      const { data, error } = await supabase.rpc("practice_score_preset_list", {});
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export type PracticeScorePresetDraft = Omit<PracticeScorePreset, "id">;
+
+export function useSavePracticeScorePreset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (d: PracticeScorePresetDraft): Promise<string> => {
+      const { data, error } = await supabase.rpc("practice_score_preset_save", {
+        p_name: d.name, p_question_count: d.question_count, p_max_score: d.max_score, p_attempts_per_day: d.attempts_per_day, p_pass_pct: d.pass_pct, p_opens_at: d.opens_at, p_closes_at: d.closes_at,
+      });
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [...KEY, "presets"] }),
+  });
+}
+
+export function useDeletePracticeScorePreset() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc("practice_score_preset_delete", { p_id: id });
+      if (error) throw error;
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: [...KEY, "presets"] }),
   });
 }
 

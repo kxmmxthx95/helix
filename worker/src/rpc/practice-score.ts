@@ -149,6 +149,46 @@ export const practiceScore: Record<string, Rpc> = {
         WHERE cfg.teaching_assignment_id = ? ORDER BY cfg.created_at`, ta);
   },
 
+  /** The caller's saved presets (their own only), newest first. A NULL value is not part of the preset. */
+  async practice_score_preset_list(c) {
+    return c.all(
+      `SELECT id, name, question_count, max_score, attempts_per_day, pass_pct, opens_at, closes_at FROM practice_score_presets WHERE owner_id = ? ORDER BY updated_at DESC`,
+      c.who.uid);
+  },
+
+  /** Saves a preset under a name (same name = overwrite). Only the values passed non-null are stored; at least one is required. */
+  async practice_score_preset_save(c) {
+    const name = s(c, "p_name").trim();
+    if (!name || name.length > 40) fail("ชื่อ preset ต้องยาว 1-40 ตัวอักษร");
+    const opt = (k: string, min: number, max: number, msg: string) => (c.args[k] == null || c.args[k] === "" ? null : int(c, k, min, max, msg));
+    const maxRaw = c.args.p_max_score;
+    const maxScore = maxRaw == null || maxRaw === "" ? null : Number(maxRaw);
+    if (maxScore !== null && !(maxScore > 0 && maxScore <= 1000)) fail("คะแนนเต็มต้องมากกว่า 0");
+    const v = {
+      count: opt("p_question_count", 1, 1000, "จำนวนข้อไม่ถูกต้อง"),
+      perDay: opt("p_attempts_per_day", 1, 100, "จำนวนครั้งต่อวันไม่ถูกต้อง"),
+      pass: opt("p_pass_pct", 0, 100, "เกณฑ์ผ่านต้องอยู่ระหว่าง 0-100"),
+      opens: ts(c, "p_opens_at"),
+      closes: ts(c, "p_closes_at"),
+    };
+    if (v.opens && v.closes && v.closes <= v.opens) fail("เวลาปิดต้องหลังเวลาเปิด");
+    if (v.count === null && maxScore === null && v.perDay === null && v.pass === null && !v.opens && !v.closes) fail("เลือกอย่างน้อย 1 ค่าที่จะเก็บ");
+    const id = crypto.randomUUID();
+    await c.write([{
+      sql: `INSERT INTO practice_score_presets (id, owner_id, name, question_count, max_score, attempts_per_day, pass_pct, opens_at, closes_at)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+            ON CONFLICT (owner_id, name) DO UPDATE SET question_count = excluded.question_count, max_score = excluded.max_score, attempts_per_day = excluded.attempts_per_day,
+              pass_pct = excluded.pass_pct, opens_at = excluded.opens_at, closes_at = excluded.closes_at, updated_at = ${NOW}`,
+      params: [id, c.who.uid, name, v.count, maxScore, v.perDay, v.pass, v.opens, v.closes],
+    }]);
+    return (await c.one<{ id: string }>(`SELECT id FROM practice_score_presets WHERE owner_id = ? AND name = ?`, c.who.uid, name))!.id;
+  },
+
+  async practice_score_preset_delete(c) {
+    await c.write([{ sql: `DELETE FROM practice_score_presets WHERE id = ? AND owner_id = ?`, params: [s(c, "p_id"), c.who.uid] }]);
+    return null;
+  },
+
   /** Per-student progress on one config, for the gradebook sheet: submitted tries, best share (0–100) and whether a try is still open. Only students with a try appear; the client joins the room roster. */
   async practice_score_students(c) {
     const cfg = await c.one<{ ta: string }>(`SELECT teaching_assignment_id AS ta FROM practice_score_configs WHERE id = ?`, s(c, "p_config_id"));

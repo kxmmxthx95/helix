@@ -92,6 +92,33 @@ describe("practice score configs (teacher)", () => {
   });
 });
 
+describe("practice score presets (teacher)", () => {
+  const P = { p_name: "ทำซ้ำได้", p_question_count: null, p_max_score: null, p_attempts_per_day: 3, p_pass_pct: 50, p_opens_at: null, p_closes_at: null };
+
+  it("saves only the chosen values, overwrites by name, and keeps each teacher's list private", async () => {
+    expect((await rpc("practice_score_preset_save", teacher, P)).ok).toBe(true);
+    expect((await rpc("practice_score_preset_save", teacher, { ...P, p_attempts_per_day: 5, p_pass_pct: null, p_max_score: 20 })).ok).toBe(true);
+    expect((await rpc("practice_score_preset_list", teacher)).data).toMatchObject([{ name: "ทำซ้ำได้", attempts_per_day: 5, pass_pct: null, max_score: 20, question_count: null }]);
+    expect((await rpc("practice_score_preset_list", outsider)).data).toEqual([]);
+  });
+
+  it("rejects an empty name, no chosen value, bad numbers and a window that closes before it opens", async () => {
+    expect((await rpc("practice_score_preset_save", teacher, { ...P, p_name: "  " })).ok).toBe(false);
+    expect((await rpc("practice_score_preset_save", teacher, { ...P, p_attempts_per_day: null, p_pass_pct: null })).ok).toBe(false);
+    expect((await rpc("practice_score_preset_save", teacher, { ...P, p_pass_pct: 120 })).ok).toBe(false);
+    expect((await rpc("practice_score_preset_save", teacher, { ...P, p_opens_at: day(5), p_closes_at: day(1) })).ok).toBe(false);
+    expect((await rpc("practice_score_preset_list", teacher)).data).toEqual([]);
+  });
+
+  it("deletes only the caller's own preset", async () => {
+    const id = (await rpc("practice_score_preset_save", teacher, P)).data as string;
+    await rpc("practice_score_preset_delete", outsider, { p_id: id });
+    expect(rows("SELECT count(*) n FROM practice_score_presets")[0]!.n).toBe(1);
+    await rpc("practice_score_preset_delete", teacher, { p_id: id });
+    expect(rows("SELECT count(*) n FROM practice_score_presets")[0]!.n).toBe(0);
+  });
+});
+
 describe("scored attempts (student)", () => {
   let cfg: string;
   beforeEach(async () => {
