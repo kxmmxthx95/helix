@@ -99,6 +99,7 @@ function GameShellInner() {
   const isPractice = location.pathname.startsWith("/exams/practice/");
   // แบบฝึกหัด keeps the open subject in the URL, so this one back button steps from a subject to the card list.
   const isPracticeSubject = location.pathname === "/practice" && new URLSearchParams(location.search).has("subject");
+  const practicePlaying = isPracticeSubject && new URLSearchParams(location.search).has("play"); // taking a set: back returns to that subject's list
   const backSearch = (location.state as { search?: string } | null)?.search ?? "";
   const subjectTitle = isPracticeSubject ? (location.state as { title?: string } | null)?.title : undefined; // set by PracticeHome when it opens a subject
   const title = isTopupForm ? "เติมเงิน" : isPractice ? "สอบ" : (subjectTitle ?? TITLES[location.pathname] ?? "");
@@ -176,8 +177,14 @@ function GameShellInner() {
             {!isHome && (
               <button
                 type="button"
-                aria-label={isTopupForm ? "กลับบัตรเติมเงิน" : isPractice ? "กลับรายการสอบ" : isPracticeSubject ? "กลับรายการวิชา" : "กลับหน้าแรก"}
-                onClick={() => (isPractice ? navigate({ pathname: "/exams", search: backSearch }) : navigate(isTopupForm ? "/card-topup" : isPracticeSubject ? "/practice" : "/"))}
+                aria-label={isTopupForm ? "กลับบัตรเติมเงิน" : isPractice ? "กลับรายการสอบ" : practicePlaying ? "กลับรายการชุดฝึก" : isPracticeSubject ? "กลับรายการวิชา" : "กลับหน้าแรก"}
+                onClick={() => {
+                  if (practicePlaying) {
+                    const next = new URLSearchParams(location.search);
+                    next.delete("play");
+                    navigate({ pathname: "/practice", search: `?${next}` }, { replace: true, state: location.state });
+                  } else navigate(isPractice ? { pathname: "/exams", search: backSearch } : isTopupForm ? "/card-topup" : isPracticeSubject ? "/practice" : "/");
+                }}
                 className={cn("absolute left-2 flex h-10 w-10 items-center justify-center rounded-lg text-foreground active:opacity-40 lg:hidden", FOCUS)}
               >
                 <ChevronBack className="h-5 w-5" />

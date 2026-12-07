@@ -1,6 +1,6 @@
 import { useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { QuestionPromptView } from "@/components/editor/QuestionPromptView";
 import {
@@ -858,6 +858,13 @@ function StudentPractice() {
   const current =
     options.find((s) => s.id === selectedId) ?? options[0] ?? null;
   const [active, setActive] = useState<{ set: PracticeSet; mode: "practice" | "scored" } | null>(null);
+  // Taking a set is a history step (?play=1) so the student shell's back button and the browser's both return to the subject's list.
+  const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const playing = params.has("play");
+  useEffect(() => {
+    if (!playing) setActive(null);
+  }, [playing]);
 
   if (options.length === 0) {
     return (
@@ -870,8 +877,8 @@ function StudentPractice() {
     );
   }
 
-  if (current && active) {
-    return <TakePractice student={current} set={active.set} mode={active.mode} onExit={() => setActive(null)} />;
+  if (current && active && playing) {
+    return <TakePractice student={current} set={active.set} mode={active.mode} onExit={() => setParams((p) => { const n = new URLSearchParams(p); n.delete("play"); return n; }, { replace: true, state: location.state })} />;
   }
 
   return (
@@ -895,7 +902,7 @@ function StudentPractice() {
           ))}
         </div>
       )}
-      {current && <PracticeHome student={current} onOpen={(set, mode) => setActive({ set, mode })} />}
+      {current && <PracticeHome student={current} onOpen={(set, mode) => { setActive({ set, mode }); setParams((p) => { const n = new URLSearchParams(p); n.set("play", "1"); return n; }, { state: location.state }); }} />}
     </div>
   );
 }
