@@ -128,6 +128,7 @@ export function PracticeScoreTab({
   const [deleting, setDeleting] = useState<PracticeScoreConfigRow | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [bulkOpen, setBulkOpen] = useState(false);
+  const [lessonBulk, setLessonBulk] = useState<{ name: string; topics: PlanPracticeTopic[] } | null>(null);
   const [view, setViewState] = useState<"card" | "table">(() => (localStorage.getItem(VIEW_KEY) === "table" ? "table" : "card"));
   const setView = (v: "card" | "table") => { setViewState(v); localStorage.setItem(VIEW_KEY, v); };
 
@@ -140,6 +141,7 @@ export function PracticeScoreTab({
     .filter((l) => l.topics.length > 0);
   if (all.length === 0) return <EmptyState title="ยังไม่มีแบบฝึกหัด" description="ยังไม่มีหัวข้อของวิชานี้ในระดับชั้นนี้ที่มีโจทย์แบบฝึกหัด" />;
   const byTopic = new Map((rows ?? []).map((r) => [r.set_id, r]));
+  const byTopicSet = byTopic; // set id -> its existing config (a lesson-wide save updates these in place)
   const cfgOf = (t: PlanPracticeTopic) => (t.set ? byTopic.get(t.set.id) : undefined);
   const everyTopic = all.flatMap((l) => l.topics);
   const todo = everyTopic.filter((t) => !cfgOf(t));
@@ -148,8 +150,12 @@ export function PracticeScoreTab({
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
   /** The "show this lesson's card to students" switch, shared by both views. */
-  const lessonSwitch = (lesson: { id: string; name: string }, hidden: boolean) => (
-    <span className="flex shrink-0 items-center gap-2" title="เปิดให้นักเรียนเห็นการ์ดบทเรียนนี้">
+  const lessonSwitch = (lesson: { id: string; name: string; topics: PlanPracticeTopic[] }, hidden: boolean) => (
+    <span className="flex shrink-0 items-center gap-3">
+      <Button size="sm" variant="outline" className="h-7 px-2.5 text-[12px]" onClick={() => setLessonBulk({ name: lesson.name, topics: lesson.topics })}>
+        ตั้งเก็บคะแนน
+      </Button>
+      <span title="เปิดให้นักเรียนเห็นการ์ดบทเรียนนี้" className="flex items-center">
       <Switch
         checked={!hidden}
         disabled={setHidden.isPending}
@@ -157,6 +163,7 @@ export function PracticeScoreTab({
         size="xs"
         onChange={(on) => setHidden.mutate({ lessonId: lesson.id, hidden: !on }, { onError: () => toast("บันทึกไม่สำเร็จ", "error") })}
       />
+      </span>
     </span>
   );
   /** The "show this topic's card to students" switch, shared by both views. */
@@ -353,6 +360,7 @@ export function PracticeScoreTab({
       {viewing && <ResultsSheet key={viewing.row.id} assignment={assignment} topic={viewing.topic} row={viewing.row} onClose={() => setViewing(null)} />}
       {editing && <ConfigSheet key={editing.topic.id} assignment={assignment} topics={[editing.topic]} row={editing.row} onClose={() => setEditing(null)} />}
       {bulkOpen && <ConfigSheet key="bulk" assignment={assignment} topics={todo} row={null} bulk={{ skipped }} onClose={() => setBulkOpen(false)} />}
+      {lessonBulk && <ConfigSheet key={`lesson-${lessonBulk.name}`} assignment={assignment} topics={lessonBulk.topics} row={null} bulk={{ skipped: 0, label: lessonBulk.name, existing: byTopicSet }} onClose={() => setLessonBulk(null)} />}
       <CopySheet row={copying} siblings={siblings} onClose={() => setCopying(null)} />
       <ConfirmDialog
         open={!!deleting}
@@ -452,8 +460,9 @@ function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Teachin
   );
 }
 
-/** Sets up one topic (`row` = its existing config) or, with `bulk`, every topic in `topics` at once with the same values (topics already set up are left out by the caller; `bulk.skipped` is their count). */
-function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: TeachingAssignment; topics: PlanPracticeTopic[]; row: PracticeScoreConfigRow | null; bulk?: { skipped: number }; onClose: () => void }) {
+/** Sets up one topic (`row` = its existing config) or, with `bulk`, every topic in `topics` at once with the same values. The caller leaves out topics it does not want touched (`bulk.skipped` counts them);
+ *  `bulk.existing` (set id -> config) makes the save update a topic's existing config in place instead of creating one. */
+function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: TeachingAssignment; topics: PlanPracticeTopic[]; row: PracticeScoreConfigRow | null; bulk?: { skipped: number; label?: string; existing?: Map<string, PracticeScoreConfigRow> }; onClose: () => void }) {
   const topic = topics[0]!;
   const maxPool = Math.max(...topics.map((t) => t.pool));
   const save = useSavePracticeScoreConfig();
@@ -483,6 +492,9 @@ function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: T
 
   const draft = (t: PlanPracticeTopic, id?: string) => ({ id, assignmentId: assignment.id, setId: t.set!.id, questionCount: Math.min(Number(count), t.pool), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max), durationMinutes: minutes.trim() === "" ? null : Number(minutes) });
   const capped = bulk ? topics.filter((t) => t.pool < Number(count)).length : 0;
+  const existingOf = (t: PlanPracticeTopic) => (t.set ? bulk?.existing?.get(t.set.id) : undefined);
+  const overwritten = bulk ? topics.filter((t) => existingOf(t)).length : 0;
+  const tried = bulk ? topics.filter((t) => (existingOf(t)?.done ?? 0) > 0).length : 0;
   const [running, setRunning] = useState(false);
   // One topic after another through the same save as a single topic; a failure (e.g. a locked term) does not stop the rest.
   const submitAll = async () => {
@@ -490,7 +502,7 @@ function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: T
     let ok = 0;
     const errors: string[] = [];
     for (const t of topics) {
-      try { await save.mutateAsync(draft(t)); ok++; } catch (e) { errors.push((e as Error).message); }
+      try { await save.mutateAsync(draft(t, existingOf(t)?.id)); ok++; } catch (e) { errors.push((e as Error).message); }
     }
     setRunning(false);
     if (errors.length === 0) toast(`ตั้งเก็บคะแนนแล้ว ${ok} หัวข้อ`);
@@ -506,8 +518,8 @@ function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: T
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
-      title={bulk ? "ตั้งเก็บคะแนนทั้งหมด" : row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
-      description={bulk ? `ตั้ง ${topics.length} หัวข้อ${bulk.skipped > 0 ? ` · ข้าม ${bulk.skipped} หัวข้อที่ตั้งไว้แล้ว` : ""}${capped > 0 ? ` · ${capped} หัวข้อปรับจำนวนสุ่มตามคลังโจทย์` : ""}` : `${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
+      title={bulk ? (bulk.label ? `ตั้งเก็บคะแนน · ${bulk.label}` : "ตั้งเก็บคะแนนทั้งหมด") : row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
+      description={bulk ? `ตั้ง ${topics.length} หัวข้อ${overwritten > 0 ? ` · ทับค่าเดิม ${overwritten} หัวข้อ` : ""}${bulk.skipped > 0 ? ` · ข้าม ${bulk.skipped} หัวข้อที่ตั้งไว้แล้ว` : ""}${capped > 0 ? ` · ${capped} หัวข้อปรับจำนวนสุ่มตามคลังโจทย์` : ""}${tried > 0 ? ` · ${tried} หัวข้อมีนักเรียนทำแล้ว คะแนนเต็มที่เปลี่ยนจะคิดคะแนนดีที่สุดของพวกเขาใหม่` : ""}` : `${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
       footer={
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
