@@ -365,7 +365,6 @@ function PlanOutline({
         </div>
       ) : (
         <div className="scrollbar-hidden -mx-2 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-2 pb-2 pt-3">
-          <CoverageSummary lessons={gradeLessons} counts={counts} />
           {gradeLessons.map((l, i) => (
             <PlanLessonCard key={l.id} lesson={l} index={i} counts={counts} grades={grades} onOpenTopic={setTopic} />
           ))}
@@ -383,40 +382,6 @@ const gradeTags = (l: PlanLessonNode) =>
 const coverageTone = (pct: number) => (pct < 40 ? "bg-destructive" : pct < 80 ? "bg-warning" : "bg-success");
 
 type TopicCounts = Map<string, { setId: string; count: number }> | undefined;
-
-/** How much of the grade has แบบฝึกหัด: topics covered / total, question total, and how many topics are still empty. */
-function CoverageSummary({ lessons, counts }: { lessons: PlanLessonNode[]; counts: TopicCounts }) {
-  if (!counts) return <Skeleton className="h-24 w-full shrink-0 rounded-xl" />;
-  const topics = lessons.flatMap((l) => l.topics);
-  if (topics.length === 0) return null;
-  const done = topics.filter((t) => (counts.get(t.id)?.count ?? 0) > 0).length;
-  const questions = topics.reduce((n, t) => n + (counts.get(t.id)?.count ?? 0), 0);
-  const pct = Math.round((100 * done) / topics.length);
-  return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-card p-4 shadow-card">
-      <div className="min-w-[200px] flex-1">
-        <div className="text-[13px] font-medium text-muted-foreground">หัวข้อที่มีแบบฝึกหัดแล้ว</div>
-        <div className="mt-0.5 flex items-baseline gap-2 tabular-nums">
-          <span className="text-2xl font-semibold tabular-nums">{done}</span>
-          <span className="text-sm text-muted-foreground">/ {topics.length} หัวข้อ · {pct}%</span>
-        </div>
-        <div role="progressbar" aria-label="หัวข้อที่มีแบบฝึกหัด" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="mt-3 h-1 overflow-hidden rounded-full bg-muted">
-          <div className={cn("h-1 transition-[width]", coverageTone(pct))} style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-      <dl className="flex gap-6">
-        <div>
-          <dt className="text-xs text-muted-foreground">โจทย์ทั้งหมด</dt>
-          <dd className="text-xl font-semibold tabular-nums">{questions} ข้อ</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted-foreground">ยังไม่มีโจทย์</dt>
-          <dd className="text-xl font-semibold tabular-nums text-warning">{topics.length - done} หัวข้อ</dd>
-        </div>
-      </dl>
-    </div>
-  );
-}
 
 /** One ผังการเรียน lesson as a collapsible card — its topics show their question count, open that topic's แบบฝึกหัด, and print. */
 function PlanLessonCard({
