@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveScorePct, scoreToGrade, sumItemScores } from "@/hooks/useScoreRecording";
+import { resolveScorePct, scoreToGrade, sumItemScores, weightedItemScores } from "@/hooks/useScoreRecording";
 import type { ScoreItem, StudentItemScore } from "@/lib/database.types";
 
 describe("scoreToGrade", () => {
@@ -45,6 +45,25 @@ describe("sumItemScores", () => {
     expect(sumItemScores(items, scores, "s1", "collect")).toEqual({ score: 40, max: 50 });
     expect(sumItemScores(items, scores, "s1", "exam")).toEqual({ score: 20, max: 30 });
     expect(sumItemScores(items, scores, "s2", "collect")).toEqual({ score: 5, max: 50 });
+  });
+});
+
+describe("weightedItemScores", () => {
+  const base = { teaching_assignment_id: "ta", description: null, due_date: null, publish_at: "", requires_submission: false, notified_at: null, mirror_key: null, created_at: "", updated_at: "" };
+  const items: ScoreItem[] = [
+    { ...base, id: "i1", kind: "collect", label: "a", max_score: 20 },
+    { ...base, id: "i2", kind: "collect", label: "b", max_score: 20 },
+    { ...base, id: "i3", kind: "exam", label: "c", max_score: 20 },
+  ];
+  const sc = (item: string, v: number): StudentItemScore => ({ score_item_id: item, student_id: "s1", score: v }) as StudentItemScore;
+  it("scales each kind's share to its ratio, whatever the items' max scores add up to", () => {
+    const scores = [sc("i1", 20), sc("i2", 10), sc("i3", 3)];
+    expect(weightedItemScores(items, scores, "s1", "collect", 70)).toEqual({ score: 52.5, max: 70 });
+    expect(weightedItemScores(items, scores, "s1", "exam", 30)).toEqual({ score: 4.5, max: 30 });
+  });
+  it("a kind without items is 0 out of its ratio; without a ratio it is the plain sum", () => {
+    expect(weightedItemScores([], [], "s1", "collect", 70)).toEqual({ score: 0, max: 70 });
+    expect(weightedItemScores(items, [sc("i1", 20)], "s1", "collect", null)).toEqual({ score: 20, max: 40 });
   });
 });
 

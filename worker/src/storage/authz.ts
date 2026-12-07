@@ -46,7 +46,9 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
       if (!item) return false;
       const readable = T`EXISTS (SELECT 1 FROM ${vis("score_items", "si")} WHERE si.id = ${item} AND ${H("can_read_teaching_assignment", col("si.teaching_assignment_id"))})`;
       const writable = T`EXISTS (SELECT 1 FROM ${vis("score_items", "si")} WHERE si.id = ${item} AND ${H("can_write_teaching_assignment", col("si.teaching_assignment_id"))})`;
-      if (op === "read") return ask(readable);
+      // a file shared with a linked class (migration 0012) is stored under the first class's item but also listed on the other classes' items
+      const listedOnReadable = T`EXISTS (SELECT 1 FROM assignment_attachments aa JOIN ${vis("score_items", "si")} ON si.id = aa.score_item_id WHERE aa.storage_path = ${path} AND ${H("can_read_teaching_assignment", col("si.teaching_assignment_id"))})`;
+      if (op === "read") return bucket === "assignment-attachments" ? any(readable, listedOnReadable) : ask(readable);
       if (bucket === "assignment-attachments") return ask(writable);
       const student = uuid(f[1]);
       if (!student) return false;

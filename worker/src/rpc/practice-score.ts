@@ -73,7 +73,7 @@ export async function syncStatements(c: Ctx, configId: string, studentId?: strin
 }
 
 /** Creates (no `id`) or updates a config + its gradebook item. Returns the config id. */
-async function saveConfig(c: Ctx, o: { id: string | null; assignment: string; set: string; count: number; opens: string | null; closes: string | null; perDay: number; passPct: number; maxScore: number; duration: number | null }): Promise<string> {
+async function saveConfig(c: Ctx, o: { id: string | null; assignment: string; set: string; count: number; opens: string | null; closes: string | null; perDay: number; passPct: number; maxScore: number; duration: number | null }, propagate = true): Promise<string> {
   if (!(await yes(c, "can_write_teaching_assignment", o.assignment))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
   if (!(await yes(c, "teaching_assignment_term_open", o.assignment))) fail("ภาคเรียนนี้ล็อกแล้ว แก้คะแนนไม่ได้");
   if (o.opens && o.closes && o.closes <= o.opens) fail("เวลาปิดต้องหลังเวลาเปิด");
@@ -87,22 +87,56 @@ async function saveConfig(c: Ctx, o: { id: string | null; assignment: string; se
     ...(o.id ? [o.id] : [o.assignment, o.set]));
   if (o.id && !existing) fail("ไม่พบการตั้งค่า");
   const body = [o.count, o.opens, o.closes, o.perDay, o.passPct, o.duration];
+  // the gradebook column is the pairing key across linked classes (score_items.mirror_key, see triggers-score-link.sql)
+  let key: string;
   if (existing) {
+    await c.write([{ sql: `UPDATE score_items SET mirror_key = id WHERE id = ? AND mirror_key IS NULL`, params: [existing.score_item_id] }]);
+    key = (await c.one<{ k: string }>(`SELECT mirror_key AS k FROM score_items WHERE id = ?`, existing.score_item_id))!.k;
     const stmts: Sql[] = [
       { sql: `UPDATE practice_score_configs SET question_count = ?, opens_at = ?, closes_at = ?, attempts_per_day = ?, pass_pct = ?, duration_minutes = ?, updated_at = ${NOW} WHERE id = ?`, params: [...body, existing.id] },
       { sql: `UPDATE score_items SET label = ?, max_score = ?, updated_at = ${NOW} WHERE id = ?`, params: [label, o.maxScore, existing.score_item_id] },
       ...(await syncStatements(c, existing.id)), // a new max rescales everyone's best
     ];
     await c.write(stmts);
+    if (propagate) await mirrorConfig(c, o, existing.id, key, label);
     return existing.id;
   }
   const id = uuid(), item = uuid();
   await c.write([
-    { sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score) VALUES (?, ?, 'collect', ?, ?)`, params: [item, o.assignment, label, o.maxScore] },
+    { sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score, mirror_key) VALUES (?, ?, 'collect', ?, ?, ?)`, params: [item, o.assignment, label, o.maxScore, item] },
     { sql: `INSERT INTO practice_score_configs (id, teaching_assignment_id, set_id, score_item_id, question_count, opens_at, closes_at, attempts_per_day, pass_pct, duration_minutes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       params: [id, o.assignment, o.set, item, ...body, c.who.uid] },
   ]);
+  if (propagate) await mirrorConfig(c, o, id, item, label);
   return id;
+}
+
+/** Linked classes (plan_group_id) get the same config. A class where someone has already tried it is left alone (its rules must not change under the students); its column pairs by `key`. */
+async function mirrorConfig(c: Ctx, o: Parameters<typeof saveConfig>[1], srcConfig: string, key: string, label: string): Promise<void> {
+  const mates = await c.all<{ id: string }>(`SELECT m.id FROM teaching_assignments a JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id WHERE a.id = ? AND a.plan_group_id IS NOT NULL`, o.assignment);
+  for (const m of mates) {
+    if (!(await yes(c, "teaching_assignment_term_open", m.id))) continue;
+    const cfg = await c.one<{ id: string; score_item_id: string }>(`SELECT id, score_item_id FROM practice_score_configs WHERE teaching_assignment_id = ? AND set_id = ?`, m.id, o.set);
+    if (cfg) {
+      if (await c.one(`SELECT 1 AS v FROM practice_attempts WHERE config_id = ?`, cfg.id)) continue;
+      await c.write([
+        { sql: `UPDATE practice_score_configs SET question_count = ?, opens_at = ?, closes_at = ?, attempts_per_day = ?, pass_pct = ?, duration_minutes = ?, updated_at = ${NOW} WHERE id = ?`, params: [o.count, o.opens, o.closes, o.perDay, o.passPct, o.duration, cfg.id] },
+        { sql: `UPDATE score_items SET label = ?, max_score = ?, mirror_key = COALESCE(mirror_key, ?), updated_at = ${NOW} WHERE id = ?`, params: [label, o.maxScore, key, cfg.score_item_id] },
+        ...(await syncStatements(c, cfg.id)),
+      ]);
+      continue;
+    }
+    // the class's own column for this key may already exist (backfill, or the item mirror); otherwise make one
+    let item = (await c.one<{ id: string }>(`SELECT id FROM score_items WHERE teaching_assignment_id = ? AND mirror_key = ?`, m.id, key))?.id;
+    const stmts: Sql[] = [];
+    if (!item) {
+      item = uuid();
+      stmts.push({ sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score, mirror_key) VALUES (?, ?, 'collect', ?, ?, ?)`, params: [item, m.id, label, o.maxScore, key] });
+    } else stmts.push({ sql: `UPDATE score_items SET label = ?, max_score = ?, updated_at = ${NOW} WHERE id = ?`, params: [label, o.maxScore, item] });
+    stmts.push({ sql: `INSERT INTO practice_score_configs (id, teaching_assignment_id, set_id, score_item_id, question_count, opens_at, closes_at, attempts_per_day, pass_pct, duration_minutes, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      params: [uuid(), m.id, o.set, item, o.count, o.opens, o.closes, o.perDay, o.passPct, o.duration, c.who.uid] });
+    await c.write(stmts);
+  }
 }
 
 const readArgs = (c: Ctx) => ({
@@ -152,7 +186,13 @@ export const practiceScore: Record<string, Rpc> = {
     const cfg = await c.one<{ ta: string }>(`SELECT teaching_assignment_id AS ta FROM practice_score_configs WHERE id = ?`, s(c, "p_id"));
     if (!cfg) return null;
     if (!(await yes(c, "can_write_teaching_assignment", cfg.ta))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
-    await c.write([{ sql: `DELETE FROM practice_score_configs WHERE id = ?`, params: [s(c, "p_id")] }]);
+    // linked classes lose the same config, unless someone there has already tried it
+    await c.write([
+      { sql: `DELETE FROM practice_score_configs WHERE id <> ?1 AND set_id = (SELECT set_id FROM practice_score_configs WHERE id = ?1)
+                AND teaching_assignment_id IN (SELECT m.id FROM teaching_assignments a JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id WHERE a.id = ?2)
+                AND NOT EXISTS (SELECT 1 FROM practice_attempts pa WHERE pa.config_id = practice_score_configs.id)`, params: [s(c, "p_id"), cfg.ta] },
+      { sql: `DELETE FROM practice_score_configs WHERE id = ?`, params: [s(c, "p_id")] },
+    ]);
     return null;
   },
 
@@ -165,6 +205,7 @@ export const practiceScore: Record<string, Rpc> = {
     return c.all(
       `SELECT cfg.id, cfg.set_id, cfg.score_item_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, cfg.duration_minutes, si.max_score,
               COALESCE((SELECT name FROM plan_topics WHERE id = ps.topic_id), ps.title) AS title,
+              (SELECT pl.name FROM plan_topics pt JOIN plan_lessons pl ON pl.id = pt.lesson_id WHERE pt.id = ps.topic_id) AS lesson,
               (SELECT COUNT(*) FROM practice_set_questions WHERE set_id = cfg.set_id) AS pool,
               (SELECT COUNT(*) FROM (SELECT a.student_id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'submitted' GROUP BY a.student_id)) AS done,
               (SELECT COUNT(*) FROM (SELECT a.student_id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'submitted' AND a.max_score > 0

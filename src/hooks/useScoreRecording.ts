@@ -35,7 +35,7 @@ export function useScoreItems(teachingAssignmentId: string | null) {
 
 /**
  * Linked classes (plan_group_id) share score items via D1 triggers (migration 0011). Returns the linked
- * assignment ids and how many of this class's items no longer match the other classes (a class that
+ * assignments (id, subject, room) and how many of this class's items no longer match the other classes (a class that
  * already had scores was skipped by a mirror), so the panel can say so.
  */
 export function useScoreLink(assignmentId: string, planGroupId: string | null) {
@@ -43,7 +43,7 @@ export function useScoreLink(assignmentId: string, planGroupId: string | null) {
     queryKey: ["score_link", assignmentId, planGroupId],
     enabled: !!planGroupId,
     queryFn: async () => {
-      const { data: mates, error } = await supabase.from("teaching_assignments").select("id").eq("plan_group_id", planGroupId!).neq("id", assignmentId);
+      const { data: mates, error } = await supabase.from("teaching_assignments").select("id, subject_id, classroom_id").eq("plan_group_id", planGroupId!).neq("id", assignmentId);
       if (error) throw error;
       const ids = [assignmentId, ...mates.map((m) => m.id)];
       const { data: items, error: e2 } = await supabase.from("score_items").select("*").in("teaching_assignment_id", ids);
@@ -57,7 +57,7 @@ export function useScoreLink(assignmentId: string, planGroupId: string | null) {
         const differs = group.length < ids.length || group.some((i) => i.label !== first!.label || i.max_score !== first!.max_score);
         if (mine && differs) diverged.add(mine.id);
       }
-      return { mateIds: mates.map((m) => m.id), diverged: diverged.size };
+      return { mates, diverged: diverged.size };
     },
   });
 }
@@ -152,9 +152,11 @@ export function useDeleteAssignmentAttachment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (attachment: AssignmentAttachment) => {
-      await storage.from(ASSIGNMENT_ATTACHMENTS_BUCKET).remove([attachment.storage_path]);
       const { error } = await supabase.from("assignment_attachments").delete().eq("id", attachment.id);
       if (error) throw error;
+      // linked classes list the same stored file on their own items (the row delete above removes those too): drop the file only when nothing lists it any more
+      const { data: left } = await supabase.from("assignment_attachments").select("id").eq("storage_path", attachment.storage_path).limit(1);
+      if (!left?.length) await storage.from(ASSIGNMENT_ATTACHMENTS_BUCKET).remove([attachment.storage_path]);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["assignment_attachments"] }),
   });
@@ -387,4 +389,23 @@ export function sumItemScores(
     .filter((s) => s.student_id === studentId && itemIds.has(s.score_item_id))
     .reduce((sum, s) => sum + s.score, 0);
   return { score, max };
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The column as the grade sees it: the student's share of the kind's item max, weighted by the kind's
+ * ratio (e.g. 70/30), so the two columns always add up to 100 whatever the items' max scores sum to.
+ * Without a ratio (none set on the class or the department) it is the plain sum.
+ */
+export function weightedItemScores(
+  items: ScoreItem[],
+  scores: StudentItemScore[],
+  studentId: string,
+  kind: ScoreItemKind,
+  pct: number | null,
+): ItemTotals {
+  const raw = sumItemScores(items, scores, studentId, kind);
+  if (pct === null) return raw;
+  return { score: raw.max > 0 ? round2((raw.score / raw.max) * pct) : 0, max: pct };
 }

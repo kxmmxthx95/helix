@@ -156,6 +156,32 @@ describe("save_exam_answers / submit_exam_attempt", () => {
     expect(rows("SELECT score FROM exam_attempts")[0]!.score).toBe(0);
     expect(answers().map((a) => a.p)).toEqual([0, 0]);
   });
+  it("sync_to_gradebook in linked classes: the other class's set reuses the column that is already paired with this session's, instead of making a second", async () => {
+    ins("grade_levels", { id: "g", department_id: "d" });
+    ins("classrooms", { id: "c", grade_level_id: "g" });
+    ins("classrooms", { id: "c2", grade_level_id: "g", name: "2" });
+    ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
+    run("UPDATE teaching_assignments SET term = 1, plan_group_id = 'grp' WHERE id = 'ta'");
+    ins("teaching_assignments", { id: "ta2", classroom_id: "c2", academic_year: 2569, term: 1, plan_group_id: "grp" });
+    run("UPDATE exam_topic_sets SET teaching_assignment_id = 'ta' WHERE id = 'ts'");
+    ins("exam_topic_sets", { id: "ts2", approval_status: "approved", teaching_assignment_id: "ta2" });
+    run("UPDATE exam_sessions SET sync_to_gradebook = 1, title = 'Midterm'");
+    ins("exam_session_sets", { session_id: "e1", topic_set_id: "ts" });
+    ins("exam_session_sets", { session_id: "e1", topic_set_id: "ts2" });
+    run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES ('u-stu2','x','L','d')");
+    run("INSERT INTO students(id,student_code,first_name,last_name,department_id,profile_id) VALUES ('s2','2','F','L','d','u-stu2')");
+    ins("student_classroom_enrollments", { student_id: "s2", classroom_id: "c2", academic_year: 2569 });
+    ins("exam_attempts", { id: "a2", session_id: "e1", student_id: "s2", status: "in_progress", question_order: JSON.stringify(["q1"]), holder_session: "sess-2" });
+    await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }] });
+    // what the item mirror trigger does when the first class's column appears
+    const first = rows("SELECT id FROM score_items")[0]!.id;
+    run("UPDATE score_items SET mirror_key = id");
+    run("INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score, mirror_key) VALUES ('mate', 'ta2', 'exam', 'Midterm', 6, ?)", first);
+    await rpc("submit_exam_attempt", { sub: "u-stu2", session: "sess-2" }, { p_attempt_id: "a2", p_answers: [{ question_id: "q1", choice_id: "c-right" }] });
+    expect(rows("SELECT count(*) n FROM score_items")[0]!.n).toBe(2);
+    expect(rows("SELECT gradebook_item_id g FROM exam_session_sets WHERE topic_set_id = 'ts2'")[0]!.g).toBe("mate");
+    expect(rows("SELECT score_item_id i, student_id s FROM student_item_scores ORDER BY s")).toEqual([{ i: first, s: "s1" }, { i: "mate", s: "s2" }]);
+  });
   it("sync_to_gradebook: creates the exam item once, writes the score, re-submits of other students update their own row; a locked term is skipped", async () => {
     ins("grade_levels", { id: "g", department_id: "d" });
     ins("classrooms", { id: "c", grade_level_id: "g" });

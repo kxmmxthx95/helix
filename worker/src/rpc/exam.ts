@@ -80,11 +80,13 @@ async function gradebookStatements(c: Ctx, attempt: string, who?: { session_id: 
     if (!open?.ok) continue;
     let item = r.gradebook_item_id;
     if (!item) {
-      item = crypto.randomUUID();
-      out.push(
-        { sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score) VALUES (?, ?, 'exam', ?, ?)`, params: [item, r.ta_id, a.title, Math.max(max, 0.01)] },
-        { sql: `UPDATE exam_session_sets SET gradebook_item_id = ? WHERE session_id = ? AND topic_set_id = ?`, params: [item, a.session_id, r.topic_set_id] },
-      );
+      // classes linked by plan_group_id share one column: reuse the one already paired (mirror_key) with another set's column of this session, in this class
+      const sib = await c.one<{ id: string | null; k: string | null }>(
+        `SELECT (SELECT mi.id FROM score_items mi WHERE mi.teaching_assignment_id = ?1 AND mi.mirror_key = oi.mirror_key LIMIT 1) AS id, oi.mirror_key AS k
+           FROM exam_session_sets o JOIN score_items oi ON oi.id = o.gradebook_item_id WHERE o.session_id = ?2 AND o.topic_set_id <> ?3 AND oi.mirror_key IS NOT NULL LIMIT 1`, r.ta_id, a.session_id, r.topic_set_id);
+      item = sib?.id ?? crypto.randomUUID();
+      if (!sib?.id) out.push({ sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score, mirror_key) VALUES (?, ?, 'exam', ?, ?, ?)`, params: [item, r.ta_id, a.title, Math.max(max, 0.01), sib?.k ?? null] });
+      out.push({ sql: `UPDATE exam_session_sets SET gradebook_item_id = ? WHERE session_id = ? AND topic_set_id = ?`, params: [item, a.session_id, r.topic_set_id] });
       if (r.topic_set_id === a.topic_set_id) out.push({ sql: `UPDATE exam_sessions SET gradebook_item_id = ?, updated_at = ${NOW} WHERE id = ?`, params: [item, a.session_id] });
     }
     out.push({

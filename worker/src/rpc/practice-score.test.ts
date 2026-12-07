@@ -254,3 +254,43 @@ describe("scored attempts (student)", () => {
     expect(rows("SELECT count(*) n FROM student_item_scores")[0]!.n).toBe(0);
   });
 });
+
+describe("practice score configs in linked classes", () => {
+  beforeEach(() => {
+    ins("teaching_assignments", { id: "ta2", classroom_id: "c3", academic_year: 2569, teacher_id: "u-teacher", term: 1, subject_id: "sb" });
+    ins("teaching_assignments", { id: "ta3", classroom_id: "c2", academic_year: 2569, teacher_id: "u-teacher", term: 1, subject_id: "sb" });
+    run("UPDATE teaching_assignments SET plan_group_id = 'grp' WHERE id IN ('ta', 'ta2', 'ta3')");
+  });
+  const cfgs = () => rows("SELECT c.teaching_assignment_id ta, c.question_count q, i.max_score m, i.mirror_key k, c.score_item_id i FROM practice_score_configs c JOIN score_items i ON i.id = c.score_item_id ORDER BY c.teaching_assignment_id");
+
+  it("saving gives every linked class the same config on a paired column; saving again updates them all", async () => {
+    await rpc("practice_score_save", teacher, SAVE);
+    let r = cfgs();
+    expect(r.map((x) => x.ta)).toEqual(["ta", "ta2", "ta3"]);
+    expect(new Set(r.map((x) => x.k)).size).toBe(1);
+    expect(r[0]!.k).toBe(r[0]!.i);
+    await rpc("practice_score_save", teacher, { ...SAVE, p_question_count: 3, p_max_score: 20 });
+    r = cfgs();
+    expect(r.map((x) => [x.q, x.m])).toEqual([[3, 20], [3, 20], [3, 20]]);
+    expect(rows("SELECT count(*) n FROM score_items")[0]!.n).toBe(3);
+  });
+
+  it("a class where someone already tried keeps its config and its rules; deleting leaves it too", async () => {
+    await rpc("practice_score_save", teacher, SAVE);
+    const mate = rows("SELECT id FROM practice_score_configs WHERE teaching_assignment_id = 'ta2'")[0]!.id;
+    ins("practice_attempts", { config_id: mate, student_id: "s2", set_id: "ps" });
+    await rpc("practice_score_save", teacher, { ...SAVE, p_question_count: 3 });
+    expect(cfgs().map((x) => [x.ta, x.q])).toEqual([["ta", 3], ["ta2", 2], ["ta3", 3]]);
+    const mine = rows("SELECT id FROM practice_score_configs WHERE teaching_assignment_id = 'ta'")[0]!.id;
+    await rpc("practice_score_delete", teacher, { p_id: mine });
+    expect(cfgs().map((x) => x.ta)).toEqual(["ta2"]);
+  });
+
+  it("reuses a column already paired in the other class instead of making a second one", async () => {
+    await rpc("practice_score_save", teacher, SAVE);
+    run("DELETE FROM practice_score_configs WHERE teaching_assignment_id = 'ta2'"); // the column stays, as practice_score_delete leaves it
+    await rpc("practice_score_save", teacher, SAVE);
+    expect(rows("SELECT count(*) n FROM score_items WHERE teaching_assignment_id = 'ta2'")[0]!.n).toBe(1);
+    expect(cfgs().map((x) => x.ta)).toEqual(["ta", "ta2", "ta3"]);
+  });
+});
