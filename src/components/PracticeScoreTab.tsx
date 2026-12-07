@@ -233,18 +233,12 @@ function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Teachin
                   <Avatar name={`${st.first_name} ${st.last_name}`} src={studentAvatarUrl(st) ?? (st.profile ? avatarUrl(st.profile) : null)} className="h-10 w-10" />
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium leading-5">{`${st.prefix ?? ""}${st.first_name} ${st.last_name}`}</p>
-                    <p className="text-xs tabular-nums text-muted-foreground">{st.student_code}</p>
+                    <p className="text-xs tabular-nums text-muted-foreground">{st.student_code}{score !== null && ` · ${attempts} ครั้ง`}</p>
                   </div>
-                  {score !== null && (
-                    <div className="shrink-0 text-right tabular-nums">
-                      <p className="text-base font-semibold leading-5">
-                        {score}
-                        <span className="text-xs font-normal text-muted-foreground">/{row.max_score}</span>
-                      </p>
-                      <p className="text-[11px] text-muted-foreground">{attempts} ครั้ง</p>
-                    </div>
-                  )}
-                  <span className={cn("w-[4.25rem] shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-medium", tone)}>{label}</span>
+                  <span className={cn("flex min-w-[4.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums", tone)}>
+                    {label}
+                    {score !== null && <span className="font-semibold">{score}/{row.max_score}</span>}
+                  </span>
                 </li>
               );
             })}

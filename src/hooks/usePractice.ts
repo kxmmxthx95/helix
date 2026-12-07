@@ -253,12 +253,18 @@ export function useSetPracticeSetQuestions() {
   });
 }
 
-/** ฝึก draws this many random questions per try; null = every question. Takes effect on the next try (an open one keeps its order). */
+/** ฝึก draws this many random questions per try when the teacher has not set a value (practice_draw_count NULL). */
+export const DEFAULT_DRAW = 10;
+/** Stored when the teacher picks "ทั้งหมด" — any value >= the set's question count means every question, and the column has CHECK > 0 so NULL can't mean it any more. */
+export const DRAW_ALL = 999;
+
+/** ฝึก draw size of one or many sets (the page-wide button passes every set of the subject). Takes effect on the next try; an open one keeps its order. */
 export function useSetPracticeDrawCount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ setId, count }: { setId: string; count: number | null }) => {
-      const { error } = await supabase.from("practice_sets").update({ practice_draw_count: count }).eq("id", setId);
+    mutationFn: async ({ setIds, count }: { setIds: string[]; count: number }) => {
+      if (setIds.length === 0) return;
+      const { error } = await supabase.from("practice_sets").update({ practice_draw_count: count }).in("id", setIds);
       if (error) throw error;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["practice_sets"] }),
