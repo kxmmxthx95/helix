@@ -69,8 +69,26 @@ export async function syncStatements(c: Ctx, configId: string, studentId?: strin
            GROUP BY a.student_id
           ON CONFLICT (score_item_id, student_id) DO UPDATE SET score = excluded.score, updated_at = ${NOW}`,
     params: [configId, studentId ?? null],
-  }];
+  },
+  // Linked subjects of the same room (same students) carry the same practice column paired by mirror_key: the best try also fills the paired items, each at its own max.
+  // Other rooms are other students, so the enrolment check leaves them alone (their scores stay per room).
+  { sql: MIRROR_SYNC_SQL, params: [configId, studentId ?? null] }];
 }
+
+export const MIRROR_SYNC_SQL = `INSERT INTO student_item_scores (score_item_id, student_id, score)
+  SELECT tgt.score_item_id, a.student_id, round(MAX(COALESCE(a.score, 0) * 1.0 / a.max_score) * si_t.max_score, 2)
+    FROM practice_attempts a
+    JOIN practice_score_configs src ON src.id = a.config_id
+    JOIN score_items si_s ON si_s.id = src.score_item_id
+    JOIN score_items si_t ON si_t.mirror_key = si_s.mirror_key
+    JOIN practice_score_configs tgt ON tgt.score_item_id = si_t.id
+    JOIN teaching_assignments ta_t ON ta_t.id = tgt.teaching_assignment_id
+   WHERE si_s.mirror_key IS NOT NULL AND a.status = 'submitted' AND a.max_score > 0
+     AND si_s.mirror_key = (SELECT si.mirror_key FROM practice_score_configs c JOIN score_items si ON si.id = c.score_item_id WHERE c.id = ?1)
+     AND (?2 IS NULL OR a.student_id = ?2)
+     AND EXISTS (SELECT 1 FROM student_classroom_enrollments e WHERE e.student_id = a.student_id AND e.classroom_id = ta_t.classroom_id AND e.academic_year = ta_t.academic_year)
+   GROUP BY tgt.score_item_id, a.student_id
+  ON CONFLICT (score_item_id, student_id) DO UPDATE SET score = excluded.score, updated_at = ${NOW}`;
 
 /** Creates (no `id`) or updates a config + its gradebook item. Returns the config id. */
 async function saveConfig(c: Ctx, o: { id: string | null; assignment: string; set: string; count: number; opens: string | null; closes: string | null; perDay: number; passPct: number; maxScore: number; duration: number | null }, propagate = true): Promise<string> {
