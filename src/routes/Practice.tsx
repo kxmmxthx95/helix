@@ -1241,17 +1241,9 @@ function PracticeFlow({
   return <PracticeRunner attempt={attempt} scored={scored} onSubmitted={setAttempt} onExit={onExit} />;
 }
 
-/** After a scored attempt: the share and pass mark only — no per-question verdict. */
-function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onExit: () => void }) {
-  const { data: mine } = useMyPracticeScoreConfigs();
+/** Score ring shared by both result screens: fills from 12 o'clock to the score (animates on mount unless motion is reduced); an optional tick marks the pass line. */
+function ScoreRing({ pct, score, max, tone, passPct }: { pct: number; score: number; max: number | null; tone: "success" | "warning" | "accent"; passPct?: number }) {
   const reduceMotion = useReducedMotion();
-  const now = mine?.find((c) => c.id === cfg.id) ?? cfg;
-  const pct = attempt.max_score ? Math.round(((attempt.score ?? 0) / attempt.max_score) * 100) : 0;
-  const passed = pct >= cfg.pass_pct;
-  const best = now.best_pct != null ? Math.round(now.best_pct) : null;
-  const left = Math.max(0, cfg.attempts_per_day - now.used_today);
-
-  // Ring: fills from 12 o'clock to the score; a tick marks the pass line. Fills on mount unless motion is reduced.
   const R = 52;
   const C = 2 * Math.PI * R;
   const [filled, setFilled] = useState(!!reduceMotion);
@@ -1259,43 +1251,53 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
     const t = requestAnimationFrame(() => setFilled(true));
     return () => cancelAnimationFrame(t);
   }, []);
+  return (
+    <div className="relative aspect-square w-[min(72vw,19rem)]">
+      <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
+        <circle cx="60" cy="60" r={R} fill="none" strokeWidth="9" className="stroke-muted" />
+        <circle
+          cx="60"
+          cy="60"
+          r={R}
+          fill="none"
+          strokeWidth="9"
+          strokeLinecap="round"
+          className={cn("transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none", tone === "success" ? "stroke-success" : tone === "warning" ? "stroke-warning" : "stroke-accent")}
+          strokeDasharray={C}
+          strokeDashoffset={filled ? C * (1 - Math.min(pct, 100) / 100) : C}
+        />
+        {passPct != null && <line x1="102" y1="60" x2="118" y2="60" strokeWidth="2.5" className="stroke-foreground" transform={`rotate(${(passPct / 100) * 360} 60 60)`} />}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <p className="font-heading text-6xl font-bold tabular-nums leading-tight">{pct}<span className="text-2xl font-semibold text-muted-foreground">%</span></p>
+        <p className="text-base tabular-nums text-muted-foreground">{score} / {max ?? "—"} คะแนน</p>
+      </div>
+    </div>
+  );
+}
+
+/** After a scored attempt: the share and pass mark only — no per-question verdict. */
+function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onExit: () => void }) {
+  const { data: mine } = useMyPracticeScoreConfigs();
+  const now = mine?.find((c) => c.id === cfg.id) ?? cfg;
+  const pct = attempt.max_score ? Math.round(((attempt.score ?? 0) / attempt.max_score) * 100) : 0;
+  const passed = pct >= cfg.pass_pct;
+  const best = now.best_pct != null ? Math.round(now.best_pct) : null;
+  const left = Math.max(0, cfg.attempts_per_day - now.used_today);
+
   const tone = passed ? "text-success" : "text-warning";
-  const passAngle = (cfg.pass_pct / 100) * 360;
 
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
       {/* Phone: the score owns the screen (ring + verdict centred in the free space), the numbers and the exit button sit at the bottom. */}
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
-      <div className="relative aspect-square w-[min(72vw,19rem)]">
-        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
-          <circle cx="60" cy="60" r={R} fill="none" strokeWidth="9" className="stroke-muted" />
-          <circle
-            cx="60"
-            cy="60"
-            r={R}
-            fill="none"
-            strokeWidth="9"
-            strokeLinecap="round"
-            className={cn("transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none", passed ? "stroke-success" : "stroke-warning")}
-            strokeDasharray={C}
-            strokeDashoffset={filled ? C * (1 - Math.min(pct, 100) / 100) : C}
-          />
-          {/* pass line */}
-          <line x1="102" y1="60" x2="118" y2="60" strokeWidth="2.5" className="stroke-foreground" transform={`rotate(${passAngle} 60 60)`} />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <p className="font-heading text-6xl font-bold tabular-nums leading-tight">{pct}<span className="text-2xl font-semibold text-muted-foreground">%</span></p>
-          <p className="text-base tabular-nums text-muted-foreground">{attempt.score ?? 0} / {attempt.max_score ?? "—"} คะแนน</p>
+        <ScoreRing pct={pct} score={attempt.score ?? 0} max={attempt.max_score} tone={passed ? "success" : "warning"} passPct={cfg.pass_pct} />
+        <div className="space-y-1">
+          <p className={cn("font-heading text-2xl font-semibold", tone)}>{passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์"}</p>
+          <p className="text-sm text-muted-foreground">
+            {passed ? `ผ่านเกณฑ์ ${cfg.pass_pct}% แล้ว` : `ต้องได้อย่างน้อย ${cfg.pass_pct}% (เส้นขีดบนวงกลม)`}
+          </p>
         </div>
-      </div>
-
-      <div className="space-y-1">
-        <p className={cn("font-heading text-2xl font-semibold", tone)}>{passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์"}</p>
-        <p className="text-sm text-muted-foreground">
-          {passed ? `ผ่านเกณฑ์ ${cfg.pass_pct}% แล้ว` : `ต้องได้อย่างน้อย ${cfg.pass_pct}% (เส้นขีดบนวงกลม)`}
-        </p>
-      </div>
-
       </div>
 
       <dl className="mb-3 grid w-full grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card py-3 text-center">
@@ -1424,22 +1426,21 @@ function AttemptSummary({
   onRetry: () => void;
   onExit: () => void;
 }) {
+  const pct = maxPoints ? Math.round(((attempt.score ?? 0) / maxPoints) * 100) : 0;
   return (
-    <div className="mx-auto max-w-xl space-y-3">
-      <Card className="text-center">
-        <p className="text-xs text-muted-foreground">คะแนนที่ทำได้</p>
-        <p className="font-heading text-2xl font-bold">
-          {attempt.score ?? "—"}/{maxPoints}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          ฝึกไปแล้ว {triesSoFar} ครั้ง
-        </p>
-      </Card>
+    <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
+        <ScoreRing pct={pct} score={attempt.score ?? 0} max={maxPoints} tone="accent" />
+        <div className="space-y-1">
+          <p className="font-heading text-2xl font-semibold">ฝึกเสร็จแล้ว</p>
+          <p className="text-sm text-muted-foreground">ฝึกครั้งที่ {triesSoFar} · ฝึกซ้ำได้ไม่จำกัด</p>
+        </div>
+      </div>
       <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" onClick={onExit}>
+        <Button variant="outline" className="h-12 flex-1 text-base" onClick={onExit}>
           กลับไปหน้ารายการ
         </Button>
-        <Button className="flex-1" onClick={onRetry}>
+        <Button className="h-12 flex-[1.4] text-base" onClick={onRetry}>
           ฝึกอีกครั้ง
         </Button>
       </div>
