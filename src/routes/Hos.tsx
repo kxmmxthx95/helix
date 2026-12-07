@@ -98,6 +98,14 @@ function Play({ view, code, send, serverNow, onLeave, offline }: { view: View; c
   const opp = 1 - view.me;
   const flip = view.me === 1; // my side is always at the bottom
   const [sel, setSel] = useState<number[]>([]);
+  const [asking, setAsking] = useState(false);
+  const confirmOpen = asking && !ended; // the game ending (e.g. the opponent resigns first) closes the dialog
+  useEffect(() => {
+    if (!confirmOpen) return;
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setAsking(false);
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [confirmOpen]);
   // a new position (or turn) clears a half-built capture chain
   const stamp = `${view.turn}.${view.status}.${view.last.join(",")}`;
   useEffect(() => setSel([]), [stamp]);
@@ -134,7 +142,6 @@ function Play({ view, code, send, serverNow, onLeave, offline }: { view: View; c
     <Table
       title={<span className="flex items-center gap-2">หมากฮอส <span className="uno-title rounded-lg border-2 border-[color:var(--u-ink)] bg-[color:var(--u-pop)] px-1.5 text-sm tracking-widest text-[color:var(--u-ink)]">{code}</span></span>}
       onBack={onLeave}
-      right={!ended && <button type="button" onClick={() => window.confirm("ยอมแพ้เกมนี้?") && send({ t: "resign" })} className="uno-btn h-10 px-3 text-sm" style={BTN("#fff8e7")}>ยอมแพ้</button>}
     >
       {offline && <Offline />}
       <Who i={opp} />
@@ -164,7 +171,21 @@ function Play({ view, code, send, serverNow, onLeave, offline }: { view: View; c
       <p className="min-h-[1.25rem] text-center text-sm opacity-90">
         {myTurn ? (sel.length ? "แตะช่องปลายทาง (แตะหมากเดิมเพื่อยกเลิก)" : view.moves[0] && view.moves.some((m) => m.length > 2 || Math.abs((m[0]! >> 3) - (m[1]! >> 3)) > 1) ? "ต้องกิน! เลือกหมากที่กินได้" : "เลือกหมากที่จะเดิน") : ended ? "" : "รอคู่ต่อสู้…"}
       </p>
-      <Who i={view.me} />
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1"><Who i={view.me} /></div>
+        {!ended && <button type="button" onClick={() => setAsking(true)} className="uno-btn h-11 shrink-0 px-4 text-sm" style={BTN("#fff8e7")}>ยอมแพ้</button>}
+      </div>
+
+      {confirmOpen && (
+        <div className="absolute inset-0 z-30 grid place-items-center rounded-2xl bg-black/60 p-4 backdrop-blur-[3px]" onClick={() => setAsking(false)}>
+          <div role="alertdialog" aria-modal="true" aria-labelledby="hos-resign" className="uno-panel w-full max-w-xs bg-[#2a1478] p-5 text-center" onClick={(e) => e.stopPropagation()}>
+            <p id="hos-resign" className="uno-title text-2xl leading-tight">ยอมแพ้เกมนี้?</p>
+            <p className="mt-2 text-sm opacity-85">คุณจะแพ้ทันที</p>
+            <button type="button" onClick={() => { setAsking(false); send({ t: "resign" }); }} className="uno-btn mt-5 h-12 w-full" style={BTN("#ff4b4b")}>ยอมแพ้</button>
+            <button type="button" autoFocus onClick={() => setAsking(false)} className="uno-btn mt-3 h-11 w-full text-sm" style={BTN("#fff8e7")}>เล่นต่อ</button>
+          </div>
+        </div>
+      )}
 
       {ended && (
         <div className="absolute inset-0 z-30 grid place-items-center rounded-2xl bg-black/60 p-4 backdrop-blur-[3px]">
