@@ -112,6 +112,24 @@ export function useMySubjects(classroomId: string | null, academicYear: number |
   });
 }
 
+/** subject_id -> รวมแผน group (plan_group_id) among the room's subjects; subjects without a link are absent. Linked subjects show as one แบบฝึกหัด card. */
+export function useMySubjectLinks(classroomId: string | null, academicYear: number | null) {
+  return useQuery({
+    queryKey: ["teaching_assignments", "subject_links_for_classroom", classroomId, academicYear],
+    enabled: !!classroomId && !!academicYear,
+    queryFn: async (): Promise<Map<string, string>> => {
+      const { data, error } = await supabase
+        .from("teaching_assignments")
+        .select("subject_id, plan_group_id")
+        .eq("classroom_id", classroomId!)
+        .eq("academic_year", academicYear!)
+        .not("plan_group_id", "is", null);
+      if (error) throw error;
+      return new Map(data.map((r) => [r.subject_id, r.plan_group_id!]));
+    },
+  });
+}
+
 /** Full exam_questions rows (with choices and correct_answer/is_correct) for a set of ids — practice reveals the answer key immediately per question (grill decision), unlike the exam-taking flow's answer-safe views, so it reads the bank directly. RLS still gates this to can_read_practice_subject. */
 export function useExamQuestionsByIds(ids: string[]) {
   return useQuery({
