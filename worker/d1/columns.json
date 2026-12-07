@@ -3115,6 +3115,10 @@
   {
    "col": "notified_at",
    "kind": "ts"
+  },
+  {
+   "col": "mirror_key",
+   "kind": "text"
   }
  ],
  "staff_attendance_overrides": [

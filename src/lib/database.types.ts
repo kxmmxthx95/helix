@@ -746,6 +746,8 @@ export type ScoreItem = {
   requires_submission: boolean;
   /** Set once the "new assignment" LINE notification has been enqueued — see migration 0040. */
   notified_at: string | null;
+  /** Shared by the same item in rooms whose assignments are linked (plan_group_id); set by D1 triggers, see migration 0011. */
+  mirror_key: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -1828,7 +1830,7 @@ export type Database = {
       sports_athletes: Table<SportsAthlete, InsertOf<SportsAthlete, "id" | "created_at" | "team_no">>;
       score_items: Table<
         ScoreItem,
-        InsertOf<ScoreItem, "description" | "due_date" | "publish_at" | "requires_submission" | "notified_at">
+        InsertOf<ScoreItem, "description" | "due_date" | "publish_at" | "requires_submission" | "notified_at" | "mirror_key">
       >;
       assignment_attachments: Table<AssignmentAttachment, InsertOf<AssignmentAttachment, "uploaded_at">>;
       assignment_submissions: Table<

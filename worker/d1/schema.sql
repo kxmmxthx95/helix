@@ -1379,6 +1379,7 @@ CREATE TABLE score_items (
   publish_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   requires_submission INTEGER NOT NULL DEFAULT 0 CHECK (requires_submission IN (0,1)),
   notified_at TEXT,
+  mirror_key TEXT,
   PRIMARY KEY (id),
   CHECK ((max_score > (0))),
   FOREIGN KEY (teaching_assignment_id) REFERENCES teaching_assignments(id) ON DELETE CASCADE
@@ -1940,6 +1941,7 @@ CREATE INDEX schedule_entries_assignment_idx ON schedule_entries (teaching_assig
 CREATE INDEX schedule_entries_day_period_idx ON schedule_entries (day_of_week, period_no);
 CREATE INDEX schedule_entries_room_idx ON schedule_entries (room_id) WHERE (room_id IS NOT NULL);
 CREATE INDEX score_items_assignment_idx ON score_items (teaching_assignment_id);
+CREATE INDEX score_items_mirror_key_idx ON score_items (mirror_key) WHERE (mirror_key IS NOT NULL);
 CREATE UNIQUE INDEX student_cards_one_live ON student_cards (student_id, kind) WHERE (status <> 'replaced');
 CREATE INDEX student_classroom_enrollments_classroom_idx ON student_classroom_enrollments (classroom_id);
 CREATE INDEX student_classroom_enrollments_student_idx ON student_classroom_enrollments (student_id, academic_year, created_at DESC);

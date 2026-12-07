@@ -34,6 +34,35 @@ export function useScoreItems(teachingAssignmentId: string | null) {
 }
 
 /**
+ * Linked classes (plan_group_id) share score items via D1 triggers (migration 0011). Returns the linked
+ * assignment ids and how many of this class's items no longer match the other classes (a class that
+ * already had scores was skipped by a mirror), so the panel can say so.
+ */
+export function useScoreLink(assignmentId: string, planGroupId: string | null) {
+  return useQuery({
+    queryKey: ["score_link", assignmentId, planGroupId],
+    enabled: !!planGroupId,
+    queryFn: async () => {
+      const { data: mates, error } = await supabase.from("teaching_assignments").select("id").eq("plan_group_id", planGroupId!).neq("id", assignmentId);
+      if (error) throw error;
+      const ids = [assignmentId, ...mates.map((m) => m.id)];
+      const { data: items, error: e2 } = await supabase.from("score_items").select("*").in("teaching_assignment_id", ids);
+      if (e2) throw e2;
+      const keyed = items.filter((i) => i.mirror_key);
+      const diverged = new Set<string>();
+      for (const k of new Set(keyed.map((i) => i.mirror_key))) {
+        const group = keyed.filter((i) => i.mirror_key === k);
+        const mine = group.find((i) => i.teaching_assignment_id === assignmentId);
+        const [first] = group;
+        const differs = group.length < ids.length || group.some((i) => i.label !== first!.label || i.max_score !== first!.max_score);
+        if (mine && differs) diverged.add(mine.id);
+      }
+      return { mateIds: mates.map((m) => m.id), diverged: diverged.size };
+    },
+  });
+}
+
+/**
  * Same insert either way — a draft with `description` set is a posted
  * Google Classroom–style assignment (see migration 0039); the plain
  * label+max_score draft the quick "เพิ่มรายการ" flow has always used still

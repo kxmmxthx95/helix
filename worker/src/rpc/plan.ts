@@ -78,7 +78,19 @@ export const plan: Record<string, Rpc> = {
     }
     const r = added.length ? await copyPlan(c, srcId, added) : { copied: 0, skipped: 0 };
     const keep = JSON.stringify([...mates, srcId]);
+    // Score items (see triggers-score-link.sql): an empty new class gets the source's items and ratio; one that already has items keeps them and only pairs same kind+label.
+    // The ratio is copied before the group update below so the settings-mirror trigger does not fire on it.
+    const scoreSync: Sql[] = [{ sql: `UPDATE score_items SET mirror_key = id WHERE teaching_assignment_id = ? AND mirror_key IS NULL`, params: [srcId] }];
+    for (const m of added) {
+      const empty = `NOT EXISTS (SELECT 1 FROM score_items WHERE teaching_assignment_id = ?)`;
+      scoreSync.push(
+        { sql: `UPDATE teaching_assignments SET score_collect_pct = (SELECT score_collect_pct FROM teaching_assignments WHERE id = ?), score_exam_pct = (SELECT score_exam_pct FROM teaching_assignments WHERE id = ?), split_exam_items = (SELECT split_exam_items FROM teaching_assignments WHERE id = ?), ${touch} WHERE id = ? AND ${empty}`, params: [srcId, srcId, srcId, m, m] },
+        { sql: `INSERT INTO score_items (teaching_assignment_id, kind, label, max_score, description, due_date, publish_at, requires_submission, mirror_key) SELECT ?, kind, label, max_score, description, due_date, publish_at, requires_submission, mirror_key FROM score_items WHERE teaching_assignment_id = ? AND ${empty}`, params: [m, srcId, m] },
+        { sql: `UPDATE score_items SET mirror_key = (SELECT s.mirror_key FROM score_items s WHERE s.teaching_assignment_id = ? AND s.kind = score_items.kind AND s.label = score_items.label LIMIT 1) WHERE teaching_assignment_id = ? AND mirror_key IS NULL`, params: [srcId, m] },
+      );
+    }
     await c.write([
+      ...scoreSync,
       { sql: `UPDATE teaching_assignments SET plan_group_id = ?, ${touch} WHERE id IN (SELECT value FROM json_each(?))`, params: [gid, keep] },
       { sql: `UPDATE teaching_assignments SET plan_group_id = NULL, ${touch} WHERE plan_group_id = ? AND id NOT IN (SELECT value FROM json_each(?))`, params: [gid, keep] },
       groupOfOne,

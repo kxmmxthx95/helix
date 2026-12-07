@@ -35,6 +35,7 @@ import {
   useSaveAssignmentScorePct,
   useSaveStudentItemScore,
   useScoreItems,
+  useScoreLink,
   useSetGradeStatus,
   useSetPassFailScore,
   useStudentItemScores,
@@ -366,6 +367,8 @@ function AssignmentPanel({
   const [itemsOpen, setItemsOpen] = useState(false);
   const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice">("score");
   const [creating, setCreating] = useState(false);
+  const { data: link } = useScoreLink(assignment.id, assignment.plan_group_id);
+  const linkedRooms = siblings.filter((x) => link?.mateIds.includes(x.id)).map((x) => x.label);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
@@ -378,6 +381,14 @@ function AssignmentPanel({
             {subject?.code ?? "—"} · {subject?.name_th ?? "—"}
           </p>
           <p className="text-xs text-muted-foreground">{classroomLabel}</p>
+          {linkedRooms.length > 0 && (
+            <p className="text-xs text-muted-foreground">
+              ผูกกับ {linkedRooms.join(", ")} · รายการและสัดส่วนคะแนนใช้ร่วมกัน
+              {(link?.diverged ?? 0) > 0 && (
+                <span className="text-amber-600"> · {link!.diverged} รายการแยกจากกัน (ห้องอื่นมีคะแนนแล้ว จึงไม่ได้ตามการแก้)</span>
+              )}
+            </p>
+          )}
         </div>
         {graded && (
           <>
