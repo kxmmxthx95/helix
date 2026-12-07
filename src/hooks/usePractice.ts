@@ -344,6 +344,8 @@ export function useStartOrResumePracticeAttempt() {
         .eq("student_id", studentId)
         .eq("status", "in_progress")
         .is("config_id", null) // a scored attempt is resumed through practice_score_start
+        .order("created_at", { ascending: false }) // double-fired starts can leave several open; resume the newest
+        .limit(1)
         .maybeSingle();
       if (existingError) throw existingError;
       if (existing) return existing;
