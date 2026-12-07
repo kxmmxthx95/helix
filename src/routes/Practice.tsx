@@ -1265,21 +1265,68 @@ function PracticeFlow({
 /** After a scored attempt: the share and pass mark only — no per-question verdict. */
 function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onExit: () => void }) {
   const { data: mine } = useMyPracticeScoreConfigs();
+  const reduceMotion = useReducedMotion();
   const now = mine?.find((c) => c.id === cfg.id) ?? cfg;
   const pct = attempt.max_score ? Math.round(((attempt.score ?? 0) / attempt.max_score) * 100) : 0;
   const passed = pct >= cfg.pass_pct;
   const best = now.best_pct != null ? Math.round(now.best_pct) : null;
+  const left = Math.max(0, cfg.attempts_per_day - now.used_today);
+
+  // Ring: fills from 12 o'clock to the score; a tick marks the pass line. Fills on mount unless motion is reduced.
+  const R = 52;
+  const C = 2 * Math.PI * R;
+  const [filled, setFilled] = useState(!!reduceMotion);
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setFilled(true));
+    return () => cancelAnimationFrame(t);
+  }, []);
+  const tone = passed ? "text-success" : "text-warning";
+  const passAngle = (cfg.pass_pct / 100) * 360;
+
   return (
-    <div className="mx-auto max-w-xl space-y-3">
-      <Card className="space-y-1 text-center">
-        <p className="text-xs text-muted-foreground">คะแนนครั้งนี้</p>
-        <p className="font-heading text-2xl font-bold tabular-nums">{attempt.score ?? 0}/{attempt.max_score ?? "—"} <span className="text-base font-medium text-muted-foreground">({pct}%)</span></p>
-        <p className={cn("text-sm font-medium", passed ? "text-success" : "text-warning")}>{passed ? "ผ่านเกณฑ์" : `ยังไม่ผ่าน (เกณฑ์ ${cfg.pass_pct}%)`}</p>
-        <p className="text-xs tabular-nums text-muted-foreground">
-          {best != null && `คะแนนที่ใช้ (ดีที่สุด) ${best}% · `}ใช้ไปแล้ว {now.used_today}/{cfg.attempts_per_day} ครั้งวันนี้
+    <div className="mx-auto flex max-w-sm flex-col items-center gap-5 px-1 pt-4 text-center">
+      <div className="relative h-44 w-44">
+        <svg viewBox="0 0 120 120" className="h-full w-full -rotate-90" aria-hidden>
+          <circle cx="60" cy="60" r={R} fill="none" strokeWidth="9" className="stroke-muted" />
+          <circle
+            cx="60"
+            cy="60"
+            r={R}
+            fill="none"
+            strokeWidth="9"
+            strokeLinecap="round"
+            className={cn("transition-[stroke-dashoffset] duration-700 ease-out motion-reduce:transition-none", passed ? "stroke-success" : "stroke-warning")}
+            strokeDasharray={C}
+            strokeDashoffset={filled ? C * (1 - Math.min(pct, 100) / 100) : C}
+          />
+          {/* pass line */}
+          <line x1="102" y1="60" x2="118" y2="60" strokeWidth="2.5" className="stroke-foreground" transform={`rotate(${passAngle} 60 60)`} />
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center">
+          <p className="font-heading text-4xl font-bold tabular-nums leading-tight">{pct}<span className="text-xl font-semibold text-muted-foreground">%</span></p>
+          <p className="text-sm tabular-nums text-muted-foreground">{attempt.score ?? 0} / {attempt.max_score ?? "—"} คะแนน</p>
+        </div>
+      </div>
+
+      <div className="space-y-1">
+        <p className={cn("font-heading text-xl font-semibold", tone)}>{passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์"}</p>
+        <p className="text-sm text-muted-foreground">
+          {passed ? `ผ่านเกณฑ์ ${cfg.pass_pct}% แล้ว` : `ต้องได้อย่างน้อย ${cfg.pass_pct}% (เส้นขีดบนวงกลม)`}
         </p>
-      </Card>
-      <Button variant="outline" className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
+      </div>
+
+      <dl className="grid w-full grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card py-3 text-center">
+        <div className="px-3">
+          <dt className="text-xs text-muted-foreground">คะแนนที่ใช้ (ดีที่สุด)</dt>
+          <dd className="font-heading text-lg font-semibold tabular-nums">{best != null ? `${best}%` : "—"}</dd>
+        </div>
+        <div className="px-3">
+          <dt className="text-xs text-muted-foreground">ทำได้อีกวันนี้</dt>
+          <dd className="font-heading text-lg font-semibold tabular-nums">{left} <span className="text-sm font-medium text-muted-foreground">/ {cfg.attempts_per_day} ครั้ง</span></dd>
+        </div>
+      </dl>
+
+      <Button className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
     </div>
   );
 }
