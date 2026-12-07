@@ -1732,6 +1732,7 @@ CREATE TABLE teaching_assignments (
   split_exam_items INTEGER NOT NULL DEFAULT 0 CHECK (split_exam_items IN (0,1)),
   plan_group_id TEXT,
   external_teacher_id TEXT,
+  practice_budget REAL CHECK (practice_budget IS NULL OR practice_budget > 0),
   PRIMARY KEY (id),
   FOREIGN KEY (classroom_id) REFERENCES classrooms(id) ON DELETE RESTRICT,
   FOREIGN KEY (external_teacher_id) REFERENCES external_teachers(id) ON DELETE RESTRICT,

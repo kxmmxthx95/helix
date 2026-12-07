@@ -142,6 +142,34 @@ describe("hiding a lesson card from students", () => {
   });
 });
 
+describe("practice budget", () => {
+  const budget = (as: As, v: number | null) => rpc("practice_budget_set", as, { p_assignment_id: "ta", p_budget: v });
+  const stored = () => rows("SELECT practice_budget b FROM teaching_assignments WHERE id = 'ta'")[0]!.b;
+
+  it("only the teacher sets it; it must fit the collect share next to the other collect items (practice's own columns do not count); null clears; no share = no ceiling", async () => {
+    run("UPDATE teaching_assignments SET score_collect_pct = 70, score_exam_pct = 30 WHERE id = 'ta'");
+    ins("score_items", { id: "w", teaching_assignment_id: "ta", kind: "collect", label: "ใบงาน", max_score: 30 });
+    expect((await budget(outsider, 10)).ok).toBe(false);
+    expect((await budget(teacher, 0)).ok).toBe(false);
+    expect((await budget(teacher, 41)).message).toContain("เหลือให้ตั้งได้ 40 แต้ม");
+    expect(stored()).toBeNull();
+    await rpc("practice_score_save", teacher, SAVE); // a practice column of 10: not counted against the budget
+    expect((await budget(teacher, 40)).ok).toBe(true);
+    expect(stored()).toBe(40);
+    expect((await budget(teacher, null)).ok).toBe(true);
+    expect(stored()).toBeNull();
+    run("UPDATE teaching_assignments SET score_collect_pct = NULL, score_exam_pct = NULL WHERE id = 'ta'");
+    expect((await budget(teacher, 500)).ok).toBe(true);
+  });
+
+  it("linked classes get the same budget", async () => {
+    run("UPDATE teaching_assignments SET score_collect_pct = 70, score_exam_pct = 30, plan_group_id = 'g1' WHERE id = 'ta'");
+    ins("teaching_assignments", { id: "ta-mate", classroom_id: "c", academic_year: 2569, teacher_id: "u-teacher", term: 1, subject_id: "sb2", plan_group_id: "g1", score_collect_pct: 70, score_exam_pct: 30 });
+    expect((await budget(teacher, 20)).ok).toBe(true);
+    expect(rows("SELECT id, practice_budget b FROM teaching_assignments WHERE plan_group_id = 'g1' ORDER BY id")).toEqual([{ id: "ta", b: 20 }, { id: "ta-mate", b: 20 }]);
+  });
+});
+
 describe("hiding a topic card from students", () => {
   it("only the room's teacher flips it; only that room's students see it hidden; no row = shown", async () => {
     ins("plan_subjects", { id: "psub" });

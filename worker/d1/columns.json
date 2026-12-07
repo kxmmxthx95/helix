@@ -4050,6 +4050,10 @@
   {
    "col": "external_teacher_id",
    "kind": "text"
+  },
+  {
+   "col": "practice_budget",
+   "kind": "real"
   }
  ],
  "teaching_plan_slot_topics": [
