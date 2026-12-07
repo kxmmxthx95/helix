@@ -84,6 +84,7 @@ export function PracticeScoreTab({
   const [viewing, setViewing] = useState<{ topic: PlanPracticeTopic; row: PracticeScoreConfigRow } | null>(null);
   const [deleting, setDeleting] = useState<PracticeScoreConfigRow | null>(null);
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
   const [view, setViewState] = useState<"card" | "table">(() => (localStorage.getItem(VIEW_KEY) === "table" ? "table" : "card"));
   const setView = (v: "card" | "table") => { setViewState(v); localStorage.setItem(VIEW_KEY, v); };
 
@@ -97,6 +98,9 @@ export function PracticeScoreTab({
   if (all.length === 0) return <EmptyState title="ยังไม่มีแบบฝึกหัด" description="ยังไม่มีหัวข้อของวิชานี้ในระดับชั้นนี้ที่มีโจทย์แบบฝึกหัด" />;
   const byTopic = new Map((rows ?? []).map((r) => [r.set_id, r]));
   const cfgOf = (t: PlanPracticeTopic) => (t.set ? byTopic.get(t.set.id) : undefined);
+  const everyTopic = all.flatMap((l) => l.topics);
+  const todo = everyTopic.filter((t) => !cfgOf(t));
+  const skipped = everyTopic.length - todo.length;
 
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
@@ -142,8 +146,13 @@ export function PracticeScoreTab({
 
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-1 pb-6">
-      <div className="flex justify-end">
-        <div role="group" aria-label="มุมมองรายการ" className="inline-flex gap-0.5 rounded-[9px] bg-secondary p-0.5">
+      <div className="flex items-center justify-end gap-2">
+        {todo.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+            ตั้งเก็บคะแนนทั้งหมด
+          </Button>
+        )}
+        <div role="group" aria-label="มุมมองรายการ" className="inline-flex h-8 items-center gap-0.5 rounded-[9px] bg-secondary p-0.5">
           {([["card", "การ์ด", AppsIcon], ["table", "ตาราง", ListIcon]] as const).map(([v, label, Icon]) => (
             <button
               key={v}
@@ -153,7 +162,7 @@ export function PracticeScoreTab({
               aria-pressed={view === v}
               onClick={() => setView(v)}
               className={cn(
-                "flex items-center rounded-[7px] px-2.5 py-1 transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "flex h-full items-center rounded-[7px] px-2.5 transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 view === v ? "bg-card font-semibold text-foreground shadow-card" : "text-muted-foreground hover:text-foreground",
               )}
             >
@@ -207,7 +216,7 @@ export function PracticeScoreTab({
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[13px] font-medium">{t.name}</span>
                               <span className="mt-0.5 block text-[11px] tabular-nums text-muted-foreground">
-                                {row ? `ส่งแล้ว ${row.done} คน · ผ่าน ${row.passed}` : `คลังโจทย์ ${t.pool} ข้อ`}
+                                {row ? `ส่งแล้ว ${row.done} คน · ผ่าน ${row.done > 0 ? Math.round((100 * row.passed) / row.done) : 0}%` : `คลังโจทย์ ${t.pool} ข้อ`}
                               </span>
                             </span>
                           </>
@@ -238,6 +247,8 @@ export function PracticeScoreTab({
                 <th className="w-16 px-4 py-2.5 font-semibold">ที่</th>
                 <th className="px-4 py-2.5 font-semibold">หัวข้อ</th>
                 <th className="px-4 py-2.5 text-right font-semibold">คลังโจทย์</th>
+                <th className="px-4 py-2.5 text-right font-semibold">สุ่ม (ข้อ)</th>
+                <th className="px-4 py-2.5 text-right font-semibold">คะแนนเต็ม</th>
                 <th className="px-4 py-2.5 font-semibold">สถานะ</th>
                 <th className="px-4 py-2.5 text-right font-semibold">ส่งแล้ว</th>
                 <th className="px-4 py-2.5 text-right font-semibold">ผ่าน</th>
@@ -250,7 +261,7 @@ export function PracticeScoreTab({
               return (
                 <tbody key={lesson.id} className={cn("transition-opacity duration-200", hidden && "opacity-60")}>
                   <tr className="bg-muted/50">
-                    <th colSpan={8} className="px-4 py-2 text-left font-semibold">
+                    <th colSpan={10} className="px-4 py-2 text-left font-semibold">
                       <span className="flex items-center justify-between gap-3">
                         <span className="min-w-0 truncate">{idx + 1}. {lesson.name}</span>
                         {lessonSwitch(lesson, hidden)}
@@ -274,11 +285,13 @@ export function PracticeScoreTab({
                           )}
                         </td>
                         <td className="px-4 py-0 text-right tabular-nums">{t.pool}</td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.question_count : "—"}</td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.max_score : "—"}</td>
                         <td className="px-4 py-0">
                           {w ? <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="text-muted-foreground">ยังไม่ตั้งค่า</span>}
                         </td>
                         <td className="px-4 py-0 text-right tabular-nums">{row ? row.done : "—"}</td>
-                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.passed : "—"}</td>
+                        <td className="px-4 py-0 text-right tabular-nums">{row ? (row.done > 0 ? `${Math.round((100 * row.passed) / row.done)}%` : "—") : "—"}</td>
                         <td className="px-4 py-0"><div className="flex justify-center">{topicSwitch(t)}</div></td>
                         <td className="px-4 py-0"><div className="flex justify-end">{actions(t, row, w, false)}</div></td>
                       </tr>
@@ -292,7 +305,8 @@ export function PracticeScoreTab({
       )}
 
       {viewing && <ResultsSheet key={viewing.row.id} assignment={assignment} topic={viewing.topic} row={viewing.row} onClose={() => setViewing(null)} />}
-      {editing && <ConfigSheet key={editing.topic.id} assignment={assignment} topic={editing.topic} row={editing.row} onClose={() => setEditing(null)} />}
+      {editing && <ConfigSheet key={editing.topic.id} assignment={assignment} topics={[editing.topic]} row={editing.row} onClose={() => setEditing(null)} />}
+      {bulkOpen && <ConfigSheet key="bulk" assignment={assignment} topics={todo} row={null} bulk={{ skipped }} onClose={() => setBulkOpen(false)} />}
       <CopySheet row={copying} siblings={siblings} onClose={() => setCopying(null)} />
       <ConfirmDialog
         open={!!deleting}
@@ -392,10 +406,13 @@ function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Teachin
   );
 }
 
-function ConfigSheet({ assignment, topic, row, onClose }: { assignment: TeachingAssignment; topic: PlanPracticeTopic; row: PracticeScoreConfigRow | null; onClose: () => void }) {
+/** Sets up one topic (`row` = its existing config) or, with `bulk`, every topic in `topics` at once with the same values (topics already set up are left out by the caller; `bulk.skipped` is their count). */
+function ConfigSheet({ assignment, topics, row, bulk, onClose }: { assignment: TeachingAssignment; topics: PlanPracticeTopic[]; row: PracticeScoreConfigRow | null; bulk?: { skipped: number }; onClose: () => void }) {
+  const topic = topics[0]!;
+  const maxPool = Math.max(...topics.map((t) => t.pool));
   const save = useSavePracticeScoreConfig();
   const toast = useToast();
-  const [count, setCount] = useState(String(row?.question_count ?? Math.min(10, topic.pool)));
+  const [count, setCount] = useState(String(row?.question_count ?? Math.min(10, maxPool)));
   const [opens, setOpens] = useState(toLocalInput(row?.opens_at ?? null));
   const [closes, setCloses] = useState(toLocalInput(row?.closes_at ?? null));
   const [perDay, setPerDay] = useState(String(row?.attempts_per_day ?? 1));
@@ -409,7 +426,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
 
   /** Fills only the values the preset stores; the rest of the form stays as it is. A draw size above this set's pool is capped to the pool. */
   const apply = (p: PracticeScorePreset) => {
-    if (p.question_count !== null) setCount(String(Math.min(p.question_count, topic.pool)));
+    if (p.question_count !== null) setCount(String(Math.min(p.question_count, maxPool)));
     if (p.max_score !== null) setMax(String(p.max_score));
     if (p.attempts_per_day !== null) setPerDay(String(p.attempts_per_day));
     if (p.pass_pct !== null) setPass(String(p.pass_pct));
@@ -418,22 +435,37 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
     if (p.closes_at !== null) setCloses(toLocalInput(p.closes_at));
   };
 
+  const draft = (t: PlanPracticeTopic, id?: string) => ({ id, assignmentId: assignment.id, setId: t.set!.id, questionCount: Math.min(Number(count), t.pool), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max), durationMinutes: minutes.trim() === "" ? null : Number(minutes) });
+  const capped = bulk ? topics.filter((t) => t.pool < Number(count)).length : 0;
+  const [running, setRunning] = useState(false);
+  // One topic after another through the same save as a single topic; a failure (e.g. a locked term) does not stop the rest.
+  const submitAll = async () => {
+    setRunning(true);
+    let ok = 0;
+    const errors: string[] = [];
+    for (const t of topics) {
+      try { await save.mutateAsync(draft(t)); ok++; } catch (e) { errors.push((e as Error).message); }
+    }
+    setRunning(false);
+    if (errors.length === 0) toast(`ตั้งเก็บคะแนนแล้ว ${ok} หัวข้อ`);
+    else toast(`ตั้งสำเร็จ ${ok} หัวข้อ ไม่สำเร็จ ${errors.length} หัวข้อ: ${errors[0]}`, "error");
+    onClose();
+  };
   const submit = () =>
-    save.mutate(
-      { id: row?.id, assignmentId: assignment.id, setId: topic.set!.id, questionCount: Number(count), opensAt: fromLocalInput(opens), closesAt: fromLocalInput(closes), attemptsPerDay: Number(perDay), passPct: Number(pass), maxScore: Number(max), durationMinutes: minutes.trim() === "" ? null : Number(minutes) },
-      { onSuccess: onClose, onError: (e) => toast(e.message, "error") },
-    );
+    bulk
+      ? void submitAll()
+      : save.mutate(draft(topic, row?.id), { onSuccess: onClose, onError: (e) => toast(e.message, "error") });
 
   return (
     <Sheet
       open
       onOpenChange={(o) => !o && onClose()}
-      title={row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
-      description={`${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
+      title={bulk ? "ตั้งเก็บคะแนนทั้งหมด" : row ? "แก้ไขการเก็บคะแนน" : "ตั้งเก็บคะแนน"}
+      description={bulk ? `ตั้ง ${topics.length} หัวข้อ${bulk.skipped > 0 ? ` · ข้าม ${bulk.skipped} หัวข้อที่ตั้งไว้แล้ว` : ""}${capped > 0 ? ` · ${capped} หัวข้อปรับจำนวนสุ่มตามคลังโจทย์` : ""}` : `${topic.name} โจทย์ในคลัง ${topic.pool} ข้อ`}
       footer={
         <div className="flex gap-2">
           <Button variant="outline" className="flex-1" onClick={onClose}>ยกเลิก</Button>
-          <Button className="flex-1" onClick={submit} disabled={save.isPending}>บันทึก</Button>
+          <Button className="flex-1" onClick={submit} disabled={save.isPending || running}>บันทึก</Button>
         </div>
       }
     >
@@ -453,7 +485,7 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
         )}
         <FormSection title="การสุ่มและคะแนน">
           <Field label="สุ่มกี่ข้อ" required>
-            <Input type="number" min={1} max={topic.pool} value={count} onChange={(e) => setCount(e.target.value)} />
+            <Input type="number" min={1} max={maxPool} value={count} onChange={(e) => setCount(e.target.value)} />
           </Field>
           <Field label="คะแนนเต็ม" required>
             <Input type="number" min={1} value={max} onChange={(e) => setMax(e.target.value)} />
@@ -476,13 +508,6 @@ function ConfigSheet({ assignment, topic, row, onClose }: { assignment: Teaching
             <Input type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} />
           </Field>
         </FormSection>
-        <p className="px-1 text-xs text-muted-foreground">
-          เว้นว่างเปิดรับ = รับทันที เว้นว่างปิดรับ = ไม่กำหนด เว้นว่างจับเวลา = ไม่จำกัดเวลา
-          <br />
-          ชุดที่จับเวลา: นับตั้งแต่กดเริ่ม ออกไปพักไม่ได้ หมดเวลาระบบส่งคำตอบให้ และไม่เกินเวลาปิดรับ
-          <br />
-          คะแนนในสมุดคือครั้งที่ดีที่สุด คิดเป็นสัดส่วนของคะแนนเต็ม ส่วนเกณฑ์ผ่านใช้ดูผลเท่านั้น ไม่กระทบคะแนนที่บันทึก
-        </p>
         <Button variant="ghost" size="sm" className="w-full text-accent hover:bg-accent-soft" onClick={() => setNaming(true)}>บันทึกค่านี้เป็น preset</Button>
       </div>
 
