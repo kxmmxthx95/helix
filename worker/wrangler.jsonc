@@ -5,9 +5,9 @@
   // Run near D1 (Singapore): every API request makes 1-2 sequential D1 calls, so Worker↔D1 distance costs more than user↔Worker.
   "placement": { "mode": "smart" },
   "d1_databases": [{ "binding": "DB", "database_name": "helix", "database_id": "de99a4b4-9aa1-4c9d-8fa5-b8d51be36cc9", "migrations_dir": "d1/migrations" }],
-  // A-Math rooms (src/amath/room.ts) and UNO rooms (src/uno/room.ts): SQLite-backed so the classes work on the free plan too.
-  "durable_objects": { "bindings": [{ "name": "AMATH", "class_name": "AmathRoom" }, { "name": "UNO", "class_name": "UnoRoom" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AmathRoom"] }, { "tag": "v2", "new_sqlite_classes": ["UnoRoom"] }],
+  // A-Math rooms (src/amath/room.ts), UNO rooms (src/uno/room.ts) and Thai-checkers rooms (src/hos/room.ts): SQLite-backed so the classes work on the free plan too.
+  "durable_objects": { "bindings": [{ "name": "AMATH", "class_name": "AmathRoom" }, { "name": "UNO", "class_name": "UnoRoom" }, { "name": "HOS", "class_name": "HosRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AmathRoom"] }, { "tag": "v2", "new_sqlite_classes": ["UnoRoom"] }, { "tag": "v3", "new_sqlite_classes": ["HosRoom"] }],
   "r2_buckets": [{ "binding": "FILES", "bucket_name": "helix-files" }],
   // Cron Triggers replace pg_cron (src/cron/index.ts). Enabled at the 2026-11-30 cutover (they were off while this worker served a copy of production data).
   "triggers": { "crons": ["* * * * *", "*/5 * * * *", "5 17 * * *", "0 3 2 1 *"] },

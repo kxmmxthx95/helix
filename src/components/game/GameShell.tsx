@@ -7,6 +7,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import {
   AppsIcon,
   LayersIcon,
+  SquareIcon,
   BookIcon,
   CalendarIcon,
   ChevronBack,
@@ -46,6 +47,7 @@ const TITLES: Record<string, string> = {
   "/practice": "แบบฝึกหัด",
   "/games/amath": "เอแมท",
   "/games/uno": "UNO",
+  "/games/hos": "หมากฮอส",
   "/profile": "โปรไฟล์",
   "/card-topup": "บัตรเติมเงิน",
   "/subjects": "คลังรายวิชา",
@@ -66,6 +68,7 @@ const SIDE: readonly NavItem[] = [
   { to: "/practice", label: "แบบฝึกหัด", icon: BookIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/amath", label: "เอแมท", icon: AppsIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/uno", label: "UNO", icon: LayersIcon, section: "สอบและแบบฝึกหัด" },
+  { to: "/games/hos", label: "หมากฮอส", icon: SquareIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/card-topup", label: "บัตรเติมเงิน", icon: PricetagIcon, section: "การเงิน" },
   { to: "/profile", label: "โปรไฟล์", icon: ProfileIcon, section: "บัญชี" },
 ];

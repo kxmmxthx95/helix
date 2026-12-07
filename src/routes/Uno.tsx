@@ -1,5 +1,6 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { ChevronBack } from "@/components/icons";
 import { useToast } from "@/components/Toast";
@@ -15,7 +16,7 @@ const SYM: Record<Color, string> = { r: "▲", y: "●", g: "■", b: "◆" };
 const NAME: Record<Color, string> = { r: "แดง", y: "เหลือง", g: "เขียว", b: "น้ำเงิน" };
 const FACE: Record<string, string> = { S: "⊘", R: "⇄", W: "★" };
 const faceOf = (k: string) => FACE[k] ?? k;
-const BTN = (bg: string) => vars({ "--b": bg });
+export const BTN = (bg: string) => vars({ "--b": bg });
 
 // ---- cards ----
 function CardView({ card, dim, className, style, onClick, label }: { card: Card; dim?: boolean; className?: string; style?: CSSProperties; onClick?: () => void; label?: string }) {
@@ -38,8 +39,9 @@ const Back = ({ className, style }: { className?: string; style?: CSSProperties 
 const cardName = (c: Card) => `${c.c === "w" ? "" : NAME[c.c] + " "}${c.k === "S" ? "ข้าม" : c.k === "R" ? "กลับทิศ" : c.k === "W" ? "เปลี่ยนสี" : c.k}`;
 
 // ---- the table: full-screen scene with its own top bar (the student shell's chrome would break the game feel) ----
-function Table({ title, onBack, right, children }: { title: ReactNode; onBack: () => void; right?: ReactNode; children: ReactNode }) {
-  return (
+export function Table({ title, onBack, right, children }: { title: ReactNode; onBack: () => void; right?: ReactNode; children: ReactNode }) {
+  // portal to <body>: inside the teacher shell the page sits in a stacking context below the shell's header, which would cover the top bar
+  return createPortal(
     <div className="uno uno-bg fixed inset-0 z-[100] flex flex-col overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
       <header className="mx-auto flex w-full max-w-[34rem] items-center gap-2 pb-2 pt-1">
         <button type="button" aria-label="ย้อนกลับ" onClick={onBack} className="uno-btn grid h-10 w-10 shrink-0 place-items-center" style={BTN("#fff8e7")}>
@@ -49,7 +51,8 @@ function Table({ title, onBack, right, children }: { title: ReactNode; onBack: (
         {right}
       </header>
       <div className="relative mx-auto flex min-h-0 w-full max-w-[34rem] flex-1 flex-col gap-2.5">{children}</div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -130,7 +133,7 @@ function Room({ room, onLeave, onRecreate }: { room: { code: string; create: boo
     : <Play view={view} code={room.code} send={send} serverNow={serverNow} onLeave={onLeave} offline={offline} />;
 }
 
-const Offline = () => <p className="uno-title rounded-full bg-[color:var(--u-r)] px-3 py-1 text-center text-xs">หลุดการเชื่อมต่อ กำลังต่อใหม่…</p>;
+export const Offline = () => <p className="uno-title rounded-full bg-[color:var(--u-r)] px-3 py-1 text-center text-xs">หลุดการเชื่อมต่อ กำลังต่อใหม่…</p>;
 
 // ---- chat (kept only in the room's memory: gone when the room closes) ----
 function Chat({ view, send, side }: { view: View; send: (m: ClientMsg) => void; side?: boolean }) {
