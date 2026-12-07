@@ -827,3 +827,51 @@
   .am-key:disabled { opacity: 0.4; filter: saturate(0.4); }
   .am-key:focus-visible, .am-tile:focus-visible { outline: 3px solid var(--am-gold); outline-offset: 2px; }
 }
+
+/* UNO table (src/routes/Uno.tsx): cartoon style, thick ink outlines, flat bright colours. Card size follows its font size (em). */
+@layer components {
+  .uno {
+    --u-r: #ff4b4b; --u-y: #ffd23f; --u-g: #2fd47a; --u-b: #3fa7ff;
+    --u-ink: #1b1340;
+    --u-pop: #fff8e7;
+    color: #fff;
+  }
+  .uno-bg { background: radial-gradient(120% 90% at 50% 0%, #6d3df0, #3a1c9c 55%, #1d0f5c); }
+  .uno-title { font-family: Kanit, "Noto Sans Thai", system-ui, sans-serif; font-weight: 900; letter-spacing: 0.01em; }
+  .uno-card {
+    --cc: var(--u-ink);
+    position: relative; display: grid; place-items: center; width: 4.4em; aspect-ratio: 5 / 7.4; flex: none;
+    border-radius: 0.55em; border: 0.2em solid var(--u-pop); background: var(--cc); color: #fff;
+    font-family: Kanit, "Noto Sans Thai", system-ui, sans-serif; font-weight: 900; line-height: 1;
+    box-shadow: 0 0 0 0.12em var(--u-ink), 0 0.3em 0 0.12em var(--u-ink);
+    user-select: none; -webkit-tap-highlight-color: transparent;
+  }
+  .uno-card[data-c="r"] { --cc: var(--u-r); } .uno-card[data-c="y"] { --cc: var(--u-y); color: var(--u-ink); }
+  .uno-card[data-c="g"] { --cc: var(--u-g); } .uno-card[data-c="b"] { --cc: var(--u-b); }
+  .uno-card[data-c="w"] { background: conic-gradient(var(--u-r) 0 25%, var(--u-b) 0 50%, var(--u-g) 0 75%, var(--u-y) 0); }
+  .uno-card .face {
+    display: grid; place-items: center; width: 74%; aspect-ratio: 1; border-radius: 50%; background: var(--u-pop);
+    color: var(--cc); font-size: 2em; transform: rotate(-12deg);
+    -webkit-text-stroke: 0.04em var(--u-ink); paint-order: stroke fill;
+  }
+  .uno-card[data-c="y"] .face { color: #d99a00; }
+  .uno-card[data-c="w"] .face { color: var(--u-ink); font-size: 1.6em; }
+  .uno-card .corner { position: absolute; font-size: 0.8em; white-space: pre; text-align: center; line-height: 1.05; text-shadow: 0 0.08em 0 rgb(0 0 0 / 0.4); }
+  .uno-card .corner.tl { top: 0.1em; left: 0.18em; } .uno-card .corner.br { bottom: 0.12em; right: 0.2em; transform: rotate(180deg); }
+  .uno-back { background: var(--u-ink); }
+  .uno-back .face { background: var(--u-r); color: var(--u-pop); font-size: 1.15em; transform: rotate(-12deg); -webkit-text-stroke: 0; }
+  .uno-card[data-dim="1"] { filter: saturate(0.35) brightness(0.7); }
+  .uno-btn {
+    font-family: Kanit, "Noto Sans Thai", system-ui, sans-serif; font-weight: 900; color: var(--u-ink); background: var(--b, var(--u-y));
+    border: 0.18rem solid var(--u-ink); border-radius: 0.9rem; box-shadow: 0 0.25rem 0 var(--u-ink); transition: transform 80ms, box-shadow 80ms, opacity 150ms;
+  }
+  .uno-btn:active:not(:disabled) { transform: translateY(0.2rem); box-shadow: 0 0.05rem 0 var(--u-ink); }
+  .uno-btn:disabled { opacity: 0.45; filter: saturate(0.4); }
+  .uno-btn:focus-visible, .uno-card:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .uno-panel { background: rgb(0 0 0 / 0.28); border: 0.15rem solid rgb(255 255 255 / 0.18); border-radius: 1.1rem; }
+  @keyframes uno-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-0.3rem) rotate(-2deg); } 75% { transform: translateX(0.3rem) rotate(2deg); } }
+  @keyframes uno-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+  .uno-shake { animation: uno-shake 0.4s; }
+  .uno-pulse { animation: uno-pulse 0.9s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) { .uno-shake, .uno-pulse { animation: none; } }
+}
