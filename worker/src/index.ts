@@ -6,13 +6,18 @@ import { changePassword, login, logout, refresh } from "./auth/routes";
 import { runScheduled } from "./cron";
 import { handleFn } from "./fn";
 import { lineWebhook } from "./fn/line-webhook";
+import { AmathRoom } from "./amath/room";
 import { handleRpc } from "./rpc";
 import { storageAllowed } from "./storage/authz";
 import { storeFor } from "./storage/store";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
+export { AmathRoom };
+
 export interface Env {
   FILES: R2Bucket;
+  /** One Durable Object per A-Math room (wrangler.jsonc `durable_objects`). */
+  AMATH?: DurableObjectNamespace;
   /** D1 shadow/primary database. Absent until it is created and bound in wrangler.jsonc. */
   DB?: D1Database;
   SUPABASE_URL: string;
@@ -174,6 +179,28 @@ async function signUrl(req: Request, env: Env, url: URL): Promise<Response> {
   return Response.json({ signedUrl: `${url.origin}/o/${b.bucket}/${encodePath(b.path)}?${qs}` });
 }
 
+/**
+ * GET /amath?code=ABCDE[&create=1] as a WebSocket. Browsers cannot set Authorization on a WebSocket, so the access token rides in
+ * Sec-WebSocket-Protocol ("amath, <token>") instead of the URL (URLs end up in logs). The DO only ever sees the verified uid and name.
+ */
+async function amathSocket(req: Request, env: Env, url: URL): Promise<Response> {
+  if (!env.AMATH || !env.DB) throw new HttpError(503, "game not configured");
+  if (req.headers.get("upgrade") !== "websocket") throw new HttpError(426, "websocket required");
+  const origin = req.headers.get("origin");
+  if (origin && !env.ALLOWED_ORIGINS.split(",").includes(origin)) throw new HttpError(403, "origin not allowed");
+  const token = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((x) => x.trim()).find((x) => x && x !== "amath");
+  const code = url.searchParams.get("code") ?? "";
+  if (!token || !/^[A-Z0-9]{5}$/.test(code)) throw new HttpError(400, "bad request");
+  const { uid } = await authenticate(new Request(req.url, { headers: { authorization: `Bearer ${token}` } }), env);
+  const p = await env.DB.prepare("SELECT first_name, last_name FROM profiles WHERE id = ? AND is_active = 1").bind(uid).first<{ first_name: string; last_name: string }>();
+  if (!p) throw new HttpError(403, "not allowed");
+  const headers = new Headers(req.headers);
+  headers.set("x-uid", uid);
+  headers.set("x-name", `${p.first_name} ${p.last_name.slice(0, 1)}`.trim().slice(0, 40));
+  headers.set("x-create", url.searchParams.get("create") === "1" ? "1" : "0");
+  return env.AMATH.get(env.AMATH.idFromName(code)).fetch(new Request(req.url, { headers }));
+}
+
 export default {
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     await runScheduled(controller.cron, env);
@@ -192,6 +219,7 @@ export default {
 
     let res: Response;
     try {
+      if (req.method === "GET" && url.pathname === "/amath") return await amathSocket(req, env, url);
       if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/o/")) res = await readObject(req, env, url);
       else if (req.method === "PUT" && url.pathname.startsWith("/o/")) res = await upload(req, env, url);
       else if (req.method === "POST" && url.pathname === "/remove") res = await remove(req, env);
