@@ -230,13 +230,16 @@ function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Teachin
               const [label, tone] = STATUS[state];
               return (
                 <li key={st.id} className="flex items-center gap-3 border-t border-border px-4 py-3 first:border-t-0">
-                  <Avatar name={`${st.first_name} ${st.last_name}`} src={studentAvatarUrl(st) ?? (st.profile ? avatarUrl(st.profile) : null)} className="h-10 w-10" />
+                  <div className="relative shrink-0">
+                    <Avatar name={`${st.first_name} ${st.last_name}`} src={studentAvatarUrl(st) ?? (st.profile ? avatarUrl(st.profile) : null)} className="h-10 w-10" />
+                    {score !== null && <span className="absolute -bottom-1 -right-1 min-w-5 rounded-full bg-primary px-1 text-center text-[10px] font-semibold leading-4 tabular-nums text-primary-foreground ring-2 ring-background">{attempts}</span>}
+                  </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-medium leading-5">{`${st.prefix ?? ""}${st.first_name} ${st.last_name}`}</p>
-                    <p className="text-xs tabular-nums text-muted-foreground">{st.student_code}{score !== null && ` · ${attempts} ครั้ง`}</p>
+                    <p className="text-xs tabular-nums text-muted-foreground">{st.student_code}</p>
                   </div>
                   <span className={cn("flex min-w-[4.25rem] shrink-0 items-center justify-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium tabular-nums", tone)}>
-                    {label}
+                    {score === null && label}
                     {score !== null && <span className="font-semibold">{score}/{row.max_score}</span>}
                   </span>
                 </li>
