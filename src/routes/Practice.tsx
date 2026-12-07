@@ -1321,7 +1321,11 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
 
 /** Same top block as the online exam (ExamHeader): subject tile + name, then mode / subject code / room chips. */
 function PracticeHeader({ set, studentId, scored }: { set: PracticeSet; studentId: string; scored: boolean }) {
-  const { data: subjects = [] } = useSubjectsByIds(set.subject_id ? [set.subject_id] : []);
+  // Topic-only sets have no subject of their own: the card the student opened it from is in the URL (?subject=).
+  const [params] = useSearchParams();
+  const subjectId = set.subject_id ?? params.get("subject");
+  const { data: subjects = [] } = useSubjectsByIds(subjectId ? [subjectId] : []);
+  const { data: topics = [] } = usePracticeTopicsByIds(set.topic_id ? [set.topic_id] : []);
   const colors = useSubjectColors([]);
   const roomLabel = useRoomLabel(studentId);
   const subject = subjects[0];
@@ -1330,7 +1334,7 @@ function PracticeHeader({ set, studentId, scored }: { set: PracticeSet; studentI
     <div className="flex items-center gap-3 px-1">
       <GlyphTile icon={Icon} tone={colors.tile(subject?.learning_area_id)} className="size-12" iconSize={28} />
       <div className="min-w-0 space-y-1.5">
-        <p className="text-base font-semibold">{subject?.name_th ?? set.title ?? set.topic ?? "ฝึก"}</p>
+        <p className="text-base font-semibold">{topics[0]?.name ?? set.title ?? subject?.name_th ?? "ฝึก"}</p>
         <div className="flex flex-wrap gap-1.5">
           <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", scored ? "bg-accent/10 text-accent" : "bg-muted text-muted-foreground")}>{scored ? "เก็บคะแนน" : "ฝึก"}</span>
           {subject && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", colors.shade(subject.learning_area_id))}>{subject.code}</span>}
