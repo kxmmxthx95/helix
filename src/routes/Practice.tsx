@@ -23,7 +23,6 @@ import {
   Card,
   EmptyState,
   Input,
-  PageSpinner,
   Select,
   Skeleton,
 } from "@/components/ui";
@@ -1153,7 +1152,7 @@ function PracticeHome({
 /** The student picks the mode on the subject list (ฝึก / เก็บคะแนน); a set without a score config for their room can only be practiced. */
 function TakePractice({ student, set, mode, onExit }: { student: Student; set: PracticeSet; mode: "practice" | "scored"; onExit: () => void }) {
   const { data: configs, isLoading } = useMyPracticeScoreConfigs();
-  if (isLoading) return <Skeleton className="mx-auto h-40 w-full max-w-xl" />;
+  if (isLoading) return null;
   const cfg = configs?.find((c) => c.set_id === set.id) ?? null;
   return <PracticeFlow student={student} set={set} mode={cfg ? mode : "practice"} cfg={cfg} onExit={onExit} />;
 }
@@ -1218,27 +1217,7 @@ function PracticeFlow({
     );
   }
 
-  if (!attempt) {
-    return (
-      <div
-        className="mx-auto max-w-xl space-y-3 pb-4"
-        role="status"
-        aria-label="กำลังโหลด"
-      >
-        <Skeleton className="h-3 w-24" />
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="space-y-2 rounded-lg border border-border bg-card p-3">
-            <Skeleton className="h-4 w-4/5" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-3 w-3/5" />
-              <Skeleton className="h-3 w-2/5" />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-          </div>
-        ))}
-      </div>
-    );
-  }
+  if (!attempt) return null; // blank while the attempt starts (no skeleton)
 
   if (attempt.status === "submitted") {
     // the submit refreshed the list: take the graded copy (the one in state only knows it is submitted)
@@ -1376,7 +1355,7 @@ function PracticeRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp]);
 
-  if (questions.length === 0) return <PageSpinner />;
+  if (questions.length === 0) return null;
 
   // Same exam page as สอบออนไลน์ (ExamPaper); in practice mode each answer also carries its instant verdict.
   const paperQuestions: PaperQuestion[] = ordered.map((q) => {
