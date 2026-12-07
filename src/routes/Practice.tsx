@@ -5,6 +5,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { QuestionPromptView } from "@/components/editor/QuestionPromptView";
 import {
   AppsIcon,
+  CartIcon,
   ChevronBack,
   ChevronForward,
   ListIcon,
@@ -16,6 +17,7 @@ import {
 } from "@/components/icons";
 import { ExamPaper, type PaperQuestion } from "@/components/ExamPaper";
 import { Modal } from "@/components/Modal";
+import { PracticeBasketProvider, usePracticeBasket } from "@/components/PracticeBasket";
 import { PrintQuestionSheet } from "@/components/PrintQuestionSheet";
 import { useToast } from "@/components/Toast";
 import {
@@ -44,6 +46,7 @@ import {
   useTopicPracticeSet,
   useExamQuestionsByIds,
   useMyPracticeAttempts,
+  useMySubjectLinks,
   useMySubjects,
   usePracticeAttemptAnswers,
   usePracticeSetProgress,
@@ -51,6 +54,7 @@ import {
   usePracticeTopicsByIds,
   useTopicPracticeCounts,
   useSavePracticeAnswer,
+  useSetPracticeDrawCount,
   useSetPracticeSetQuestions,
   useStartOrResumePracticeAttempt,
   useSubmitPracticeAttempt,
@@ -64,8 +68,6 @@ import { GradeBadges, SubjectTile } from "@/routes/CurriculumMap";
 import { QuestionSheet } from "@/routes/ExamBank";
 import { AreaRow, areaOf, blueChip, chip, type CardSubject } from "@/routes/MyCurriculum";
 import type {
-  ExamQuestionDifficulty,
-  ExamQuestionType,
   PracticeAttempt,
   GradeLevel,
   PracticeScoreMine,
@@ -75,23 +77,7 @@ import type {
 } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
 
-const DIFFICULTY_LABEL: Record<ExamQuestionDifficulty, string> = {
-  easy: "ง่าย",
-  medium: "ปานกลาง",
-  hard: "ยาก",
-};
-
-const DIFFICULTY_BADGE_CLASS: Record<ExamQuestionDifficulty, string> = {
-  easy: "bg-success/15 text-success",
-  medium: "bg-accent/15 text-accent",
-  hard: "bg-destructive/15 text-destructive",
-};
-
-const QUESTION_TYPE_LABEL: Record<ExamQuestionType, string> = {
-  multiple_choice: "ปรนัย (เลือกตอบ)",
-  true_false: "ถูก/ผิด",
-  short_answer: "เติมคำ",
-};
+import { DIFFICULTY_BADGE_CLASS, DIFFICULTY_LABEL, QUESTION_TYPE_LABEL } from "@/lib/examDifficulty";
 
 /**
  * Both teacher/manager (curate sets) and student/parent (practice) render
@@ -108,7 +94,7 @@ export function Practice() {
   const isManager = me ? canManage(me.roles) : false;
   const isParent = me?.roles.includes("parent") ?? false;
 
-  if (isTeacher || isManager) return <TeacherPractice me={me!} />;
+  if (isTeacher || isManager) return <PracticeBasketProvider><TeacherPractice me={me!} /></PracticeBasketProvider>;
   if (myStudent || isParent) return <StudentPractice />;
   return (
     <Card className="text-sm text-muted-foreground">
@@ -623,6 +609,11 @@ export function EditableName({
   );
 }
 
+/** A tag that names a ระดับชั้น (ม.1, ป.4, ปวช.2…) gets that grade's hue; other tags stay neutral. */
+const GRADE_TAG = /^(ม|ป|อ|ปวช|ปวส)\.?\s*\d/;
+const PAGE_SIZE_KEY = "helix.practice.pageSize";
+const PAGE_SIZES = [5, 10, 20, 0]; // 0 = ทั้งหมด
+
 function SetDetail({
   set,
   onBack,
@@ -651,15 +642,28 @@ function SetDetail({
           submittedCount
         ).toFixed(1)
       : null;
+  const [pageSize, setPageSize] = useState(() => Number(localStorage.getItem(PAGE_SIZE_KEY)) || 10);
+  const [page, setPage] = useState(0);
+  const [drawOpen, setDrawOpen] = useState(false);
+  const [drawDraft, setDrawDraft] = useState("");
+  const setDraw = useSetPracticeDrawCount();
   const [addingQuestion, setAddingQuestion] = useState(autoAdd);
   const [editingQuestion, setEditingQuestion] =
     useState<ExamQuestionWithChoices | null>(null);
   const setSetQuestions = useSetPracticeSetQuestions();
+  const basket = usePracticeBasket();
   const toast = useToast();
   const { data: [topic] = [] } = usePracticeTopicsByIds(
     set.topic_id ? [set.topic_id] : [],
   );
   const displayName = set.title ?? topic?.name ?? "—";
+  const sortedQuestions = [...fullQuestions].sort(
+    (a, b) => (questionById.get(a.id)?.position ?? 0) - (questionById.get(b.id)?.position ?? 0),
+  );
+  const size = pageSize || sortedQuestions.length || 1;
+  const pageCount = Math.max(1, Math.ceil(sortedQuestions.length / size));
+  const curPage = Math.min(page, pageCount - 1); // a delete on the last page can leave it empty
+  const start = curPage * size;
 
   return (
     <div className="page-fill">
@@ -681,10 +685,51 @@ function SetDetail({
             {avgScore != null && ` · เฉลี่ย ${avgScore} คะแนน`}
           </p>
         </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={() => {
+            setDrawDraft(set.practice_draw_count ? String(set.practice_draw_count) : "");
+            setDrawOpen(true);
+          }}
+        >
+          {set.practice_draw_count ? `สุ่ม ${set.practice_draw_count} ข้อ` : "ตั้งค่าการสุ่ม"}
+        </Button>
         <Button size="sm" onClick={() => setAddingQuestion(true)}>
           <Plus className="h-3 w-3" /> เพิ่มโจทย์
         </Button>
       </div>
+
+      <Modal
+        open={drawOpen}
+        onOpenChange={setDrawOpen}
+        title="ตั้งค่าการสุ่มโจทย์ (โหมดฝึก)"
+        description="นักเรียนฝึกแต่ละรอบจะได้โจทย์สุ่มกี่ข้อจากชุดนี้ เว้นว่างไว้ = ทำครบทุกข้อ มีผลกับรอบฝึกถัดไป ไม่กระทบโหมดเก็บคะแนน"
+        footer={
+          <div className="flex gap-2">
+            <Button variant="outline" className="flex-1" onClick={() => setDrawOpen(false)}>ยกเลิก</Button>
+            <Button
+              className="flex-1"
+              disabled={setDraw.isPending}
+              onClick={() => {
+                const n = Math.floor(Number(drawDraft));
+                setDraw.mutate(
+                  { setId: set.id, count: drawDraft.trim() && n > 0 ? n : null },
+                  { onSuccess: () => setDrawOpen(false), onError: () => toast("บันทึกไม่สำเร็จ", "error") },
+                );
+              }}
+            >
+              บันทึก
+            </Button>
+          </div>
+        }
+      >
+        <label className="flex items-center gap-2 text-sm">
+          สุ่ม
+          <Input type="number" min={1} inputMode="numeric" className="w-24" value={drawDraft} onChange={(e) => setDrawDraft(e.target.value)} placeholder="ทั้งหมด" aria-label="จำนวนข้อที่สุ่มต่อรอบ" />
+          ข้อต่อรอบ (ชุดนี้มี {setQuestions.length} ข้อ)
+        </label>
+      </Modal>
 
       {me && (
         <QuestionSheet
@@ -749,12 +794,8 @@ function SetDetail({
       ) : (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           <div className="table-panel-scroll space-y-3 py-1">
-            {[...fullQuestions]
-              .sort(
-                (a, b) =>
-                  (questionById.get(a.id)?.position ?? 0) -
-                  (questionById.get(b.id)?.position ?? 0),
-              )
+            {sortedQuestions
+              .slice(start, start + size)
               .map((q, i) => (
                 <div
                   key={q.id}
@@ -762,8 +803,8 @@ function SetDetail({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex flex-1 flex-wrap items-center gap-1.5 text-sm font-medium">
-                      <span>#{i + 1}</span>
-                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                      <span>#{start + i + 1}</span>
+                      <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-foreground">
                         {QUESTION_TYPE_LABEL[q.question_type]}
                       </span>
                       <span
@@ -775,12 +816,21 @@ function SetDetail({
                         {DIFFICULTY_LABEL[q.difficulty]}
                       </span>
                       {q.tags.map((t) => (
-                        <span key={t} className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] font-normal text-accent">
+                        <span key={t} className={cn("rounded-full px-1.5 py-0.5 text-[10px]", GRADE_TAG.test(t) ? cn("font-medium", levelTone(t)) : "border border-border font-normal text-muted-foreground")}>
                           {t}
                         </span>
                       ))}
                     </div>
                     <div className="flex shrink-0 items-center gap-1">
+                      <Button
+                        size="sm"
+                        variant={basket.has(q.id) ? "accent" : "outline"}
+                        aria-pressed={basket.has(q.id)}
+                        onClick={() => basket.toggle(q)}
+                      >
+                        <CartIcon className="mr-1 h-3.5 w-3.5" />
+                        {basket.has(q.id) ? "อยู่ในตะกร้า" : "ใส่ตะกร้า"}
+                      </Button>
                       <Button
                         size="icon"
                         variant="ghost"
@@ -837,6 +887,39 @@ function SetDetail({
                   )}
                 </div>
               ))}
+          </div>
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border pt-2 text-xs font-medium text-foreground">
+            <label className="flex items-center gap-2">
+              ต่อหน้า
+              <Select
+                className="h-8 w-auto text-xs font-medium text-foreground"
+                value={String(pageSize)}
+                onChange={(e) => {
+                  const n = Number(e.target.value);
+                  setPageSize(n);
+                  setPage(0);
+                  localStorage.setItem(PAGE_SIZE_KEY, String(n));
+                }}
+                aria-label="จำนวนโจทย์ต่อหน้า"
+              >
+                {PAGE_SIZES.map((n) => (
+                  <option key={n} value={n}>{n || "ทั้งหมด"}</option>
+                ))}
+              </Select>
+            </label>
+            {pageCount > 1 && (
+              <div className="flex items-center gap-1">
+                <Button size="icon" variant="ghost" aria-label="หน้าก่อนหน้า" disabled={curPage === 0} onClick={() => setPage(curPage - 1)}>
+                  <ChevronBack className="h-4 w-4" />
+                </Button>
+                <span>
+                  {start + 1}–{Math.min(start + size, sortedQuestions.length)} จาก {sortedQuestions.length}
+                </span>
+                <Button size="icon" variant="ghost" aria-label="หน้าถัดไป" disabled={curPage >= pageCount - 1} onClick={() => setPage(curPage + 1)}>
+                  <ChevronForward className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -908,7 +991,7 @@ function StudentPractice() {
 }
 
 /** Cover strip heading an opened subject: the same cover as its card, with the code and how many topics have sets. */
-function SubjectBanner({ subject, name, count }: { subject?: Subject; name: string; count: number }) {
+function SubjectBanner({ subject, code, name, count }: { subject?: Subject; code?: string; name: string; count: number }) {
   const url = subject ? subjectCoverUrl(subject) : null;
   return (
     <div className="relative h-28 overflow-hidden rounded-lg bg-secondary ring-1 ring-border">
@@ -923,7 +1006,7 @@ function SubjectBanner({ subject, name, count }: { subject?: Subject; name: stri
       <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
       <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 p-3 text-white">
         <div className="min-w-0">
-          {subject?.code && <p className="text-[11px] font-medium uppercase tracking-wide text-white/80">{subject.code}</p>}
+          {(code ?? subject?.code) && <p className="text-[11px] font-medium uppercase tracking-wide text-white/80">{code ?? subject?.code}</p>}
           <p className="truncate text-lg font-semibold leading-6">{name}</p>
         </div>
         <span className="shrink-0 rounded-md bg-white/20 px-2.5 py-1 text-xs font-medium tabular-nums backdrop-blur">{count} ชุด</span>
@@ -944,6 +1027,10 @@ function PracticeHome({
     classroom?.classroomId ?? null,
     classroom?.academicYear ?? null,
   );
+  const { data: links } = useMySubjectLinks(
+    classroom?.classroomId ?? null,
+    classroom?.academicYear ?? null,
+  );
   const { data: subjects = [] } = useSubjectsByIds(subjectIds);
   const { data: sets = [], isLoading } = useAvailablePracticeSets(subjectIds);
   const topicIds = [
@@ -959,7 +1046,7 @@ function PracticeHome({
 
   // The open subject lives in the URL so the shell's top back button (and the browser's) can step back to the cards.
   const [params, setParams] = useSearchParams();
-  const openSubjectId = params.get("subject");
+  const openParam = params.get("subject");
   const closeSubject = () => setParams({});
   const { profile: me } = useAuth();
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
@@ -977,12 +1064,30 @@ function PracticeHome({
     if (s.subject_id) addSet(s.subject_id, s);
     else for (const id of topicById.get(s.topic_id ?? "")?.taggedSubjectIds ?? []) if (mine.has(id)) addSet(id, s);
   }
+  // Subjects linked by รวมแผน collapse into one card: the lowest code stands for the group and shows every member's sets.
+  const byCode = [...subjects].sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }));
+  const members = new Map<string, Subject[]>(); // representative id -> its subjects
+  const repOf = new Map<string, string>();
+  const repOfGroup = new Map<string, string>();
+  for (const s of byCode) {
+    const g = links?.get(s.id);
+    const rep = (g && repOfGroup.get(g)) || s.id;
+    if (g && !repOfGroup.has(g)) repOfGroup.set(g, s.id);
+    repOf.set(s.id, rep);
+    members.set(rep, [...(members.get(rep) ?? []), s]);
+  }
+  for (const [rep, list] of members) {
+    const seen = new Set<string>();
+    setsBySubject.set(rep, list.flatMap((m) => setsBySubject.get(m.id) ?? []).filter((x) => !seen.has(x.id) && !!seen.add(x.id)));
+  }
   const groupName = new Map(subjects.map((s) => [s.id, s.name_th]));
   // The name rides in history state so the student shell's header can show it on phones.
   const openSubjectById = (id: string) => setParams({ subject: id }, { state: { title: groupName.get(id) } });
+  const openSubjectId = openParam ? (repOf.get(openParam) ?? openParam) : null; // an old link to a merged-away subject opens its group
+  const codesOf = (id: string) => (members.get(id) ?? []).map((m) => m.code).join(" · ");
 
   // Every subject the student studies gets a card, even with no sets yet.
-  const subjectEntries = subjects.map((s) => ({ id: s.id, name_th: s.name_th }));
+  const subjectEntries = [...members.keys()].map((id) => ({ id, name_th: groupName.get(id) ?? "—" }));
 
   // Same cover cards as ผังการเรียน: one row per กลุ่มสาระ. Topic-only sets (no catalog subject) have no cover or area.
   const areaName = new Map(areas.map((a) => [a.id, a.name]));
@@ -993,7 +1098,7 @@ function PracticeHome({
       const sub = catalogById.get(id);
       return {
         id,
-        code: sub?.code ?? "",
+        code: codesOf(id) || (sub?.code ?? ""),
         name: name_th,
         coverUrl: sub ? subjectCoverUrl(sub) : null,
         coverFocus: { x: sub?.cover_focus_x ?? 50, y: sub?.cover_focus_y ?? 50 },
@@ -1057,7 +1162,7 @@ function PracticeHome({
               <ChevronBack className="h-3.5 w-3.5" /> วิชาทั้งหมด
             </button>
           </div>
-          <SubjectBanner subject={catalogById.get(openSubject.id)} name={openSubject.name_th} count={openSets.length} />
+          <SubjectBanner subject={catalogById.get(openSubject.id)} code={codesOf(openSubject.id)} name={openSubject.name_th} count={openSets.length} />
           {openSets.length === 0 ? (
             <EmptyState title="ยังไม่มีชุดฝึกหัด" description="ครูยังไม่ได้สร้างแบบฝึกหัดของวิชานี้" />
           ) : (
@@ -1079,9 +1184,9 @@ function PracticeHome({
                           <div className="min-w-0 flex-1 space-y-1.5">
                             <p className="text-[15px] font-semibold leading-tight">{setName(s)}</p>
                             <div className="flex flex-wrap gap-1.5">
-                              {openSub?.code && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(openSub.learning_area_id))}>{openSub.code}</span>}
+                              {openSub?.code && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-medium", colors.shade(openSub.learning_area_id))}>{codesOf(openSub.id)}</span>}
                               {roomLabel && <span className={cn("rounded-md px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
-                              {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{n} ข้อ</span>}
+                              {n != null && <span className="rounded-md bg-success/15 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-success">{s.practice_draw_count && s.practice_draw_count < n ? `สุ่ม ${s.practice_draw_count} จาก ${n} ข้อ` : `${n} ข้อ`}</span>}
                             </div>
                           </div>
                           {sc && sc.best_pct != null && (
@@ -1146,7 +1251,12 @@ function PracticeHome({
                 items={g.items}
                 onOpen={openSubjectById}
                 reduce={reduce}
-                meta={(s) => (s.empty ? <span className={chip}>ยังไม่มีชุด</span> : <span className={blueChip}>{setsBySubject.get(s.id)?.length ?? 0} ชุด</span>)}
+                meta={(s) => (
+                  <>
+                    {s.empty ? <span className={chip}>ยังไม่มีชุด</span> : <span className={blueChip}>{setsBySubject.get(s.id)?.length ?? 0} ชุด</span>}
+                    {(members.get(s.id)?.length ?? 0) > 1 && <span className={chip}>รวม {members.get(s.id)!.length} วิชา</span>}
+                  </>
+                )}
               />
             ))
           )}
@@ -1227,7 +1337,7 @@ function PracticeFlow({
       return;
     }
     startOrResume
-      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: cfg?.question_count })
+      .mutateAsync({ setId: set.id, studentId: student.id, questionIds: setQuestions.map((q) => q.question_id), drawCount: set.practice_draw_count ?? cfg?.question_count })
       .then(setAttempt, (e: Error) => {
         setStartError(e.message || "เริ่มฝึกไม่สำเร็จ");
         toast("เริ่มฝึกไม่สำเร็จ", "error");

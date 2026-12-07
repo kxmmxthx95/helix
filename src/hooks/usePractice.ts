@@ -112,6 +112,24 @@ export function useMySubjects(classroomId: string | null, academicYear: number |
   });
 }
 
+/** subject_id -> รวมแผน group (plan_group_id) among the room's subjects; subjects without a link are absent. Linked subjects show as one แบบฝึกหัด card. */
+export function useMySubjectLinks(classroomId: string | null, academicYear: number | null) {
+  return useQuery({
+    queryKey: ["teaching_assignments", "subject_links_for_classroom", classroomId, academicYear],
+    enabled: !!classroomId && !!academicYear,
+    queryFn: async (): Promise<Map<string, string>> => {
+      const { data, error } = await supabase
+        .from("teaching_assignments")
+        .select("subject_id, plan_group_id")
+        .eq("classroom_id", classroomId!)
+        .eq("academic_year", academicYear!)
+        .not("plan_group_id", "is", null);
+      if (error) throw error;
+      return new Map(data.map((r) => [r.subject_id, r.plan_group_id!]));
+    },
+  });
+}
+
 /** Full exam_questions rows (with choices and correct_answer/is_correct) for a set of ids — practice reveals the answer key immediately per question (grill decision), unlike the exam-taking flow's answer-safe views, so it reads the bank directly. RLS still gates this to can_read_practice_subject. */
 export function useExamQuestionsByIds(ids: string[]) {
   return useQuery({
@@ -232,6 +250,18 @@ export function useSetPracticeSetQuestions() {
       void qc.invalidateQueries({ queryKey: ["practice_set_questions", vars.setId] });
       void qc.invalidateQueries({ queryKey: ["practice_sets", "counts_by_topic"] }); // the lesson card's "N ข้อ"
     },
+  });
+}
+
+/** ฝึก draws this many random questions per try; null = every question. Takes effect on the next try (an open one keeps its order). */
+export function useSetPracticeDrawCount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ setId, count }: { setId: string; count: number | null }) => {
+      const { error } = await supabase.from("practice_sets").update({ practice_draw_count: count }).eq("id", setId);
+      if (error) throw error;
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["practice_sets"] }),
   });
 }
 

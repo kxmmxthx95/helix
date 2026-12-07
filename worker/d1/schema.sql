@@ -1146,6 +1146,7 @@ CREATE TABLE practice_sets (
   difficulty TEXT CHECK (difficulty IN ('easy', 'medium', 'hard')),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   topic_id TEXT,
+  practice_draw_count INTEGER CHECK (practice_draw_count IS NULL OR practice_draw_count > 0),
   PRIMARY KEY (id),
   FOREIGN KEY (created_by) REFERENCES profiles(id) ON DELETE RESTRICT,
   CHECK (((subject_id IS NOT NULL) OR (topic_id IS NOT NULL))),
