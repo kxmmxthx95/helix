@@ -357,8 +357,8 @@ export function useMyPracticeAttempts(setId: string | null, studentId: string | 
   });
 }
 
-/** Starts a fresh attempt, or resumes the existing in_progress one if a refresh/drop already created it. */
-export function useStartOrResumePracticeAttempt() {
+/** Starts a fresh ฝึก attempt with a new random draw. Leaving the page abandons the old try (left in_progress, never resumed) — ฝึก always restarts; only เก็บคะแนน resumes, through practice_score_start. */
+export function useStartPracticeAttempt() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({
@@ -373,19 +373,6 @@ export function useStartOrResumePracticeAttempt() {
       /** Draw this many of the set's questions at random (the room's score config); omit for all. */
       drawCount?: number;
     }): Promise<PracticeAttempt> => {
-      const { data: existing, error: existingError } = await supabase
-        .from("practice_attempts")
-        .select("*")
-        .eq("set_id", setId)
-        .eq("student_id", studentId)
-        .eq("status", "in_progress")
-        .is("config_id", null) // a scored attempt is resumed through practice_score_start
-        .order("created_at", { ascending: false }) // double-fired starts can leave several open; resume the newest
-        .limit(1)
-        .maybeSingle();
-      if (existingError) throw existingError;
-      if (existing) return existing;
-
       const order = [...questionIds].sort(() => Math.random() - 0.5).slice(0, drawCount ?? questionIds.length);
       const { data: inserted, error } = await supabase
         .from("practice_attempts")
