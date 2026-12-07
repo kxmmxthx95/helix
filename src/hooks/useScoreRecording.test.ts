@@ -25,6 +25,7 @@ describe("sumItemScores", () => {
     publish_at: "",
     requires_submission: false,
     notified_at: null,
+    mirror_key: null,
     created_at: "",
     updated_at: "",
   });
