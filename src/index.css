@@ -22,6 +22,23 @@
   unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
 }
 
+@font-face {
+  font-family: "Kanit";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("/fonts/Kanit-800-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Kanit";
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url("/fonts/Kanit-800-thai.woff2") format("woff2");
+  unicode-range: U+02D7, U+0303, U+0331, U+0E01-0E5B, U+200C-200D, U+25CC;
+}
+
 @layer base {
   /* Helix design system — Vercel (Geist) × Apple iOS. Source of truth: the Helix Design System artifact
      (tokens.json). Light and dark are designed equally; ThemeProvider follows the OS by default. */
@@ -728,4 +745,85 @@
   @page answer { size: A4 portrait; margin: 0; }
   .print-sheet.answer-sheets { page: answer; }
   .print-sheet.answer-sheets .paper { margin: 0; width: 210mm; height: 296mm; }
+}
+
+/* A-Math table (src/routes/AMath.tsx): a dark felt game scene in both themes. Sizes are in em so a tile's edge scales with its font size. */
+@layer components {
+  .amath {
+    --am-felt-1: #17594d;
+    --am-felt-2: #0c312c;
+    --am-felt-3: #061f1b;
+    --am-wood-1: #b27240;
+    --am-wood-2: #7a4a2b;
+    --am-wood-3: #3f2312;
+    --am-ivory: #f7edd2;
+    --am-ivory-2: #ecdfb9;
+    --am-ivory-edge: #bfae7e;
+    --am-ink: #2a2113;
+    --am-coral: #ff6252;
+    --am-coral-edge: #b0301f;
+    --am-gold: #ffc93c;
+    --am-gold-edge: #b07f00;
+    --am-mint: #45e0a0;
+    --am-mint-edge: #168a5c;
+    --am-e3: #d63c42;
+    --am-e2: #f5a03a;
+    --am-p3: #2a72c4;
+    --am-p2: #62d8a6;
+    color: var(--am-ivory);
+  }
+  .am-display { font-family: Kanit, "Noto Sans Thai", system-ui, sans-serif; font-weight: 800; letter-spacing: 0.01em; }
+  .am-felt {
+    background:
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.5'/%3E%3C/svg%3E") 0 0 / 160px,
+      radial-gradient(120% 80% at 50% 18%, var(--am-felt-1), var(--am-felt-2) 60%, var(--am-felt-3));
+    background-blend-mode: soft-light, normal;
+  }
+  .am-wood {
+    background: linear-gradient(165deg, var(--am-wood-1), var(--am-wood-2) 45%, var(--am-wood-3));
+    box-shadow: inset 0 2px 0 rgb(255 255 255 / 0.28), inset 0 -3px 0 rgb(0 0 0 / 0.3), 0 10px 22px rgb(0 0 0 / 0.5);
+  }
+  .am-tile {
+    background: linear-gradient(var(--am-ivory), var(--am-ivory-2));
+    color: var(--am-ink);
+    border-radius: 0.28em;
+    box-shadow: 0 0.1em 0 var(--am-ivory-edge), 0 0.2em 0.28em rgb(0 0 0 / 0.38), inset 0 0.06em 0 rgb(255 255 255 / 0.75);
+    font-family: Kanit, "Noto Sans Thai", system-ui, sans-serif;
+    font-weight: 800;
+  }
+  .am-tile-pending {
+    background: linear-gradient(#ff8576, var(--am-coral));
+    color: #fff;
+    box-shadow: 0 0.12em 0 var(--am-coral-edge), 0 0.3em 0.4em rgb(0 0 0 / 0.45), inset 0 0.06em 0 rgb(255 255 255 / 0.45);
+    transform: translateY(-0.06em);
+  }
+  .am-slot {
+    background: rgb(0 0 0 / 0.26);
+    border-radius: 0.28em;
+    box-shadow: inset 0 0.08em 0.14em rgb(0 0 0 / 0.5);
+    font-family: Kanit, system-ui, sans-serif;
+    font-weight: 800;
+    color: rgb(247 237 210 / 0.35);
+  }
+  .am-slot[data-p="3E"] { background: var(--am-e3); color: #fff; box-shadow: inset 0 0.08em 0.14em rgb(0 0 0 / 0.35), inset 0 0 0 0.06em rgb(255 255 255 / 0.25); }
+  .am-slot[data-p="2E"] { background: var(--am-e2); color: var(--am-ink); box-shadow: inset 0 0.08em 0.14em rgb(0 0 0 / 0.3), inset 0 0 0 0.06em rgb(255 255 255 / 0.3); }
+  .am-slot[data-p="3P"] { background: var(--am-p3); color: #fff; box-shadow: inset 0 0.08em 0.14em rgb(0 0 0 / 0.35), inset 0 0 0 0.06em rgb(255 255 255 / 0.25); }
+  .am-slot[data-p="2P"] { background: var(--am-p2); color: var(--am-ink); box-shadow: inset 0 0.08em 0.14em rgb(0 0 0 / 0.25), inset 0 0 0 0.06em rgb(255 255 255 / 0.35); }
+  .am-slot[data-p="C"] { background: var(--am-gold); color: var(--am-ink); }
+  /* chunky key: a coloured cap on a darker edge that sinks when pressed */
+  .am-key {
+    --k: var(--am-ivory);
+    --k-edge: var(--am-ivory-edge);
+    --k-ink: var(--am-ink);
+    background: linear-gradient(color-mix(in srgb, var(--k) 82%, white), var(--k));
+    color: var(--k-ink);
+    box-shadow: 0 0.28rem 0 var(--k-edge), 0 0.6rem 0.9rem rgb(0 0 0 / 0.35);
+    border-radius: 0.9rem;
+    font-family: Kanit, "Noto Sans Thai", system-ui, sans-serif;
+    font-weight: 800;
+    transition: transform 80ms, box-shadow 80ms, opacity 150ms;
+  }
+  .am-key:active:not(:disabled) { transform: translateY(0.22rem); box-shadow: 0 0.06rem 0 var(--k-edge), 0 0.2rem 0.4rem rgb(0 0 0 / 0.35); }
+  .am-key:disabled { opacity: 0.4; filter: saturate(0.4); }
+  .am-key:focus-visible, .am-tile:focus-visible { outline: 3px solid var(--am-gold); outline-offset: 2px; }
 }
