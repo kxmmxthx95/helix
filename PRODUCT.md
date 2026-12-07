@@ -22,7 +22,7 @@ Helix (ระบบจัดการสถานศึกษา) runs a school'
 Used in classrooms and offices on phones, tablets and desktops, often on unreliable networks. Edits by non-student/parent roles are written to `audit_logs`. Access to the system is by admin-created accounts only.
 
 ## Capabilities and Constraints
-- Stack: React 19, Vite, Tailwind, Supabase, Vercel, framer-motion, react-three-fiber.
+- Stack: React 19, Vite, Tailwind, Cloudflare (Workers, D1, R2), framer-motion, react-three-fiber.
 - Roles: super_admin, director, dept_head, dept_director (ผู้บริหารแผนก), academic_head, teacher, staff, student, parent.
 - Thai is the primary language; UI copy and fonts must handle Thai text (Noto Sans Thai, Prompt, Sarabun, Inter loaded).
 - Touch-friendly on phone/tablet, resilient offline.

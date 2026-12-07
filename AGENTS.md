@@ -7,6 +7,11 @@
 - **Local only**: `.claude/` (settings, vendor dumps) stays gitignored — do not put Helix policy there.
 - Personal / cross-repo skills stay in `~/.claude/skills/` or Cursor User Rules, not in this repo.
 
+## Deploy
+
+- Hosting is **Cloudflare only**; Vercel is not used. A push/merge to `main` runs `.github/workflows/deploy.yml` (tests, then the API worker, then the app). Never tell the user to deploy by hand.
+- Repo is PUBLIC: no unfixed vulnerability details in docs, migrations, or commits.
+
 ## Modes
 
 - **Ponytail `full`**: default for coding work in this repo.

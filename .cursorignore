@@ -19,7 +19,6 @@ yarn.lock
 bun.lockb
 
 # Tooling / deploy junk
-.vercel/
 supabase/.temp/
 .DS_Store
 *.log
