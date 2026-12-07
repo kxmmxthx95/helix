@@ -15,6 +15,7 @@ const ExamBank = lazy(() => import("@/routes/ExamBank").then((m) => ({ default: 
 const Exams = lazy(() => import("@/routes/Exams").then((m) => ({ default: m.Exams })));
 const ExamPractice = lazy(() => import("@/routes/Exams").then((m) => ({ default: m.ExamPractice })));
 const AMath = lazy(() => import("@/routes/AMath").then((m) => ({ default: m.AMath })));
+const Uno = lazy(() => import("@/routes/Uno").then((m) => ({ default: m.Uno })));
 const Practice = lazy(() => import("@/routes/Practice").then((m) => ({ default: m.Practice })));
 const ScoreRecording = lazy(() => import("@/routes/ScoreRecording").then((m) => ({ default: m.ScoreRecording })));
 const Profile = lazy(() => import("@/routes/Profile").then((m) => ({ default: m.Profile })));
@@ -115,7 +116,8 @@ function Gate() {
         <Route path="exams" element={<Exams />} />
         <Route path="exams/practice/:sessionId" element={<ExamPractice />} />
         <Route path="practice" element={<Practice />} />
-        <Route path="games/amath" element={isStudent ? <AMath /> : <Navigate to="/" replace />} />
+        <Route path="games/amath" element={<AMath />} />
+        <Route path="games/uno" element={<Uno />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="period-attendance" element={<PeriodAttendance />} />
         <Route path="behavior" element={<BehaviorScore />} />

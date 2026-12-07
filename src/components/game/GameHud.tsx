@@ -7,6 +7,7 @@ import { GameIcon } from "@/components/game/parts";
 import {
   AirplaneIcon,
   AppsIcon,
+  LayersIcon,
   BookIcon,
   BriefcaseIcon,
   CalendarIcon,
@@ -211,6 +212,7 @@ export function GameHud() {
     { label: "ผังการเรียน", icon: ListIcon, color: "linear-gradient(160deg,#ff9f7a,#ff6a3d)", onClick: () => navigate("/my-curriculum") },
     { label: "แบบฝึกหัด", icon: BookIcon, color: "linear-gradient(160deg,#6ee08a,#34c759)", onClick: () => navigate("/practice") },
     { label: "เอแมท", icon: AppsIcon, color: "linear-gradient(160deg,#a78bfa,#7c3aed)", onClick: () => navigate("/games/amath") },
+    { label: "UNO", icon: LayersIcon, color: "linear-gradient(160deg,#ff7a7a,#e11d48)", onClick: () => navigate("/games/uno") },
     { label: "ปฏิทิน", icon: CalendarIcon, color: "linear-gradient(160deg,#ff8aa8,#ff2d55)", onClick: () => navigate("/academic-events") },
     { label: "ใบลา", icon: AirplaneIcon, color: "linear-gradient(160deg,#6dd5e6,#32ade6)", onClick: () => setPanel("leave") },
     { label: "ออกนอก", icon: LogOut, color: "linear-gradient(160deg,#b4b4bc,#737373)", onClick: () => setPanel("exit") },

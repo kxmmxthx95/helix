@@ -6,6 +6,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import {
   AppsIcon,
+  LayersIcon,
   BookIcon,
   CalendarIcon,
   ChevronBack,
@@ -44,6 +45,7 @@ const TITLES: Record<string, string> = {
   "/academic-events": "ปฏิทินกิจกรรม",
   "/practice": "แบบฝึกหัด",
   "/games/amath": "เอแมท",
+  "/games/uno": "UNO",
   "/profile": "โปรไฟล์",
   "/card-topup": "บัตรเติมเงิน",
   "/subjects": "คลังรายวิชา",
@@ -63,6 +65,7 @@ const SIDE: readonly NavItem[] = [
   { to: "/exams", label: "สอบ", icon: DocumentTextIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/practice", label: "แบบฝึกหัด", icon: BookIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/amath", label: "เอแมท", icon: AppsIcon, section: "สอบและแบบฝึกหัด" },
+  { to: "/games/uno", label: "UNO", icon: LayersIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/card-topup", label: "บัตรเติมเงิน", icon: PricetagIcon, section: "การเงิน" },
   { to: "/profile", label: "โปรไฟล์", icon: ProfileIcon, section: "บัญชี" },
 ];

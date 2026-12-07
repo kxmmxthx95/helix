@@ -7,17 +7,20 @@ import { runScheduled } from "./cron";
 import { handleFn } from "./fn";
 import { lineWebhook } from "./fn/line-webhook";
 import { AmathRoom } from "./amath/room";
+import { UnoRoom } from "./uno/room";
 import { handleRpc } from "./rpc";
 import { storageAllowed } from "./storage/authz";
 import { storeFor } from "./storage/store";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
-export { AmathRoom };
+export { AmathRoom, UnoRoom };
 
 export interface Env {
   FILES: R2Bucket;
   /** One Durable Object per A-Math room (wrangler.jsonc `durable_objects`). */
   AMATH?: DurableObjectNamespace;
+  /** One Durable Object per UNO room. */
+  UNO?: DurableObjectNamespace;
   /** D1 shadow/primary database. Absent until it is created and bound in wrangler.jsonc. */
   DB?: D1Database;
   SUPABASE_URL: string;
@@ -180,15 +183,15 @@ async function signUrl(req: Request, env: Env, url: URL): Promise<Response> {
 }
 
 /**
- * GET /amath?code=ABCDE[&create=1] as a WebSocket. Browsers cannot set Authorization on a WebSocket, so the access token rides in
+ * GET /amath|/uno?code=ABCDE[&create=1] as a WebSocket. Browsers cannot set Authorization on a WebSocket, so the access token rides in
  * Sec-WebSocket-Protocol ("amath, <token>") instead of the URL (URLs end up in logs). The DO only ever sees the verified uid and name.
  */
-async function amathSocket(req: Request, env: Env, url: URL): Promise<Response> {
-  if (!env.AMATH || !env.DB) throw new HttpError(503, "game not configured");
+async function gameSocket(proto: "amath" | "uno", ns: DurableObjectNamespace | undefined, req: Request, env: Env, url: URL): Promise<Response> {
+  if (!ns || !env.DB) throw new HttpError(503, "game not configured");
   if (req.headers.get("upgrade") !== "websocket") throw new HttpError(426, "websocket required");
   const origin = req.headers.get("origin");
   if (origin && !env.ALLOWED_ORIGINS.split(",").includes(origin)) throw new HttpError(403, "origin not allowed");
-  const token = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((x) => x.trim()).find((x) => x && x !== "amath");
+  const token = (req.headers.get("sec-websocket-protocol") ?? "").split(",").map((x) => x.trim()).find((x) => x && x !== proto);
   const code = url.searchParams.get("code") ?? "";
   if (!token || !/^[A-Z0-9]{5}$/.test(code)) throw new HttpError(400, "bad request");
   const { uid } = await authenticate(new Request(req.url, { headers: { authorization: `Bearer ${token}` } }), env);
@@ -198,7 +201,7 @@ async function amathSocket(req: Request, env: Env, url: URL): Promise<Response> 
   headers.set("x-uid", uid);
   headers.set("x-name", `${p.first_name} ${p.last_name.slice(0, 1)}`.trim().slice(0, 40));
   headers.set("x-create", url.searchParams.get("create") === "1" ? "1" : "0");
-  return env.AMATH.get(env.AMATH.idFromName(code)).fetch(new Request(req.url, { headers }));
+  return ns.get(ns.idFromName(code)).fetch(new Request(req.url, { headers }));
 }
 
 export default {
@@ -219,7 +222,8 @@ export default {
 
     let res: Response;
     try {
-      if (req.method === "GET" && url.pathname === "/amath") return await amathSocket(req, env, url);
+      if (req.method === "GET" && url.pathname === "/amath") return await gameSocket("amath", env.AMATH, req, env, url);
+      if (req.method === "GET" && url.pathname === "/uno") return await gameSocket("uno", env.UNO, req, env, url);
       if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/o/")) res = await readObject(req, env, url);
       else if (req.method === "PUT" && url.pathname.startsWith("/o/")) res = await upload(req, env, url);
       else if (req.method === "POST" && url.pathname === "/remove") res = await remove(req, env);

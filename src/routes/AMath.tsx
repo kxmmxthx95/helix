@@ -4,60 +4,17 @@ import { useNavigate } from "react-router-dom";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ChevronBack } from "@/components/icons";
 import { useToast } from "@/components/Toast";
-import { CHOICES, PREMIUM, ROOM_TAKEN, SIZE, TILE_PTS, TURN_MS, CENTER, checkMove, showFace, type ClientMsg, type Placement, type ServerMsg, type Tile, type View } from "@/lib/amath";
-import { supabase } from "@/lib/supabase";
+import { CHOICES, PREMIUM, ROOM_TAKEN, SIZE, TILE_PTS, TURN_MS, CENTER, checkMove, showFace, type ClientMsg, type Placement, type Tile, type View } from "@/lib/amath";
+import { newCode, useGameRoom, useTick } from "@/lib/useGameRoom";
 import { cn } from "@/lib/utils";
 
 const KEY = "helix-amath-room"; // lets a page refresh rejoin the same room
-const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), (b) => CODE_CHARS[b % CODE_CHARS.length]).join("");
 const SEAT = ["#ff6252", "#ffc93c", "#4fb6ff", "#45e0a0"]; // one colour per seat, in join order
 const face = (sym: string) => showFace(sym) || "?";
 const vars = (o: Record<string, string>) => o as CSSProperties;
 const KEY_GOLD = vars({ "--k": "var(--am-gold)", "--k-edge": "var(--am-gold-edge)" });
 const KEY_MINT = vars({ "--k": "var(--am-mint)", "--k-edge": "var(--am-mint-edge)" });
 const KEY_WOOD = vars({ "--k": "var(--am-wood-1)", "--k-edge": "var(--am-wood-3)", "--k-ink": "var(--am-ivory)" });
-
-// ---- connection ----
-function useRoom(code: string, create: boolean, onFatal: (msg: string) => void, onError: (msg: string) => void) {
-  const [view, setView] = useState<View | null>(null);
-  const [offline, setOffline] = useState(false);
-  const ws = useRef<WebSocket | null>(null);
-  const skew = useRef(0);
-  const cb = useRef({ onFatal, onError });
-  cb.current = { onFatal, onError };
-
-  useEffect(() => {
-    let dead = false, retry: number | undefined, creating = create;
-    const base = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "").replace(/^http/, "ws");
-    async function open() {
-      const token = (await supabase.auth.getSession()).data.session?.access_token;
-      if (dead) return;
-      if (!base || !token) { dead = true; return cb.current.onFatal("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้"); }
-      // the token travels as a WebSocket subprotocol: browsers cannot set Authorization here and a URL would end up in logs
-      const s = new WebSocket(`${base}/amath?code=${code}${creating ? "&create=1" : ""}`, ["amath", token]);
-      ws.current = s;
-      s.onopen = () => { creating = false; setOffline(false); };
-      s.onmessage = (e) => {
-        const m = JSON.parse(e.data) as ServerMsg;
-        if (m.t === "state") { skew.current = m.view.now - Date.now(); setView(m.view); }
-        else if (m.t === "error") cb.current.onError(m.msg);
-        else { dead = true; cb.current.onFatal(m.msg); }
-      };
-      s.onclose = () => { if (!dead) { setOffline(true); retry = window.setTimeout(open, 1500); } };
-    }
-    void open();
-    return () => { dead = true; window.clearTimeout(retry); ws.current?.close(); };
-  }, [code, create]);
-
-  const send = (m: ClientMsg) => { if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify(m)); };
-  return { view, offline, send, serverNow: () => Date.now() + skew.current };
-}
-
-function useTick(ms: number) {
-  const [, set] = useState(0);
-  useEffect(() => { const t = window.setInterval(() => set((n) => n + 1), ms); return () => window.clearInterval(t); }, [ms]);
-}
 
 // ---- the table: full-screen felt scene with its own top bar (the student shell's chrome would break the game feel) ----
 function Table({ title, onBack, right, children }: { title: ReactNode; onBack: () => void; right?: ReactNode; children: ReactNode }) {
@@ -144,7 +101,8 @@ function Entry({ onCreate, onJoin }: { onCreate: () => void; onJoin: (code: stri
 
 function Room({ room, onLeave, onRecreate }: { room: { code: string; create: boolean }; onLeave: () => void; onRecreate: () => void }) {
   const toast = useToast();
-  const { view, offline, send, serverNow } = useRoom(
+  const { view, offline, send, serverNow } = useGameRoom<View, ClientMsg>(
+    "amath",
     room.code,
     room.create,
     (msg) => { if (room.create && msg === ROOM_TAKEN) return onRecreate(); toast(msg, "error"); onLeave(); },
