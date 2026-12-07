@@ -715,6 +715,8 @@ export type TeachingAssignment = {
   // Whether the exam side is itemized (teacher makes their own กลางภาค/
   // ปลายภาค items) instead of a single plain exam score. See migration 0030.
   split_exam_items: boolean;
+  // Points of the collect share that แบบฝึกหัด fills (the shown topics are averaged into it); null = one column per topic, weighted by its max. Written through practice_budget_set.
+  practice_budget: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -1043,7 +1045,7 @@ export type PracticeScoreConfig = {
   duration_minutes: number | null; // time limit per try, null = untimed (0010)
 };
 /** Teacher list row: the config plus the column it feeds, the set's pool size and how many students have scored / passed. */
-export type PracticeScoreConfigRow = PracticeScoreConfig & { score_item_id: string; max_score: number; title: string | null; lesson: string | null; pool: number; done: number; passed: number };
+export type PracticeScoreConfigRow = PracticeScoreConfig & { topic_id: string | null; score_item_id: string; max_score: number; title: string | null; lesson: string | null; pool: number; done: number; passed: number };
 /** A teacher's saved starting values for the scored-set form; a null value is not part of the preset. */
 export type PracticeScorePreset = {
   id: string;
@@ -1820,7 +1822,7 @@ export type Database = {
         TeachingAssignment,
         InsertOf<
           TeachingAssignment,
-          "term" | "group_id" | "plan_group_id" | "score_collect_pct" | "score_exam_pct" | "split_exam_items" | "external_teacher_id"
+          "term" | "group_id" | "plan_group_id" | "score_collect_pct" | "score_exam_pct" | "split_exam_items" | "external_teacher_id" | "practice_budget"
         >
       >;
       external_teachers: Table<ExternalTeacher, InsertOf<ExternalTeacher, "id" | "created_at" | "updated_at">>;
@@ -2215,6 +2217,7 @@ export type Database = {
       practice_score_copy: { Args: { p_id: string; p_assignment_ids: string[] }; Returns: number };
       practice_score_delete: { Args: { p_id: string }; Returns: void };
       practice_score_list: { Args: { p_assignment_id: string }; Returns: PracticeScoreConfigRow[] };
+      practice_budget_set: { Args: { p_assignment_id: string; p_budget: number | null }; Returns: void };
       practice_topic_hidden_list: { Args: { p_assignment_id: string }; Returns: { topic_id: string }[] };
       practice_topic_hidden_mine: { Args: Record<string, never>; Returns: { topic_id: string }[] };
       practice_topic_set_hidden: { Args: { p_assignment_id: string; p_topic_id: string; p_hidden: boolean }; Returns: void };

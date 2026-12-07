@@ -409,3 +409,29 @@ export function weightedItemScores(
   if (pct === null) return raw;
   return { score: raw.max > 0 ? round2((raw.score / raw.max) * pct) : 0, max: pct };
 }
+
+/** แบบฝึกหัด as the collect column sees it: `budget` points, filled by the average share over the shown topics. `all` = every practice item (so ใบงาน are the rest), `shown` = the ones that count. */
+export type PracticeBudget = { budget: number; all: ReadonlySet<string>; shown: ReadonlySet<string> };
+
+/**
+ * The collect column. Without a practice budget it is `weightedItemScores`. With one, the practice items collapse into a single virtual item worth `budget`
+ * (score = budget x the mean of score/max over the shown topics, an untried topic counting 0), the other collect items keep their own max, and the sum is
+ * scaled into the collect share exactly as before. No shown topic = practice contributes nothing.
+ */
+export function weightedCollectScores(
+  items: ScoreItem[],
+  scores: StudentItemScore[],
+  studentId: string,
+  pct: number | null,
+  practice: PracticeBudget | null,
+): ItemTotals {
+  if (!practice) return weightedItemScores(items, scores, studentId, "collect", pct);
+  const rest = sumItemScores(items.filter((i) => !practice.all.has(i.id)), scores, studentId, "collect");
+  const shown = items.filter((i) => i.kind === "collect" && practice.shown.has(i.id));
+  const share = shown.length === 0 ? 0 : shown.reduce((n, i) => n + (scores.find((x) => x.student_id === studentId && x.score_item_id === i.id)?.score ?? 0) / i.max_score, 0) / shown.length;
+  const budget = shown.length === 0 ? 0 : practice.budget;
+  const score = rest.score + budget * share;
+  const max = rest.max + budget;
+  if (pct === null) return { score: round2(score), max: round2(max) };
+  return { score: max > 0 ? round2((score / max) * pct) : 0, max: pct };
+}

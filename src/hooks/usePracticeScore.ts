@@ -172,6 +172,21 @@ export function useMyHiddenLessons() {
   });
 }
 
+/** Sets (or, with null, clears) the practice budget of an assignment; the server refuses a budget that would pass the collect share. */
+export function useSetPracticeBudget(assignmentId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (budget: number | null) => {
+      const { error } = await supabase.rpc("practice_budget_set", { p_assignment_id: assignmentId, p_budget: budget });
+      if (error) throw error;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["teaching_assignments"] });
+      refreshGradebook(qc);
+    },
+  });
+}
+
 /** Topic ids hidden from the students of a room (gradebook tab switches). */
 export function useHiddenTopics(assignmentId: string | null) {
   return useQuery({

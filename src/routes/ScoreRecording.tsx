@@ -24,6 +24,7 @@ import {
   resolveScorePct,
   scoreToGrade,
   signedAssignmentAttachmentUrl,
+  weightedCollectScores,
   weightedItemScores,
   useAddAssignmentAttachment,
   useAssignmentAttachments,
@@ -60,7 +61,7 @@ import type {
 } from "@/lib/database.types";
 import { kindTone, roundTone } from "@/lib/examKinds";
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
-import { useAssignmentPracticeConfigs } from "@/hooks/usePracticeScore";
+import { useAssignmentPracticeConfigs, useHiddenTopics } from "@/hooks/usePracticeScore";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
 import { canManage, isOrgWide } from "@/lib/roles";
 import { cn } from "@/lib/utils";
@@ -678,16 +679,26 @@ function GradedPanel({
   const [statusStudent, setStatusStudent] = useState<StudentListItem | null>(null);
 
   const pct = resolveScorePct(assignment, deptSettings);
+  // With a practice budget, the shown topics average into one collect share (see weightedCollectScores).
+  const { data: practiceConfigs = [] } = useAssignmentPracticeConfigs(assignment.id);
+  const { data: hiddenTopics } = useHiddenTopics(assignment.id);
+  const practice = assignment.practice_budget
+    ? {
+        budget: assignment.practice_budget,
+        all: new Set(practiceConfigs.map((c) => c.score_item_id)),
+        shown: new Set(practiceConfigs.filter((c) => !(c.topic_id && hiddenTopics?.has(c.topic_id))).map((c) => c.score_item_id)),
+      }
+    : null;
   const statusByStudent = new Map(resolvedStatuses.map((g) => [g.student_id, g.status]));
   const manualByStudent = new Set(resolvedStatuses.filter((g) => g.is_manual).map((g) => g.student_id));
 
   const printRows = roster.map((s) => {
-    const collect = weightedItemScores(items, itemScores, s.id, "collect", pct?.collectPct ?? null);
+    const collect = weightedCollectScores(items, itemScores, s.id, pct?.collectPct ?? null, practice);
     const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
     const total = Math.round((collect.score + exam.score) * 100) / 100;
     return { code: s.student_code, name: `${s.prefix ?? ""}${s.first_name} ${s.last_name}`, collect: collect.score, exam: exam.score, total, grade: String(statusByStudent.get(s.id) ?? scoreToGrade(total)) };
   });
-  const maxes = roster[0] && { collect: weightedItemScores(items, itemScores, roster[0].id, "collect", pct?.collectPct ?? null).max, exam: weightedItemScores(items, itemScores, roster[0].id, "exam", pct?.examPct ?? null).max };
+  const maxes = roster[0] && { collect: weightedCollectScores(items, itemScores, roster[0].id, pct?.collectPct ?? null, practice).max, exam: weightedItemScores(items, itemScores, roster[0].id, "exam", pct?.examPct ?? null).max };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
@@ -715,7 +726,7 @@ function GradedPanel({
                 </thead>
                 <tbody>
                   {roster.map((s) => {
-                    const collect = weightedItemScores(items, itemScores, s.id, "collect", pct?.collectPct ?? null);
+                    const collect = weightedCollectScores(items, itemScores, s.id, pct?.collectPct ?? null, practice);
                     const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
                     const total = Math.round((collect.score + exam.score) * 100) / 100;
                     const status = statusByStudent.get(s.id);
@@ -869,7 +880,9 @@ function ItemManagerSheet({
   const [section, setSection] = useState<"ratio" | "collect" | "exam">("ratio");
   const { data: practiceConfigs = [] } = useAssignmentPracticeConfigs(assignment.id);
   const practiceOf = new Map(practiceConfigs.map((c) => [c.score_item_id, { lesson: c.lesson, topic: c.title }]));
-  const sumOf = (kind: ScoreItemKind) => items.filter((i) => i.kind === kind).reduce((n, i) => n + i.max_score, 0);
+  const practiceItemIds = new Set(practiceConfigs.map((c) => c.score_item_id));
+  const sumOf = (kind: ScoreItemKind) =>
+    items.filter((i) => i.kind === kind && !(assignment.practice_budget && practiceItemIds.has(i.id))).reduce((n, i) => n + i.max_score, 0) + (kind === "collect" ? (assignment.practice_budget ?? 0) : 0);
   // the tab itself says whether that kind's items add up to its share (amber when they do not)
   const tabs = [
     { key: "ratio", label: "สัดส่วน", hint: pct ? `${pct.collectPct}/${pct.examPct}` : "ค่าแผนก", off: false },

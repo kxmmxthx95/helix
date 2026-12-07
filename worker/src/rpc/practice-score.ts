@@ -221,7 +221,7 @@ export const practiceScore: Record<string, Rpc> = {
     if (!(await c.one<{ v: number }>(`SELECT ${read.sql} AS v`, ...read.params))?.v) fail("ไม่มีสิทธิ์ดูแบบฝึกหัดของวิชานี้");
     await finalizeExpired(c, { assignmentId: ta });
     return c.all(
-      `SELECT cfg.id, cfg.set_id, cfg.score_item_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, cfg.duration_minutes, si.max_score,
+      `SELECT cfg.id, cfg.set_id, ps.topic_id, cfg.score_item_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, cfg.duration_minutes, si.max_score,
               COALESCE((SELECT name FROM plan_topics WHERE id = ps.topic_id), ps.title) AS title,
               (SELECT pl.name FROM plan_topics pt JOIN plan_lessons pl ON pl.id = pt.lesson_id WHERE pt.id = ps.topic_id) AS lesson,
               (SELECT COUNT(*) FROM practice_set_questions WHERE set_id = cfg.set_id) AS pool,
@@ -327,6 +327,35 @@ export const practiceScore: Record<string, Rpc> = {
     return c.all(
       `SELECT h.lesson_id FROM practice_lesson_hidden h
         WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = ? ORDER BY created_at DESC LIMIT 1)`, st.id);
+  },
+
+  /**
+   * Sets (or, with null, clears) the practice budget: how many of the collect share's points แบบฝึกหัด fills. The shown topics are averaged into it on read.
+   * Refused when budget + the other collect items (ใบงาน…) would pass the collect share. Linked classes get the same budget (one whose own items would not fit keeps its value).
+   */
+  async practice_budget_set(c) {
+    const ta = s(c, "p_assignment_id");
+    if (!(await yes(c, "can_write_teaching_assignment", ta))) fail("ไม่มีสิทธิ์ตั้งค่าแบบฝึกหัดของวิชานี้");
+    const raw = c.args["p_budget"];
+    const budget = raw == null || raw === "" ? null : Number(raw);
+    if (budget !== null && !(Number.isFinite(budget) && budget > 0 && Math.round(budget * 100) / 100 === budget)) fail("คะแนนเต็มรวมต้องเป็นตัวเลขมากกว่า 0 (ทศนิยมไม่เกิน 2 ตำแหน่ง)");
+    const fits = async (id: string): Promise<{ ok: boolean; room: number | null }> => {
+      const r = await c.one<{ pct: number | null; other: number }>(
+        `SELECT COALESCE(a.score_collect_pct, (SELECT ds.score_collect_pct FROM department_settings ds WHERE ds.department_id = gl.department_id)) AS pct,
+                COALESCE((SELECT SUM(si.max_score) FROM score_items si WHERE si.teaching_assignment_id = a.id AND si.kind = 'collect'
+                           AND NOT EXISTS (SELECT 1 FROM practice_score_configs cfg WHERE cfg.score_item_id = si.id)), 0) AS other
+           FROM teaching_assignments a JOIN classrooms cl ON cl.id = a.classroom_id JOIN grade_levels gl ON gl.id = cl.grade_level_id WHERE a.id = ?`, id);
+      if (!r || r.pct == null) return { ok: true, room: null }; // no collect share set: no ceiling
+      const room = Math.round((r.pct - r.other) * 100) / 100;
+      return { ok: budget === null || budget <= room, room };
+    };
+    const own = await fits(ta);
+    if (!own.ok) fail(`เกินสัดส่วนเก็บ เหลือให้ตั้งได้ ${Math.max(0, own.room ?? 0)} แต้ม`);
+    const mates = await c.all<{ id: string }>(`SELECT m.id FROM teaching_assignments a JOIN teaching_assignments m ON m.plan_group_id = a.plan_group_id AND m.id <> a.id WHERE a.id = ? AND a.plan_group_id IS NOT NULL`, ta);
+    const ids = [ta];
+    for (const m of mates) if ((await fits(m.id)).ok) ids.push(m.id);
+    await c.write(ids.map((id) => ({ sql: `UPDATE teaching_assignments SET practice_budget = ?, updated_at = ${NOW} WHERE id = ?`, params: [budget, id] })));
+    return null;
   },
 
   /** Topics hidden from the students of a room (gradebook tab switches). */

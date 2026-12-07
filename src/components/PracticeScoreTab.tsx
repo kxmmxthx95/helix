@@ -15,6 +15,7 @@ import {
   useHiddenLessons,
   useHiddenTopics,
   useSetLessonHidden,
+  useSetPracticeBudget,
   useSetTopicHidden,
   usePracticeScorePresets,
   useSavePracticeScorePreset,
@@ -66,6 +67,37 @@ function ProgressRing({ pct, label }: { pct: number; label: number }) {
       </svg>
       <span className="text-[11px] font-semibold tabular-nums">{label}</span>
     </span>
+  );
+}
+
+/** The practice budget: how many of the collect share's points แบบฝึกหัด fills. Empty = each topic is its own column weighted by its max score (the old way). */
+function BudgetField({ assignment, count }: { assignment: TeachingAssignment; count: number }) {
+  const save = useSetPracticeBudget(assignment.id);
+  const toast = useToast();
+  const current = assignment.practice_budget;
+  const [v, setV] = useState(current != null ? String(current) : "");
+  const dirty = v.trim() !== (current != null ? String(current) : "");
+  const submit = () => save.mutate(v.trim() === "" ? null : Number(v), { onError: (e) => toast(e.message, "error") });
+  return (
+    <div className="mr-auto flex flex-wrap items-center gap-2">
+      <label htmlFor="practice-budget" className="text-[13px] font-medium">คะแนนเต็มรวมแบบฝึกหัด</label>
+      <Input
+        id="practice-budget"
+        type="number"
+        min={0}
+        step="any"
+        inputMode="decimal"
+        className="h-8 w-24"
+        placeholder="ไม่กำหนด"
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && dirty && submit()}
+      />
+      {dirty && <Button size="sm" onClick={submit} disabled={save.isPending}>บันทึก</Button>}
+      {current != null && !dirty && count > 0 && (
+        <span className="text-[11px] tabular-nums text-muted-foreground">นับ {count} หัวข้อ · หัวข้อละ ~{(current / count).toFixed(2)} แต้ม</span>
+      )}
+    </div>
   );
 }
 
@@ -157,7 +189,8 @@ export function PracticeScoreTab({
 
   return (
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-1 pb-6">
-      <div className="flex items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <BudgetField key={assignment.practice_budget ?? "none"} assignment={assignment} count={everyTopic.filter((t) => cfgOf(t) && !hiddenTopics?.has(t.id)).length} />
         {todo.length > 0 && (
           <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
             ตั้งเก็บคะแนนทั้งหมด
@@ -298,7 +331,7 @@ export function PracticeScoreTab({
                         </td>
                         <td className="px-4 py-0 text-right tabular-nums">{t.pool}</td>
                         <td className="px-4 py-0 text-right tabular-nums">{row ? row.question_count : "—"}</td>
-                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.max_score : "—"}</td>
+                        <td className={cn("px-4 py-0 text-right tabular-nums", assignment.practice_budget != null && "text-muted-foreground")} title={assignment.practice_budget != null ? "ไม่มีผลต่อน้ำหนัก เมื่อตั้งคะแนนเต็มรวมแบบฝึกหัด" : undefined}>{row ? row.max_score : "—"}</td>
                         <td className="px-4 py-0">
                           {w ? <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="text-muted-foreground" aria-label="ยังไม่ตั้งค่า">x</span>}
                         </td>
