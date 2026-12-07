@@ -35,6 +35,9 @@ import {
   type ExamQuestionWithChoices,
 } from "@/hooks/useExamBank";
 import { useMyCurrentClassroom } from "@/hooks/useExams";
+import { GlyphTile } from "@/components/IconTile";
+import { useRoomLabel } from "@/routes/Exams";
+import { levelTone } from "@/lib/gradeLevels";
 import {
   useAvailablePracticeSets,
   useCreatePracticeSet,
@@ -1238,7 +1241,7 @@ function PracticeFlow({
     );
   }
 
-  return <PracticeRunner attempt={attempt} scored={scored} onSubmitted={setAttempt} onExit={onExit} />;
+  return <PracticeRunner attempt={attempt} scored={scored} header={<PracticeHeader set={set} studentId={student.id} scored={scored} />} onSubmitted={setAttempt} onExit={onExit} />;
 }
 
 /** Score ring shared by both result screens: fills from 12 o'clock to the score (animates on mount unless motion is reduced); an optional tick marks the pass line. */
@@ -1316,13 +1319,38 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
   );
 }
 
+/** Same top block as the online exam (ExamHeader): subject tile + name, then mode / subject code / room chips. */
+function PracticeHeader({ set, studentId, scored }: { set: PracticeSet; studentId: string; scored: boolean }) {
+  const { data: subjects = [] } = useSubjectsByIds(set.subject_id ? [set.subject_id] : []);
+  const colors = useSubjectColors([]);
+  const roomLabel = useRoomLabel(studentId);
+  const subject = subjects[0];
+  const Icon = colors.icon(subject?.learning_area_id);
+  return (
+    <div className="flex items-center gap-3 px-1">
+      <GlyphTile icon={Icon} tone={colors.tile(subject?.learning_area_id)} className="size-12" iconSize={28} />
+      <div className="min-w-0 space-y-1.5">
+        <p className="text-base font-semibold">{subject?.name_th ?? set.title ?? set.topic ?? "ฝึก"}</p>
+        <div className="flex flex-wrap gap-1.5">
+          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", scored ? "bg-accent/10 text-accent" : "bg-muted text-muted-foreground")}>{scored ? "เก็บคะแนน" : "ฝึก"}</span>
+          {subject && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", colors.shade(subject.learning_area_id))}>{subject.code}</span>}
+          {roomLabel && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold", levelTone(roomLabel))}>{roomLabel}</span>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function PracticeRunner({
   attempt,
   scored = false,
+  header,
   onSubmitted,
   onExit,
 }: {
   attempt: PracticeAttempt;
+  /** Shown above the HUD, like the online exam. */
+  header?: React.ReactNode;
   /** Scored mode shows no per-question verdict. */
   scored?: boolean;
   onSubmitted: (a: PracticeAttempt) => void;
@@ -1395,6 +1423,7 @@ function PracticeRunner({
 
   return (
     <ExamPaper
+      header={header}
       questions={paperQuestions}
       answers={paperAnswers}
       onChoice={(qid, cid) => saveAnswer.mutate({ attempt_id: attempt.id, question_id: qid, choice_id: cid, short_answer: null })}

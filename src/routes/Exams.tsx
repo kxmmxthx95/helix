@@ -2585,7 +2585,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
 
 /** Practice mode: answer one question at a time, check it server-side (practice_check), retry freely. Nothing is stored. */
 /** "ม.6/1" — the student's current room. */
-function useRoomLabel(studentId: string | null) {
+export function useRoomLabel(studentId: string | null) {
   const { data: classroom } = useMyCurrentClassroom(studentId);
   const { data: rooms = [] } = useClassroomsByIds(classroom ? [classroom.classroomId] : []);
   const { data: roomGrades = [] } = useGradeLevelsByIds(rooms.map((c) => c.grade_level_id));
