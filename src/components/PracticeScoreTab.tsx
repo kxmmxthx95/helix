@@ -36,6 +36,17 @@ const fromLocalInput = (v: string) => (v ? new Date(v).toISOString() : null);
 
 const VIEW_KEY = "practice-score-view";
 
+/** Time left until a set stops taking scores: "2 วัน 3 ชม." / "5 ชม. 10 นาที" / "12 นาที"; no close time = ไม่กำหนด. */
+export function timeLeft(c: { opens_at: string | null; closes_at: string | null }, now = Date.now()): string {
+  if (scoreWindow(c, now) === "closed") return "หมดเวลา";
+  if (!c.closes_at) return "ไม่กำหนด";
+  const mins = Math.max(1, Math.ceil((Date.parse(c.closes_at) - now) / 60_000));
+  const d = Math.floor(mins / 1440), h = Math.floor((mins % 1440) / 60), m = mins % 60;
+  if (d > 0) return `${d} วัน${h ? ` ${h} ชม.` : ""}`;
+  if (h > 0) return `${h} ชม.${m ? ` ${m} นาที` : ""}`;
+  return `${m} นาที`;
+}
+
 const WINDOW_BADGE = {
   upcoming: { label: "ยังไม่เปิด", badge: "bg-warning/15 text-warning" },
   open: { label: "เปิดอยู่", badge: "bg-success/15 text-success" },
@@ -250,6 +261,7 @@ export function PracticeScoreTab({
                 <th className="px-4 py-2.5 text-right font-semibold">สุ่ม (ข้อ)</th>
                 <th className="px-4 py-2.5 text-right font-semibold">คะแนนเต็ม</th>
                 <th className="px-4 py-2.5 font-semibold">สถานะ</th>
+                <th className="px-4 py-2.5 font-semibold">สิ้นสุด</th>
                 <th className="px-4 py-2.5 text-right font-semibold">ส่งแล้ว</th>
                 <th className="px-4 py-2.5 text-right font-semibold">ผ่าน</th>
                 <th className="w-16 px-4 py-2.5 text-center font-semibold">แสดง</th>
@@ -261,7 +273,7 @@ export function PracticeScoreTab({
               return (
                 <tbody key={lesson.id} className={cn("transition-opacity duration-200", hidden && "opacity-60")}>
                   <tr className="bg-muted/50">
-                    <th colSpan={10} className="px-4 py-2 text-left font-semibold">
+                    <th colSpan={11} className="px-4 py-2 text-left font-semibold">
                       <span className="flex items-center justify-between gap-3">
                         <span className="min-w-0 truncate">{idx + 1}. {lesson.name}</span>
                         {lessonSwitch(lesson, hidden)}
@@ -288,8 +300,9 @@ export function PracticeScoreTab({
                         <td className="px-4 py-0 text-right tabular-nums">{row ? row.question_count : "—"}</td>
                         <td className="px-4 py-0 text-right tabular-nums">{row ? row.max_score : "—"}</td>
                         <td className="px-4 py-0">
-                          {w ? <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="text-muted-foreground">ยังไม่ตั้งค่า</span>}
+                          {w ? <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="text-muted-foreground" aria-label="ยังไม่ตั้งค่า">x</span>}
                         </td>
+                        <td className="px-4 py-0 text-[12px] tabular-nums whitespace-nowrap">{row ? timeLeft(row) : "—"}</td>
                         <td className="px-4 py-0 text-right tabular-nums">{row ? row.done : "—"}</td>
                         <td className="px-4 py-0 text-right tabular-nums">{row ? (row.done > 0 ? `${Math.round((100 * row.passed) / row.done)}%` : "—") : "—"}</td>
                         <td className="px-4 py-0"><div className="flex justify-center">{topicSwitch(t)}</div></td>
