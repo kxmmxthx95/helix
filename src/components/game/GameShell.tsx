@@ -5,6 +5,7 @@ import { FiSidebar } from "react-icons/fi";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import {
+  AppsIcon,
   BookIcon,
   CalendarIcon,
   ChevronBack,
@@ -42,6 +43,7 @@ const TITLES: Record<string, string> = {
   "/my-curriculum": "ผังการเรียน",
   "/academic-events": "ปฏิทินกิจกรรม",
   "/practice": "แบบฝึกหัด",
+  "/games/amath": "เอแมท",
   "/profile": "โปรไฟล์",
   "/card-topup": "บัตรเติมเงิน",
   "/subjects": "คลังรายวิชา",
@@ -60,6 +62,7 @@ const SIDE: readonly NavItem[] = [
   { to: "/assignments", label: "งาน", icon: CheckboxOutlineIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/exams", label: "สอบ", icon: DocumentTextIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/practice", label: "แบบฝึกหัด", icon: BookIcon, section: "สอบและแบบฝึกหัด" },
+  { to: "/games/amath", label: "เอแมท", icon: AppsIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/card-topup", label: "บัตรเติมเงิน", icon: PricetagIcon, section: "การเงิน" },
   { to: "/profile", label: "โปรไฟล์", icon: ProfileIcon, section: "บัญชี" },
 ];
