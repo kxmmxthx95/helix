@@ -875,3 +875,22 @@
   .uno-pulse { animation: uno-pulse 0.9s ease-in-out infinite; }
   @media (prefers-reduced-motion: reduce) { .uno-shake, .uno-pulse { animation: none; } }
 }
+
+/* Thai checkers board (src/routes/Hos.tsx), on top of the .uno table look. */
+@layer components {
+  .hos-board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, calc(100dvh - 17rem)); min-width: 15rem; aspect-ratio: 1; border: 0.25rem solid var(--u-ink); border-radius: 0.6rem; overflow: hidden; box-shadow: 0 0.3rem 0 var(--u-ink); }
+  .hos-sq { position: relative; display: grid; place-items: center; padding: 0; }
+  .hos-light { background: #f3dfb8; }
+  .hos-dark { background: #8a5a35; }
+  .hos-last { box-shadow: inset 0 0 0 0.2rem rgb(255 210 63 / 0.85); }
+  .hos-sel { box-shadow: inset 0 0 0 0.25rem #fff; }
+  .hos-hot::after { content: ""; position: absolute; width: 30%; height: 30%; border-radius: 50%; background: rgb(79 227 154 / 0.9); animation: uno-pulse 0.9s ease-in-out infinite; }
+  .hos-hot:has(.hos-piece)::after { inset: 6%; width: auto; height: auto; background: none; border: 0.2rem solid rgb(79 227 154); }
+  .hos-sq:disabled { cursor: default; }
+  .hos-sq:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
+  .hos-piece { display: block; width: 78%; height: 78%; border-radius: 50%; border: 0.15rem solid var(--u-ink); box-shadow: 0 0.12rem 0 var(--u-ink), inset 0 0 0 0.2rem rgb(255 255 255 / 0.25); position: relative; }
+  .hos-piece[data-s="a"] { background: #fff8e7; }
+  .hos-piece[data-s="b"] { background: #2b1d1a; box-shadow: 0 0.12rem 0 var(--u-ink), inset 0 0 0 0.2rem rgb(255 255 255 / 0.2); }
+  .hos-piece[data-k="1"]::after { content: "♛"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.1em; line-height: 1; color: #e6a800; }
+  @media (prefers-reduced-motion: reduce) { .hos-hot::after { animation: none; } }
+}
