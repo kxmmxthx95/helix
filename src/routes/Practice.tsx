@@ -1051,7 +1051,7 @@ function SubjectBanner({ subject, code, name, count }: { subject?: Subject; code
 /** A student's own เก็บคะแนน tries on one set, newest first: each try's score and verdict, then the best one that counts. Per-question answers stay hidden (scored mode shows score + pass/fail only). */
 function MyScores({ student, set, cfg }: { student: Student; set: PracticeSet; cfg: PracticeScoreMine }) {
   const { data: attempts = [], isLoading } = useMyPracticeAttempts(set.id, student.id);
-  const tries = attempts.filter((a) => a.config_id === cfg.id && a.status === "submitted");
+  const tries = attempts.filter((a) => a.config_id !== null && a.status === "submitted"); // linked subjects have a config each for the same set; the student's tries count for all
   const pctOf = (a: PracticeAttempt) => (a.max_score ? Math.round(((a.score ?? 0) / a.max_score) * 100) : 0);
   const best = cfg.best_pct != null ? Math.round(cfg.best_pct) : null;
   const when = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });

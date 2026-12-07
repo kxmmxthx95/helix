@@ -294,9 +294,9 @@ export const practiceScore: Record<string, Rpc> = {
     await finalizeExpired(c, { studentId: st.id });
     return c.all(
       `SELECT cfg.id, cfg.set_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, cfg.duration_minutes,
-              (SELECT COUNT(*) FROM practice_attempts a WHERE a.config_id = cfg.id AND a.student_id = ?1 AND ${BKK_DAY("a.started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) AS used_today,
-              (SELECT id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.student_id = ?1 AND a.status = 'in_progress' LIMIT 1) AS open_attempt_id,
-              (SELECT MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) FROM practice_attempts a WHERE a.config_id = cfg.id AND a.student_id = ?1 AND a.status = 'submitted' AND a.max_score > 0) AS best_pct
+              (SELECT COUNT(*) FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND ${BKK_DAY("a.started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) AS used_today,
+              (SELECT id FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND a.status = 'in_progress' LIMIT 1) AS open_attempt_id,
+              (SELECT MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND a.status = 'submitted' AND a.max_score > 0) AS best_pct
          ${MINE}`, st.id);
   },
 
@@ -311,7 +311,7 @@ export const practiceScore: Record<string, Rpc> = {
     const now = new Date().toISOString();
     if (cfg!.opens_at && cfg!.opens_at > now) fail("ยังไม่ถึงเวลาเปิดเก็บคะแนน");
     if (cfg!.closes_at && cfg!.closes_at <= now) fail("ปิดเก็บคะแนนแล้ว");
-    const open = await c.one(`SELECT * FROM practice_attempts WHERE config_id = ? AND student_id = ? AND status = 'in_progress'`, cfg!.id, st!.id);
+    const open = await c.one(`SELECT * FROM practice_attempts WHERE set_id = ? AND config_id IS NOT NULL AND student_id = ? AND status = 'in_progress'`, cfg!.set_id, st!.id);
     if (open) return toApiRow("practice_attempts", open);
     const pool = await c.all<{ question_id: string; points: number }>(
       `SELECT psq.question_id, q.points FROM practice_set_questions psq JOIN exam_questions q ON q.id = psq.question_id WHERE psq.set_id = ?`, cfg!.set_id);
@@ -326,8 +326,8 @@ export const practiceScore: Record<string, Rpc> = {
     const [, row] = await c.write([
       { sql: `INSERT INTO practice_attempts (id, set_id, student_id, config_id, question_order, max_score, expires_at)
               SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?8
-               WHERE NOT EXISTS (SELECT 1 FROM practice_attempts WHERE config_id = ?4 AND student_id = ?3 AND status = 'in_progress')
-                 AND (SELECT COUNT(*) FROM practice_attempts WHERE config_id = ?4 AND student_id = ?3 AND ${BKK_DAY("started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) < ?7`,
+               WHERE NOT EXISTS (SELECT 1 FROM practice_attempts WHERE set_id = ?2 AND config_id IS NOT NULL AND student_id = ?3 AND status = 'in_progress')
+                 AND (SELECT COUNT(*) FROM practice_attempts WHERE set_id = ?2 AND config_id IS NOT NULL AND student_id = ?3 AND ${BKK_DAY("started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) < ?7`,
         params: [id, cfg!.set_id, st!.id, cfg!.id, JSON.stringify(drawn.map((q) => q.question_id)), drawn.reduce((a, q) => a + q.points, 0), cfg!.attempts_per_day, expires] },
       { sql: `SELECT * FROM practice_attempts WHERE id = ?`, params: [id] },
     ]);

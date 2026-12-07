@@ -248,7 +248,7 @@ function GameShellInner() {
             const next = e.currentTarget.scrollTop > (isHome ? 64 : 30);
             if (next !== scrolled) setScrolled(next);
           }}
-          className={cn("scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-contain", !isHome && "flex flex-col")}
+          className={cn("scrollbar-hidden min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain", !isHome && "flex flex-col")}
         >
           {isHome ? (
             <Suspense fallback={<PageSpinner />}><Outlet /></Suspense>
