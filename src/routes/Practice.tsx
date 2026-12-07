@@ -1405,7 +1405,6 @@ function PracticeRunner({
       onLeave={onExit}
       leaveLabel={scored ? "ออกไปก่อน (ทำต่อได้ ชุดข้อเดิม)" : "ออกไปก่อน (ทำต่อได้ภายหลัง)"}
       hideLeave={deadline !== null}
-      hideOverview
       remainingSec={remainingSec}
       totalSec={totalSec}
     />

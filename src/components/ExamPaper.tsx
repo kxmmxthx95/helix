@@ -51,7 +51,6 @@ export function ExamPaper({
   onLeave,
   leaveLabel,
   hideLeave,
-  hideOverview,
   review,
 }: {
   questions: PaperQuestion[];
@@ -71,8 +70,6 @@ export function ExamPaper({
   leaveLabel: string;
   /** No "leave for now" while the clock runs (a timed scored practice): only submit is offered. */
   hideLeave?: boolean;
-  /** No overview grid / tab bar: one column, submit on the last question, "leave" under the nav buttons (practice). */
-  hideOverview?: boolean;
   /** Read-only review of a finished attempt; `scoreLabel` replaces the timer. */
   review?: { scoreLabel: string };
 }) {
@@ -176,7 +173,7 @@ export function ExamPaper({
   );
 
   return (
-    <div className={cn("mx-auto flex w-full max-w-xl flex-1 flex-col", !hideOverview && "lg:max-w-none")}>
+    <div className="mx-auto flex w-full max-w-xl flex-1 flex-col lg:max-w-none">
       {header && <div className="pb-1 pt-2">{header}</div>}
       <div className="sticky top-0 z-10 -mx-3 space-y-2 bg-background/90 px-3 pb-2 pt-2 backdrop-blur">
         <div className="flex items-center justify-between gap-3">
@@ -237,8 +234,8 @@ export function ExamPaper({
         {notices}
       </div>
 
-      <div className={cn("space-y-3 pb-4 pt-1", !hideOverview && "lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4 lg:space-y-0")}>
-        <div className={cn("space-y-3", !hideOverview && tab !== "exam" && "max-lg:hidden")}>
+      <div className="space-y-3 pb-4 pt-1 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-4 lg:space-y-0">
+        <div className={cn("space-y-3", tab !== "exam" && "max-lg:hidden")}>
           <Card className="space-y-5 p-5">
             <div className="flex items-start gap-3">
               <span aria-hidden className="font-heading text-4xl font-semibold leading-[1.1] tabular-nums text-accent/25">
@@ -348,15 +345,10 @@ export function ExamPaper({
             )}
           </div>
         </div>
-        {!hideOverview && <div className={cn("lg:sticky lg:top-28", tab !== "overview" && "max-lg:hidden")}>{overview}</div>}
-        {hideOverview && !review && !hideLeave && (
-          <Button type="button" variant="ghost" className="w-full text-muted-foreground" onClick={onLeave}>
-            {leaveLabel}
-          </Button>
-        )}
+        <div className={cn("lg:sticky lg:top-28", tab !== "overview" && "max-lg:hidden")}>{overview}</div>
       </div>
 
-      {!hideOverview && <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-float lg:hidden">
+      <nav aria-label="ส่วนของหน้า" className="pb-safe sticky bottom-0 -mx-1 mt-auto grid grid-cols-2 gap-1 rounded-2xl border border-border bg-card p-1 shadow-float lg:hidden">
         {([["overview", "ภาพรวม", ListIcon], ["exam", "ข้อสอบ", DocumentTextIcon]] as const).map(([key, label, Icon]) => (
           <button
             key={key}
@@ -369,7 +361,7 @@ export function ExamPaper({
             {label}
           </button>
         ))}
-      </nav>}
+      </nav>
 
       {!review && (
         <Modal
