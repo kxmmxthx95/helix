@@ -1,5 +1,5 @@
 import { useReducedMotion } from "framer-motion";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { QuestionPromptView } from "@/components/editor/QuestionPromptView";
@@ -1192,8 +1192,12 @@ function PracticeFlow({
   const toast = useToast();
   const scored = mode === "scored" && !!cfg;
 
+  // The effect can fire twice for one round (StrictMode remount, a late questions refetch): two starts would create two open attempts with
+  // different random orders, and the next visit could resume the other one. One start per round.
+  const startedRound = useRef<number | null>(null);
   useEffect(() => {
-    if (attempt || setQuestions.length === 0) return;
+    if (attempt || setQuestions.length === 0 || startedRound.current === round) return;
+    startedRound.current = round;
     if (scored) {
       startScored.mutate(cfg!.id, {
         onSuccess: setAttempt,
