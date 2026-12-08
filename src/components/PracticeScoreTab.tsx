@@ -382,7 +382,7 @@ const STATUS = {
 } as const;
 
 /** Every student of the room with their best score on one scored set, in roster (student code) order. */
-export function ResultsSheet({ assignment, topic, row, onClose }: { assignment: Pick<TeachingAssignment, "classroom_id" | "academic_year">; topic: { name: string }; row: Pick<PracticeScoreConfigRow, "id" | "pass_pct" | "max_score">; onClose: () => void }) {
+function ResultsSheet({ assignment, topic, row, onClose }: { assignment: TeachingAssignment; topic: PlanPracticeTopic; row: PracticeScoreConfigRow; onClose: () => void }) {
   const { data: roster, isLoading } = useClassroomRoster(assignment.classroom_id, assignment.academic_year);
   const { data: stats, error } = usePracticeScoreStudents(row.id);
   const byStudent = new Map((stats ?? []).map((r) => [r.student_id, r]));
