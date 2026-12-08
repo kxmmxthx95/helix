@@ -66,13 +66,34 @@ export const MATH_TEMPLATES = [
   },
 ] satisfies { name: string; slots: SlotDraft[] }[];
 
+/** Plain text -> the stored rich-text body: one paragraph per line. */
+export const textBlock = (text: string) => JSON.stringify(text.split("\n").map((line) => ({ type: "p", children: [{ text: line }] })));
+
+/** Content slots in reading order (top to bottom, left to right): what "ช่อง 1, ช่อง 2…" mean in an imported file. */
+export const contentSlots = <S extends Box & { kind: DocSlotKind }>(slots: S[]) =>
+  slots.filter((s) => s.kind === "content").sort((a, b) => a.row - b.row || a.col - b.col);
+
 /** Fill a new page with editable rich-text paragraphs from its content slots. */
 export function starterBlocks(slots: (SlotDraft & { id: string })[]): Record<string, string> {
-  return Object.fromEntries(slots.flatMap(({ id, kind, starter_text }) =>
-    kind === "content" && starter_text
-      ? [[id, JSON.stringify(starter_text.split("\n").map((text) => ({ type: "p", children: [{ text }] })))]]
-      : [],
-  ));
+  return Object.fromEntries(slots.flatMap(({ id, kind, starter_text }) => (kind === "content" && starter_text ? [[id, textBlock(starter_text)]] : [])));
+}
+
+type ImportTemplate = { id: string; name: string; slots: (Box & { id: string; kind: DocSlotKind })[] };
+
+/** One imported row (`template` + `s1`, `s2`… = text of the template's content slots in reading order) -> a page, or why it is not one. */
+export function resolveDocRow(row: Record<string, string>, byName: Map<string, ImportTemplate>): { template_id: string; blocks: Record<string, string> } | { issue: string } {
+  const tpl = byName.get(row.template!.trim().toLowerCase());
+  if (!tpl) return { issue: `ไม่พบเทมเพลต "${row.template}"` };
+  const slots = contentSlots(tpl.slots);
+  const blocks: Record<string, string> = {};
+  for (const [key, text] of Object.entries(row)) {
+    const n = /^s(\d+)$/.exec(key)?.[1];
+    if (!n || !text) continue;
+    const slot = slots[Number(n) - 1];
+    if (!slot) return { issue: `เทมเพลต "${tpl.name}" มีช่องข้อความ ${slots.length} ช่อง แต่มีข้อความในช่อง ${n}` };
+    blocks[slot.id] = textBlock(text);
+  }
+  return { template_id: tpl.id, blocks };
 }
 
 // Layouts follow the reference in reading order, fitted to the existing page grid.

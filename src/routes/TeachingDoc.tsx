@@ -7,6 +7,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { DocPageFrame, parseBody, SlotContent, slotStyle, type DocFrameInfo } from "@/components/DocPage";
 import { TemplateThumb } from "@/components/DocSlotGrid";
 import { PrintIcon, TrashIcon } from "@/components/icons";
+import { ImportDocSheet } from "@/components/ImportDocSheet";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, PageSpinner, Select, Switch } from "@/components/ui";
@@ -66,6 +67,7 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
   const [over, setOver] = useState<Record<string, boolean>>({});
   const [printing, setPrinting] = useState(false);
   const [picking, setPicking] = useState(false);
+  const [importing, setImporting] = useState(false);
   const qc = useQueryClient();
   const createTemplate = useCreateTemplate();
   const canCreate = canManageAcademic(useAuth().profile?.roles ?? []);
@@ -141,7 +143,10 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
               </div>
             ))}
             {canEdit && (
-              <Button variant="outline" className="w-full" onClick={() => setPicking(true)}>+ เพิ่มหน้า (เลือกเทมเพลต)</Button>
+              <>
+                <Button variant="outline" className="w-full" onClick={() => setPicking(true)}>+ เพิ่มหน้า (เลือกเทมเพลต)</Button>
+                <Button variant="outline" className="w-full" onClick={() => setImporting(true)}>นำเข้าจากไฟล์ CSV</Button>
+              </>
             )}
           </div>
           <div className="max-w-xl">
@@ -150,6 +155,7 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
         </div>
       )}
 
+      {canEdit && <ImportDocSheet open={importing} onOpenChange={setImporting} templates={templates} room={60 - pages.length} onImport={(added) => { change([...pages, ...added.map((p) => ({ ...p, key: crypto.randomUUID() }))]); setSel(pages.length); }} />}
       <Sheet open={picking} onOpenChange={setPicking} title="เลือกเทมเพลต" wide closable>
         <div className="space-y-4">
           {([["เทมเพลตของโรงเรียน", templates.map((x) => ({ key: x.id, name: x.name, slots: x.slots, pick: () => { addPage(x.id); setPicking(false); } }))],
