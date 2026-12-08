@@ -41,7 +41,7 @@ export function playable(hand: Card[], card: Card, top: Card, color: Color): boo
 }
 
 // ---- the game ----
-export interface Player { uid: string; name: string; hand: Card[]; strikes: number; said: boolean; chatAt: number }
+export interface Player { uid: string; name: string; av: string | null; hand: Card[]; strikes: number; said: boolean; chatAt: number }
 export interface ChatMsg { uid: string; name: string; text: string; at: number }
 export interface Game {
   status: "lobby" | "playing" | "ended";
@@ -65,15 +65,15 @@ export interface Game {
 const lobby = (owner: string, players: Player[]): Game => ({
   status: "lobby", owner, players, deck: [], discard: [], color: "r", dir: 1, turn: 0, drew: null, unoTarget: null, deadline: 0, winner: null, last: "", chat: [],
 });
-const mk = (uid: string, name: string): Player => ({ uid, name, hand: [], strikes: 0, said: false, chatAt: 0 });
+const mk = (uid: string, name: string, av: string | null): Player => ({ uid, name, av, hand: [], strikes: 0, said: false, chatAt: 0 });
 
-export const newLobby = (uid: string, name: string): Game => lobby(uid, [mk(uid, name)]);
+export const newLobby = (uid: string, name: string, av: string | null = null): Game => lobby(uid, [mk(uid, name, av)]);
 
-export function addPlayer(g: Game, uid: string, name: string): string | null {
+export function addPlayer(g: Game, uid: string, name: string, av: string | null = null): string | null {
   if (g.players.some((p) => p.uid === uid)) return null;
   if (g.status !== "lobby") return "เกมเริ่มไปแล้ว";
   if (g.players.length >= MAX_PLAYERS) return "ห้องเต็มแล้ว";
-  g.players.push(mk(uid, name));
+  g.players.push(mk(uid, name, av));
   return null;
 }
 
@@ -242,7 +242,7 @@ export function catchUno(g: Game, uid: string, rng: () => number): string | null
 export function rematch(g: Game, uid: string, online: string[]): string | null {
   if (g.status !== "ended") return "เกมยังไม่จบ";
   if (uid !== g.owner && online.includes(g.owner)) return "เฉพาะเจ้าของห้อง";
-  const players = g.players.filter((p) => online.includes(p.uid)).map((p) => mk(p.uid, p.name));
+  const players = g.players.filter((p) => online.includes(p.uid)).map((p) => mk(p.uid, p.name, p.av ?? null));
   Object.assign(g, lobby(uid, players));
   return null;
 }
@@ -266,7 +266,7 @@ export interface View {
   status: Game["status"];
   owner: string;
   me: string;
-  players: { uid: string; name: string; count: number; online: boolean; said: boolean }[];
+  players: { uid: string; name: string; av: string | null; count: number; online: boolean; said: boolean }[];
   top: Card | null;
   color: Color;
   dir: 1 | -1;
@@ -297,7 +297,7 @@ export const viewFor = (g: Game, uid: string, now: number, online: string[]): Vi
   status: g.status,
   owner: g.owner,
   me: uid,
-  players: g.players.map((p) => ({ uid: p.uid, name: p.name, count: p.hand.length, online: online.includes(p.uid), said: p.said })),
+  players: g.players.map((p) => ({ uid: p.uid, name: p.name, av: p.av ?? null, count: p.hand.length, online: online.includes(p.uid), said: p.said })),
   top: g.discard.length ? topCard(g) : null,
   color: g.color,
   dir: g.dir,

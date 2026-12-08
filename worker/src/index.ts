@@ -198,11 +198,14 @@ async function gameSocket(proto: "amath" | "uno" | "hos", ns: DurableObjectNames
   const code = url.searchParams.get("code") ?? "";
   if (!token || !/^[A-Z0-9]{5}$/.test(code)) throw new HttpError(400, "bad request");
   const { uid } = await authenticate(new Request(req.url, { headers: { authorization: `Bearer ${token}` } }), env);
-  const p = await env.DB.prepare("SELECT first_name, last_name FROM profiles WHERE id = ? AND is_active = 1").bind(uid).first<{ first_name: string; last_name: string }>();
+  const p = await env.DB.prepare("SELECT first_name, last_name, avatar_path, updated_at FROM profiles WHERE id = ? AND is_active = 1").bind(uid).first<{ first_name: string; last_name: string; avatar_path: string | null; updated_at: string }>();
   if (!p) throw new HttpError(403, "not allowed");
   const headers = new Headers(req.headers);
   headers.set("x-uid", uid);
   headers.set("x-name", `${p.first_name} ${p.last_name.slice(0, 1)}`.trim().slice(0, 40));
+  // "<avatar_path>?v=<updated_at>": the client rebuilds the public URL (same cache-bust as avatarUrl); header must be a clean ASCII value
+  if (p.avatar_path && /^[\w-]+$/.test(p.avatar_path)) headers.set("x-avatar", `${p.avatar_path}?v=${encodeURIComponent(p.updated_at)}`.slice(0, 120));
+  else headers.delete("x-avatar"); // never trust a client-sent header
   headers.set("x-create", url.searchParams.get("create") === "1" ? "1" : "0");
   return ns.get(ns.idFromName(code)).fetch(new Request(req.url, { headers }));
 }

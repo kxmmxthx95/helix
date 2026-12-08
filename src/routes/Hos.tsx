@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { Face } from "@/components/game/parts";
 import { useToast } from "@/components/Toast";
 import { ROOM_TAKEN, TURN_MS, type Cell, type ClientMsg, type View } from "@/lib/hos";
 import { newCode, useGameRoom, useTick } from "@/lib/useGameRoom";
@@ -132,6 +133,7 @@ function Play({ view, code, send, serverNow, onLeave, offline }: { view: View; c
   const Who = ({ i }: { i: number }) => (
     <div className={cn("flex items-center gap-2 rounded-2xl px-3 py-1.5", !ended && view.turn === i ? "bg-white/25 ring-[3px] ring-white" : "bg-black/20")}>
       <span className="hos-piece h-7 w-7 shrink-0" data-s={i === 0 ? "a" : "b"} aria-hidden />
+      <Face name={view.players[i]!.name} av={view.players[i]!.av} className={cn("uno-title grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-[color:var(--u-ink)] bg-white/80 text-sm text-[color:var(--u-ink)]", !view.players[i]!.online && "opacity-45")} />
       <span className={cn("min-w-0 flex-1 truncate text-sm font-semibold", !view.players[i]!.online && "opacity-45")}>{i === view.me ? "คุณ" : view.players[i]!.name} · {SIDE_NAME[i]}</span>
       {view.players[i]!.strikes > 0 && <span className="text-xs text-[color:var(--u-r)]">หมดเวลา {view.players[i]!.strikes}/3</span>}
       <span className="uno-title text-sm tabular-nums">{count(view.board, i === 0 ? "a" : "b")}</span>
