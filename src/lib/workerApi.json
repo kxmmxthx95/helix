@@ -304,6 +304,7 @@
   "practice_score_delete",
   "practice_score_list",
   "practice_score_mine",
+  "practice_score_overview",
   "practice_score_preset_delete",
   "practice_score_preset_list",
   "practice_score_preset_save",

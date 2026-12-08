@@ -1060,6 +1060,8 @@ export type PracticeScorePreset = {
 };
 /** One student's progress on a scored set (teacher sheet). Students with no try are absent; best_pct is the best submitted share (0–100). */
 export type PracticeScoreStudent = { student_id: string; attempts: number; best_pct: number | null; in_progress: number };
+/** One scored set in the teacher-home report: room totals of who has submitted / passed / has a first try open. */
+export type PracticeScoreOverviewRow = { id: string; teaching_assignment_id: string; classroom_id: string; academic_year: number; subject_id: string; opens_at: string | null; closes_at: string | null; pass_pct: number; max_score: number; title: string | null; total: number; done: number; passed: number; doing: number };
 /** What a student sees of a config: today's usage, an unfinished attempt and the best share so far (0–100). */
 export type PracticeScoreMine = PracticeScoreConfig & { used_today: number; open_attempt_id: string | null; best_pct: number | null };
 
@@ -2224,6 +2226,7 @@ export type Database = {
       practice_lesson_hidden_list: { Args: { p_assignment_id: string }; Returns: { lesson_id: string }[] };
       practice_lesson_hidden_mine: { Args: Record<string, never>; Returns: { lesson_id: string }[] };
       practice_lesson_set_hidden: { Args: { p_assignment_id: string; p_lesson_id: string; p_hidden: boolean }; Returns: void };
+      practice_score_overview: { Args: { p_academic_year: number; p_term: number | null }; Returns: PracticeScoreOverviewRow[] };
       practice_score_mine: { Args: Record<string, never>; Returns: PracticeScoreMine[] };
       practice_score_preset_list: { Args: Record<string, never>; Returns: PracticeScorePreset[] };
       practice_score_preset_save: {
