@@ -1386,6 +1386,12 @@ CREATE TABLE school_settings (
   staff_attendance_digest_last_sent TEXT,
   promptpay_id TEXT,
   promptpay_qr_path TEXT,
+  tc_on INTEGER NOT NULL DEFAULT 0 CHECK (tc_on IN (0,1)),
+  tc_hi REAL NOT NULL DEFAULT 80 CHECK (tc_hi > 0 AND tc_hi <= 100),
+  tc_lo REAL NOT NULL DEFAULT 50 CHECK (tc_lo >= 0 AND tc_lo < tc_hi),
+  tc_hi_color TEXT NOT NULL DEFAULT 'green' CHECK (tc_hi_color IN ('green', 'yellow', 'orange', 'red', 'blue', 'gray')),
+  tc_mid_color TEXT NOT NULL DEFAULT 'yellow' CHECK (tc_mid_color IN ('green', 'yellow', 'orange', 'red', 'blue', 'gray')),
+  tc_lo_color TEXT NOT NULL DEFAULT 'red' CHECK (tc_lo_color IN ('green', 'yellow', 'orange', 'red', 'blue', 'gray')),
   PRIMARY KEY (id),
   CHECK ((id = 1))
 );

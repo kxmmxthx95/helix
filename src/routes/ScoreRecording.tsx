@@ -42,7 +42,8 @@ import {
   useSetPassFailScore,
   useStudentItemScores,
 } from "@/hooks/useScoreRecording";
-import { useDepartmentSettings } from "@/hooks/useSettings";
+import { useDepartmentSettings, useSchoolSettings } from "@/hooks/useSettings";
+import { totalColorClass } from "@/lib/totalColor";
 import { useClassroomsByDepartment } from "@/hooks/useStatusManagement";
 import type { StudentListItem } from "@/hooks/useStudents";
 import { useProfilesByIds } from "@/hooks/usePractice";
@@ -672,6 +673,7 @@ function GradedPanel({
   onCreatingChange: (v: boolean) => void;
 }) {
   const { data: deptSettings } = useDepartmentSettings(departmentId);
+  const { data: schoolSettings } = useSchoolSettings();
   const { data: items = [] } = useScoreItems(assignment.id);
   const { data: itemScores = [] } = useStudentItemScores(assignment.id);
   const { data: resolvedStatuses = [] } = useResolvedGradeStatuses(assignment.id);
@@ -749,7 +751,7 @@ function GradedPanel({
                         <td className="px-4 py-0 text-right">
                           {exam.score}
                         </td>
-                        <td className="px-4 py-0 text-right font-semibold">{total}</td>
+                        <td className={cn("px-4 py-0 text-right font-semibold", totalColorClass(schoolSettings, total, maxes ? maxes.collect + maxes.exam : 0))}>{total}</td>
                         <td className="px-4 py-0 text-center">
                           <button
                             type="button"

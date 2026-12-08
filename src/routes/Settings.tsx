@@ -62,7 +62,8 @@ import {
   useSaveSalaryGrade,
   type SalaryGradeDraft,
 } from "@/hooks/useEmployees";
-import type { AcademicTerm, LeaveType, SalaryGrade, TermStatus, TermType } from "@/lib/database.types";
+import type { AcademicTerm, LeaveType, SalaryGrade, TermStatus, TermType, TotalColor } from "@/lib/database.types";
+import { TOTAL_COLORS } from "@/lib/totalColor";
 import { canManageHr, isDeptHead, isOrgWide, ROLE_LABEL, ROLES, type Role } from "@/lib/roles";
 import { countSchoolDays } from "@/lib/termDays";
 import { cn } from "@/lib/utils";
@@ -142,7 +143,7 @@ function SchoolSettingsCard() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState<Pick<
     SchoolSettingsEdit,
-    "name_th" | "name_en" | "time_tracking_roles" | "promptpay_id"
+    "name_th" | "name_en" | "time_tracking_roles" | "promptpay_id" | "tc_on" | "tc_hi" | "tc_lo" | "tc_hi_color" | "tc_mid_color" | "tc_lo_color"
   > | null>(null);
   const uploadQr = useUploadPromptpayQr();
   const qrRef = useRef<HTMLInputElement>(null);
@@ -154,6 +155,12 @@ function SchoolSettingsCard() {
         name_en: settings.name_en,
         time_tracking_roles: settings.time_tracking_roles,
         promptpay_id: settings.promptpay_id,
+        tc_on: settings.tc_on,
+        tc_hi: settings.tc_hi,
+        tc_lo: settings.tc_lo,
+        tc_hi_color: settings.tc_hi_color,
+        tc_mid_color: settings.tc_mid_color,
+        tc_lo_color: settings.tc_lo_color,
       });
     }
   }, [settings]);
@@ -254,6 +261,72 @@ function SchoolSettingsCard() {
       </SectionCard>
 
       <SectionCard
+        icon={SettingsIcon}
+        tint="bg-sky-100 text-sky-600 dark:bg-sky-500/15 dark:text-sky-300"
+        title="สีคะแนนรวมในใบคะแนน"
+        subtitle="เปลี่ยนสีตัวเลขในคอลัมน์ รวม ตามเปอร์เซ็นต์ของคะแนนเต็มรวม (ใช้ทั้งโรงเรียน เฉพาะบนหน้าจอ)"
+      >
+        <label className="flex items-center gap-2.5 text-sm">
+          <span className="flex-1 font-medium">เปิดใช้สีคะแนนรวม</span>
+          <Switch checked={form.tc_on} label="เปิดใช้สีคะแนนรวม" onChange={(checked) => setForm({ ...form, tc_on: checked })} />
+        </label>
+        {form.tc_on && (
+          <div className="space-y-3">
+            {([
+              ["tc_hi_color", "ตั้งแต่"],
+              ["tc_mid_color", "ตั้งแต่"],
+              ["tc_lo_color", "ต่ำกว่า"],
+            ] as const).map(([colorKey, prefix], i) => (
+              <div key={colorKey} className="flex flex-wrap items-center gap-2 text-sm">
+                <span className="w-14 shrink-0 text-muted-foreground">{prefix}</span>
+                {i === 1 ? (
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    aria-label="เกณฑ์ล่าง (%)"
+                    className="w-24"
+                    value={form.tc_lo}
+                    onChange={(e) => setForm({ ...form, tc_lo: Number(e.target.value) })}
+                  />
+                ) : i === 0 ? (
+                  <Input
+                    type="number"
+                    min={1}
+                    max={100}
+                    step="any"
+                    aria-label="เกณฑ์บน (%)"
+                    className="w-24"
+                    value={form.tc_hi}
+                    onChange={(e) => setForm({ ...form, tc_hi: Number(e.target.value) })}
+                  />
+                ) : (
+                  <span className="w-24 px-3 tabular-nums">{form.tc_lo}</span>
+                )}
+                <span className="text-muted-foreground">%{i === 1 ? ` ถึงต่ำกว่า ${form.tc_hi}%` : i === 0 ? " ขึ้นไป" : ""}</span>
+                <div className="ml-auto flex gap-1.5" role="radiogroup" aria-label="สี">
+                  {(Object.keys(TOTAL_COLORS) as TotalColor[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      role="radio"
+                      aria-checked={form[colorKey] === c}
+                      aria-label={TOTAL_COLORS[c].label}
+                      title={TOTAL_COLORS[c].label}
+                      onClick={() => setForm({ ...form, [colorKey]: c })}
+                      className={cn("h-6 w-6 rounded-full", TOTAL_COLORS[c].swatch, form[colorKey] === c && "ring-2 ring-foreground ring-offset-2 ring-offset-background")}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+            {form.tc_lo >= form.tc_hi && <p className="text-xs text-destructive">เกณฑ์ล่างต้องน้อยกว่าเกณฑ์บน</p>}
+          </div>
+        )}
+      </SectionCard>
+
+      <SectionCard
         icon={BriefcaseIcon}
         tint="bg-emerald-100 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-300"
         title="พร้อมเพย์ (บัตรเติมเงิน)"
@@ -325,7 +398,7 @@ function SchoolSettingsCard() {
       </SectionCard>
 
       <div className="flex justify-end pb-6">
-        <Button type="submit" disabled={update.isPending}>
+        <Button type="submit" disabled={update.isPending || form.tc_lo >= form.tc_hi}>
           {update.isPending ? <Spinner className="h-3 w-3" /> : <CheckmarkCircleIcon className="h-4 w-4" />}
           บันทึกการตั้งค่า
         </Button>

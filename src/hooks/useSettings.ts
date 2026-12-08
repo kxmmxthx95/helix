@@ -19,6 +19,7 @@ export function useSchoolSettings() {
 export type SchoolSettingsEdit = Pick<
   SchoolSettings,
   "name_th" | "name_en" | "time_tracking_roles" | "promptpay_id" | "attendance_digest_time" | "staff_attendance_digest_time"
+  | "tc_on" | "tc_hi" | "tc_lo" | "tc_hi_color" | "tc_mid_color" | "tc_lo_color"
 >;
 
 export function useUpdateSchoolSettings() {

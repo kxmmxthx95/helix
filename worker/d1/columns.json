@@ -3102,6 +3102,36 @@
   {
    "col": "promptpay_qr_path",
    "kind": "text"
+  },
+  {
+   "col": "tc_on",
+   "kind": "bool",
+   "default": "0"
+  },
+  {
+   "col": "tc_hi",
+   "kind": "real",
+   "default": "80"
+  },
+  {
+   "col": "tc_lo",
+   "kind": "real",
+   "default": "50"
+  },
+  {
+   "col": "tc_hi_color",
+   "kind": "text",
+   "default": "'green'"
+  },
+  {
+   "col": "tc_mid_color",
+   "kind": "text",
+   "default": "'yellow'"
+  },
+  {
+   "col": "tc_lo_color",
+   "kind": "text",
+   "default": "'red'"
   }
  ],
  "score_items": [

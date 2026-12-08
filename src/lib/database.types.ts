@@ -68,7 +68,16 @@ export type SchoolSettings = {
   // โรงเรียนรับเติมเงินบัตรผ่านพร้อมเพย์ (migration 0108) — shown to parents with the QR image.
   promptpay_id: string | null;
   promptpay_qr_path: string | null; // object path in the school-assets bucket
+  // สีคะแนนรวมบนใบคะแนน (migration 0017): tc_on=0 ปิด; ≥tc_hi % สูง, ≥tc_lo % กลาง, ที่เหลือต่ำ.
+  tc_on: boolean;
+  tc_hi: number;
+  tc_lo: number;
+  tc_hi_color: TotalColor;
+  tc_mid_color: TotalColor;
+  tc_lo_color: TotalColor;
 };
+
+export type TotalColor = "green" | "yellow" | "orange" | "red" | "blue" | "gray";
 
 /** One row per department, always present — see migration 0002 seed trigger. */
 export type DepartmentSettings = {
