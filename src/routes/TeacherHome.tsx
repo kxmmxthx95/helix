@@ -14,7 +14,6 @@ import { useToast } from "@/components/Toast";
 import { Avatar, Button, Spinner } from "@/components/ui";
 import { useActiveAcademicYear, useActiveTerm, useAcademicEvents } from "@/hooks/useAcademicTerms";
 import { useHomeroomClassrooms } from "@/hooks/useAttendance";
-import { PracticeSubmissionReport } from "@/components/PracticeSubmissionReport";
 import { useSubjects } from "@/hooks/useCurriculum";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
 import { usePeriodAttendanceTakenSet } from "@/hooks/usePeriodAttendance";
@@ -706,9 +705,6 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
             {tiles.map((t) => renderTile(t, "bg-muted/70 hover:bg-muted"))}
           </div>
         </section>
-        <div className="flex flex-col gap-3 lg:col-span-2">
-          <PracticeSubmissionReport academicYear={academicYear} term={scheduleTerm} subjectCode={(id) => subjectOf(id)?.code ?? "—"} roomLabel={roomLabel} />
-        </div>
       </div>
       {(upNext || coverPeriods.length > 0) && (
         <PeriodDaySheet

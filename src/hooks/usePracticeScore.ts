@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/lib/supabase";
-import type { PracticeAttempt, PracticeScoreConfigRow, PracticeScoreMine, PracticeScoreOverviewRow, PracticeScorePreset, PracticeScoreStudent, PracticeSet } from "@/lib/database.types";
+import type { PracticeAttempt, PracticeScoreConfigRow, PracticeScoreMine, PracticeScorePreset, PracticeScoreStudent, PracticeSet } from "@/lib/database.types";
 
 /** Practice score mode (โหมดเก็บคะแนน) — see worker/src/rpc/practice-score.ts. */
 
@@ -32,18 +32,6 @@ export function usePracticeScoreStudents(configId: string | null) {
     enabled: !!configId,
     queryFn: async (): Promise<PracticeScoreStudent[]> => {
       const { data, error } = await supabase.rpc("practice_score_students", { p_config_id: configId! });
-      if (error) throw error;
-      return data;
-    },
-  });
-}
-
-/** The caller's own scored sets (open or closed ≤ 7 days) with room submit counts, for the teacher home. */
-export function usePracticeScoreOverview(academicYear: number, term: number | null) {
-  return useQuery({
-    queryKey: [...KEY, "overview", academicYear, term],
-    queryFn: async (): Promise<PracticeScoreOverviewRow[]> => {
-      const { data, error } = await supabase.rpc("practice_score_overview", { p_academic_year: academicYear, p_term: term });
       if (error) throw error;
       return data;
     },
