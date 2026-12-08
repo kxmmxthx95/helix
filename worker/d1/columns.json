@@ -4745,5 +4745,93 @@
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
+ ],
+ "doc_style": [
+  {
+   "col": "id",
+   "kind": "int",
+   "default": "1"
+  },
+  {
+   "col": "font",
+   "kind": "text",
+   "default": "'Sarabun'"
+  },
+  {
+   "col": "accent",
+   "kind": "text",
+   "default": "'#1d4ed8'"
+  },
+  {
+   "col": "header_note",
+   "kind": "text",
+   "default": "''"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "doc_templates": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "learning_area_id",
+   "kind": "text"
+  },
+  {
+   "col": "name",
+   "kind": "text"
+  },
+  {
+   "col": "sort_order",
+   "kind": "int",
+   "default": "0"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "doc_template_slots": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "template_id",
+   "kind": "text"
+  },
+  {
+   "col": "kind",
+   "kind": "text"
+  },
+  {
+   "col": "col",
+   "kind": "int"
+  },
+  {
+   "col": "row",
+   "kind": "int"
+  },
+  {
+   "col": "w",
+   "kind": "int"
+  },
+  {
+   "col": "h",
+   "kind": "int"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
  ]
 }
