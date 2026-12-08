@@ -2,6 +2,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
+import { Face } from "@/components/game/parts";
 import { ChevronBack } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { CHAT_MAX, COLORS, ROOM_TAKEN, TURN_MS, playable, type Card, type ClientMsg, type Color, type View } from "@/lib/uno";
@@ -205,7 +206,7 @@ function Lobby({ view, code, send, onLeave, offline }: { view: View; code: strin
             const p = view.players[i];
             return p ? (
               <li key={p.uid} className="uno-panel flex items-center gap-2.5 p-2.5">
-                <span className={cn("uno-title grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[color:var(--u-ink)] text-lg text-[color:var(--u-ink)]", !p.online && "opacity-45")} style={{ background: SEAT[i] }}>{p.name.slice(0, 1)}</span>
+                <Face name={p.name} av={p.av} className={cn("uno-title grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[color:var(--u-ink)] text-lg text-[color:var(--u-ink)]", !p.online && "opacity-45")} style={{ background: SEAT[i] }} />
                 <span className="min-w-0">
                   <span className="uno-title block truncate text-sm leading-tight">{p.uid === view.me ? "คุณ" : p.name}</span>
                   <span className="block text-[11px] opacity-75">{p.uid === view.owner ? "เจ้าของห้อง" : p.online ? "พร้อม" : "หลุด"}</span>
@@ -233,7 +234,7 @@ function Lobby({ view, code, send, onLeave, offline }: { view: View; code: strin
 function Seat({ p, i, active, me }: { p: View["players"][number]; i: number; active: boolean; me: boolean }) {
   return (
     <div className={cn("relative flex w-[4.4rem] shrink-0 flex-col items-center gap-0.5 rounded-2xl px-1 pb-1 pt-1.5 transition-colors", active ? "bg-white/25 ring-[3px] ring-white" : "bg-black/20", active && "uno-pulse")}>
-      <span className={cn("uno-title grid h-9 w-9 place-items-center rounded-full border-2 border-[color:var(--u-ink)] text-base text-[color:var(--u-ink)]", !p.online && "opacity-40")} style={{ background: SEAT[i] }}>{p.name.slice(0, 1)}</span>
+      <Face name={p.name} av={p.av} className={cn("uno-title grid h-9 w-9 place-items-center rounded-full border-2 border-[color:var(--u-ink)] text-base text-[color:var(--u-ink)]", !p.online && "opacity-40")} style={{ background: SEAT[i] }} />
       <span className="max-w-full truncate text-[11px] leading-tight">{me ? "คุณ" : p.name}</span>
       <span className="uno-title flex items-center gap-1 text-sm leading-none tabular-nums" aria-label={`${p.count} ใบในมือ`}>
         <span className="inline-block h-3.5 w-2.5 rounded-[3px] border border-white bg-[color:var(--u-ink)]" aria-hidden />{p.count}

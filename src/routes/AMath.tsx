@@ -1,7 +1,9 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as RPointerEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { Face } from "@/components/game/parts";
 import { ChevronBack } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { CHOICES, PREMIUM, ROOM_TAKEN, SIZE, TILE_PTS, TURN_MS, CENTER, checkMove, showFace, type ClientMsg, type Placement, type Tile, type View } from "@/lib/amath";
@@ -18,7 +20,17 @@ const KEY_WOOD = vars({ "--k": "var(--am-wood-1)", "--k-edge": "var(--am-wood-3)
 
 // ---- the table: full-screen felt scene with its own top bar (the student shell's chrome would break the game feel) ----
 function Table({ title, onBack, right, children }: { title: ReactNode; onBack: () => void; right?: ReactNode; children: ReactNode }) {
-  return (
+  // iOS shows the page behind the safe areas (status bar, home indicator): paint them the felt's top / bottom colours while the table is open
+  useEffect(() => {
+    const els = [document.documentElement, document.body];
+    const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    const prev = { bg: els.map((e) => e.style.background), meta: meta?.content };
+    els.forEach((e) => { e.style.background = "linear-gradient(#17594d, #061f1b)"; });
+    if (meta) meta.content = "#17594d";
+    return () => { els.forEach((e, i) => { e.style.background = prev.bg[i]!; }); if (meta) meta.content = prev.meta!; };
+  }, []);
+  // portal to <body>: inside the teacher shell the page sits in a stacking context below the shell's header, which would cover the top bar
+  return createPortal(
     <div className="amath am-felt fixed inset-0 z-[100] flex flex-col overflow-hidden px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.5rem,env(safe-area-inset-top))]">
       <header className="mx-auto flex w-full max-w-[34rem] items-center gap-2 pb-2 pt-1">
         <button type="button" aria-label="ย้อนกลับ" onClick={onBack} className="am-key grid h-10 w-10 shrink-0 place-items-center" style={KEY_WOOD}>
@@ -28,7 +40,8 @@ function Table({ title, onBack, right, children }: { title: ReactNode; onBack: (
         {right}
       </header>
       <div className="mx-auto flex min-h-0 w-full max-w-[34rem] flex-1 flex-col gap-2.5">{children}</div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -145,7 +158,7 @@ function Lobby({ view, code, send, onLeave, offline }: { view: View; code: strin
             const p = view.players[i];
             return p ? (
               <li key={p.uid} className="am-wood flex items-center gap-2.5 rounded-2xl p-2.5" style={vars({ "--seat": SEAT[i]! })}>
-                <span className={cn("am-display grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg text-[color:var(--am-ink)]", !p.online && "opacity-45")} style={{ background: "var(--seat)" }}>{p.name.slice(0, 1)}</span>
+                <Face name={p.name} av={p.av} className={cn("am-display grid h-10 w-10 shrink-0 place-items-center rounded-full text-lg text-[color:var(--am-ink)]", !p.online && "opacity-45")} style={{ background: "var(--seat)" }} />
                 <span className="min-w-0">
                   <span className="am-display block truncate text-sm leading-tight">{p.uid === view.me ? "คุณ" : p.name}</span>
                   <span className="block text-[11px] opacity-75">{p.uid === view.owner ? "เจ้าของห้อง" : p.online ? "พร้อม" : "หลุด"}</span>
@@ -193,7 +206,7 @@ function Score({ v }: { v: number }) {
 function Seat({ p, i, active }: { p: View["players"][number]; i: number; active: boolean }) {
   return (
     <div className={cn("relative flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-2xl px-1 pb-1.5 pt-1.5 transition-colors", active ? "bg-black/35 ring-2" : "bg-black/15")} style={vars({ "--seat": SEAT[i]!, "--tw-ring-color": SEAT[i]! })}>
-      <span className={cn("am-display grid h-8 w-8 place-items-center rounded-full text-base text-[color:var(--am-ink)] transition-opacity", !p.online && "opacity-40")} style={{ background: "var(--seat)" }}>{p.name.slice(0, 1)}</span>
+      <Face name={p.name} av={p.av} className={cn("am-display grid h-8 w-8 place-items-center rounded-full text-base text-[color:var(--am-ink)] transition-opacity", !p.online && "opacity-40")} style={{ background: "var(--seat)" }} />
       <span className="max-w-full truncate text-[11px] leading-tight opacity-90">{p.name}</span>
       <Score v={p.score} />
       <span className="flex h-1.5 gap-[2px]" aria-label={`${p.count} ตัวในมือ`}>
@@ -423,7 +436,7 @@ function Play({ view, code, send, serverNow, onLeave, offline }: { view: View; c
               {sorted.map(({ p, i }, rank) => (
                 <motion.li key={p.uid} initial={reduce ? false : { x: -24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} transition={{ delay: 0.15 + rank * 0.12 }} className={cn("flex items-center gap-2.5 rounded-xl px-2.5 py-2", rank === 0 ? "bg-[color:var(--am-gold)] text-[color:var(--am-ink)]" : "bg-black/25")}>
                   <span className="am-display w-5 text-lg">{rank + 1}</span>
-                  <span className="am-display grid h-8 w-8 place-items-center rounded-full text-[color:var(--am-ink)] ring-2 ring-black/25" style={{ background: SEAT[i] }}>{p.name.slice(0, 1)}</span>
+                  <Face name={p.name} av={p.av} className="am-display grid h-8 w-8 place-items-center rounded-full text-[color:var(--am-ink)] ring-2 ring-black/25" style={{ background: SEAT[i] }} />
                   <span className="min-w-0 flex-1 truncate text-left text-sm font-semibold">{p.uid === view.me ? "คุณ" : p.name}</span>
                   <span className="am-display text-xl tabular-nums">{p.score}</span>
                 </motion.li>

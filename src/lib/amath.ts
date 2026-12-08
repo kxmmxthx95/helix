@@ -169,7 +169,7 @@ export function checkMove(board: (Cell | null)[], rack: Tile[], placements: Plac
 }
 
 // ---- the game ----
-export interface Player { uid: string; name: string; rack: Tile[]; score: number }
+export interface Player { uid: string; name: string; av: string | null; rack: Tile[]; score: number }
 export interface Game {
   status: "lobby" | "playing" | "ended";
   owner: string;
@@ -183,15 +183,15 @@ export interface Game {
   last: string;
 }
 
-export const newLobby = (uid: string, name: string): Game => ({
-  status: "lobby", owner: uid, players: [{ uid, name, rack: [], score: 0 }], board: Array(SIZE * SIZE).fill(null), bag: [], turn: 0, stall: 0, deadline: 0, last: "",
+export const newLobby = (uid: string, name: string, av: string | null = null): Game => ({
+  status: "lobby", owner: uid, players: [{ uid, name, av, rack: [], score: 0 }], board: Array(SIZE * SIZE).fill(null), bag: [], turn: 0, stall: 0, deadline: 0, last: "",
 });
 
-export function addPlayer(g: Game, uid: string, name: string): string | null {
+export function addPlayer(g: Game, uid: string, name: string, av: string | null = null): string | null {
   if (g.players.some((p) => p.uid === uid)) return null;
   if (g.status !== "lobby") return "เกมเริ่มไปแล้ว";
   if (g.players.length >= MAX_PLAYERS) return "ห้องเต็มแล้ว";
-  g.players.push({ uid, name, rack: [], score: 0 });
+  g.players.push({ uid, name, av, rack: [], score: 0 });
   return null;
 }
 
@@ -287,7 +287,7 @@ export interface View {
   status: Game["status"];
   owner: string;
   me: string;
-  players: { uid: string; name: string; score: number; count: number; online: boolean }[];
+  players: { uid: string; name: string; av: string | null; score: number; count: number; online: boolean }[];
   board: (Cell | null)[];
   bag: number;
   turn: number;
@@ -309,7 +309,7 @@ export const viewFor = (g: Game, uid: string, now: number, online: string[]): Vi
   status: g.status,
   owner: g.owner,
   me: uid,
-  players: g.players.map((p) => ({ uid: p.uid, name: p.name, score: p.score, count: p.rack.length, online: online.includes(p.uid) })),
+  players: g.players.map((p) => ({ uid: p.uid, name: p.name, av: p.av ?? null, score: p.score, count: p.rack.length, online: online.includes(p.uid) })),
   board: g.board,
   bag: g.bag.length,
   turn: g.turn,

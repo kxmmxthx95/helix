@@ -73,7 +73,7 @@ export function applyMove(board: Cell[], m: Move): Cell[] {
 }
 
 // ---- the game ----
-export interface Player { uid: string; name: string; strikes: number; again: boolean }
+export interface Player { uid: string; name: string; av: string | null; strikes: number; again: boolean }
 export interface Game {
   status: "lobby" | "playing" | "ended";
   /** players[0] plays "a" (bottom, moves first), players[1] plays "b"; they swap on a rematch. */
@@ -90,10 +90,10 @@ export interface Game {
   last: number[];
 }
 
-const mk = (uid: string, name: string): Player => ({ uid, name, strikes: 0, again: false });
+const mk = (uid: string, name: string, av: string | null): Player => ({ uid, name, av, strikes: 0, again: false });
 const S = (i: number): Side => (i === 0 ? "a" : "b");
 
-export const newLobby = (uid: string, name: string): Game => ({ status: "lobby", players: [mk(uid, name)], board: [], turn: 0, deadline: 0, winner: null, why: "", quiet: 0, last: [] });
+export const newLobby = (uid: string, name: string, av: string | null = null): Game => ({ status: "lobby", players: [mk(uid, name, av)], board: [], turn: 0, deadline: 0, winner: null, why: "", quiet: 0, last: [] });
 
 function start(g: Game, now: number) {
   Object.assign(g, { status: "playing", board: newBoard(), turn: 0, deadline: now + TURN_MS, winner: null, why: "", quiet: 0, last: [] });
@@ -101,10 +101,10 @@ function start(g: Game, now: number) {
 }
 
 /** The second player joining starts the game. A known uid is just a reconnect. */
-export function join(g: Game, uid: string, name: string, now: number): string | null {
+export function join(g: Game, uid: string, name: string, now: number, av: string | null = null): string | null {
   if (g.players.some((p) => p.uid === uid)) return null;
   if (g.players.length >= 2) return "ห้องเต็มแล้ว";
-  g.players.push(mk(uid, name));
+  g.players.push(mk(uid, name, av));
   start(g, now);
   return null;
 }
@@ -168,7 +168,7 @@ export interface View {
   /** My index in players (0 plays the bottom side). */
   me: number;
   turn: 0 | 1;
-  players: { name: string; online: boolean; strikes: number; again: boolean }[];
+  players: { name: string; av: string | null; online: boolean; strikes: number; again: boolean }[];
   board: Cell[];
   deadline: number;
   winner: number | null;
@@ -185,7 +185,7 @@ export const viewFor = (g: Game, uid: string, now: number, online: string[]): Vi
   const me = g.players.findIndex((p) => p.uid === uid);
   return {
     now, status: g.status, me, turn: g.turn,
-    players: g.players.map((p) => ({ name: p.name, online: online.includes(p.uid), strikes: p.strikes, again: p.again })),
+    players: g.players.map((p) => ({ name: p.name, av: p.av ?? null, online: online.includes(p.uid), strikes: p.strikes, again: p.again })),
     board: g.board, deadline: g.deadline, winner: g.winner, why: g.why, last: g.last,
     moves: g.status === "playing" && g.turn === me ? legalMoves(g.board, S(me)).map((m) => m.path) : [],
   };

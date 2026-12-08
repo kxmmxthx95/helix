@@ -1,5 +1,6 @@
 import { motion, type Transition } from "framer-motion";
 import { useEffect, useState, type CSSProperties, type HTMLAttributes } from "react";
+import { storage } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 /** Art lives in public/game/ (user-supplied); until a file exists the plain icon shows instead. */
@@ -110,5 +111,17 @@ export function GameFrame({
       style={art ? { ...frameStyle(kind), ...style } : style}
       {...rest}
     />
+  );
+}
+
+/** Player seat badge: profile photo when the room sent one (av = "<avatar_path>?v=<updated_at>"), else the first letter. className/style carry the game's own look. */
+export function Face({ name, av, className, style }: { name: string; av?: string | null; className?: string; style?: CSSProperties }) {
+  const [path, v] = (av ?? "").split("?v=");
+  const src = path ? `${storage.from("avatars").getPublicUrl(path).data.publicUrl}?v=${v ?? ""}` : null;
+  const [failed, setFailed] = useState(false);
+  return (
+    <span className={cn(className, "overflow-hidden")} style={style}>
+      {src && !failed ? <img src={src} alt="" draggable={false} onError={() => setFailed(true)} className="h-full w-full object-cover" /> : name.slice(0, 1)}
+    </span>
   );
 }

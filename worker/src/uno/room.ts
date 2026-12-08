@@ -18,6 +18,7 @@ export class UnoRoom {
   async fetch(req: Request): Promise<Response> {
     const uid = req.headers.get("x-uid")!;
     const name = req.headers.get("x-name")!;
+    const av = req.headers.get("x-avatar") || null;
     const create = req.headers.get("x-create") === "1";
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
@@ -28,9 +29,9 @@ export class UnoRoom {
     let fatal: string | null = null;
     if (create) {
       if (g) fatal = ROOM_TAKEN;
-      else g = newLobby(uid, name);
+      else g = newLobby(uid, name, av);
     } else if (!g) fatal = "ไม่พบห้อง";
-    else fatal = addPlayer(g, uid, name);
+    else fatal = addPlayer(g, uid, name, av);
     if (fatal || !g) {
       send(server, { t: "fatal", msg: fatal ?? "ไม่พบห้อง" });
       server.close(1008, "rejected");
