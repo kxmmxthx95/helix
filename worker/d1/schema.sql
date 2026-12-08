@@ -77,13 +77,11 @@ CREATE TABLE doc_style (
 );
 CREATE TABLE doc_templates (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
-  learning_area_id TEXT NOT NULL,
   name TEXT NOT NULL,
   sort_order INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (id),
-  FOREIGN KEY (learning_area_id) REFERENCES learning_areas(id) ON DELETE CASCADE,
-  UNIQUE (learning_area_id, name),
+  UNIQUE (name),
   CHECK ((length(trim(name)) > 0))
 );
 CREATE TABLE doc_template_slots (
@@ -2089,7 +2087,7 @@ CREATE VIEW profile_directory AS SELECT p.id, p.department_id, p.prefix, p.first
 CREATE VIEW schedule_entry_ctx AS SELECT se.id AS entry_id, se.day_of_week, se.period_no, ta.id AS teaching_assignment_id, ta.teacher_id, ta.external_teacher_id, ta.classroom_id, ta.group_id, ta.academic_year, ta.term, c.grade_level_id, gl.department_id FROM schedule_entries se JOIN teaching_assignments ta ON ta.id = se.teaching_assignment_id JOIN classrooms c ON c.id = ta.classroom_id JOIN grade_levels gl ON gl.id = c.grade_level_id;
 CREATE VIEW timetable_version_spans AS SELECT v.id AS version_id, v.department_id, v.effective_from AS valid_from, (SELECT MIN(n.effective_from) FROM timetable_versions n WHERE n.department_id = v.department_id AND n.status = 'active' AND n.effective_from > v.effective_from) AS valid_until FROM timetable_versions v WHERE v.status = 'active';
 CREATE VIEW timetable_entry_spans AS SELECT m.entry_id, m.version_id, s.department_id, s.valid_from, s.valid_until FROM timetable_version_entries m JOIN timetable_version_spans s ON s.version_id = m.version_id;
-CREATE INDEX doc_templates_area_idx ON doc_templates (learning_area_id, sort_order);
+CREATE INDEX doc_templates_order_idx ON doc_templates (sort_order);
 CREATE INDEX doc_template_slots_template_idx ON doc_template_slots (template_id);
 CREATE UNIQUE INDEX teaching_docs_lesson_uidx ON teaching_docs (lesson_id) WHERE topic_id IS NULL;
 CREATE UNIQUE INDEX teaching_docs_topic_uidx ON teaching_docs (topic_id) WHERE topic_id IS NOT NULL;

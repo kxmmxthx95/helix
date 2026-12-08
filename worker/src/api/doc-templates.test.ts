@@ -20,7 +20,6 @@ beforeEach(() => {
   run("INSERT INTO profile_roles(profile_id,role) VALUES ('teach','teacher'), ('dir','director')");
   run("INSERT INTO position_titles(id,code,name) VALUES ('pt','H','หัวหน้า')");
   run("INSERT INTO profile_roles(profile_id,role,position_title_id) VALUES ('head','dept_head','pt')");
-  run("INSERT INTO learning_areas(id,code,name) VALUES ('la','TH','ภาษาไทย')");
   run("INSERT INTO doc_style(id) VALUES (1)");
   vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => Response.json({ id: ((init.headers as Record<string, string>).authorization ?? "").slice(7) }));
 });
@@ -37,12 +36,18 @@ async function write(as: string, r: Partial<WriteRequest> & { table: string }) {
 }
 
 describe("document templates through the write API", () => {
-  const tpl = { op: "insert", table: "doc_templates", values: { id: "t1", learning_area_id: "la", name: "ปกบท" } } as const;
+  const tpl = { op: "insert", table: "doc_templates", values: { id: "t1", name: "ปกบท" } } as const;
   it("a head and the director write templates; a teacher cannot", async () => {
     expect(await write("teach", tpl)).toBe(403);
     expect(await write("head", tpl)).toBe(200);
     expect(await write("dir", { ...tpl, values: { ...tpl.values, id: "t2", name: "อื่น" } })).toBe(200);
     expect(count("doc_templates")).toBe(2);
+  });
+
+  it("a template name is unique across the whole school", async () => {
+    expect(await write("head", tpl)).toBe(200);
+    expect(await write("head", { ...tpl, values: { id: "t2", name: "ปกบท" } })).not.toBe(200);
+    expect(count("doc_templates")).toBe(1);
   });
 
   it("slots must stay inside the 12x16 page", async () => {

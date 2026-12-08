@@ -27,29 +27,6 @@ export function useTeachingDoc(lessonId: string, topicId: string | null) {
   });
 }
 
-/** Templates a lesson may use: those of the learning areas of the subjects it is tagged with (all templates when it has no tag yet). */
-export function useLessonTemplates(lessonId: string, usedIds: string[]) {
-  return useQuery({
-    queryKey: ["teaching_doc", "templates", lessonId, usedIds.join(",")],
-    queryFn: async (): Promise<TemplateWithSlots[]> => {
-      const tags = await supabase.from("plan_lesson_subjects").select("subjects(learning_area_id)").eq("lesson_id", lessonId);
-      if (tags.error) throw tags.error;
-      const areas = [...new Set((tags.data as unknown as { subjects: { learning_area_id: string } | null }[]).flatMap((t) => (t.subjects ? [t.subjects.learning_area_id] : [])))];
-      const list = async (col: "learning_area_id" | "id", ids: string[]) => {
-        let q = supabase.from("doc_templates").select("*, slots:doc_template_slots(*)").order("sort_order").order("created_at").order("id");
-        if (ids.length) q = q.in(col, ids);
-        const { data, error } = await q;
-        if (error) throw error;
-        return data as unknown as TemplateWithSlots[];
-      };
-      const mine = !areas.length ? await list("learning_area_id", []) : await list("learning_area_id", areas);
-      // a page keeps rendering with its template even when the lesson is no longer tagged to that template's learning area (and for students, who cannot read the tags)
-      const extra = usedIds.filter((id) => !mine.some((t) => t.id === id));
-      return extra.length ? [...mine, ...(await list("id", extra))] : mine;
-    },
-  });
-}
-
 export function useSaveTeachingDoc(lessonId: string, topicId: string | null) {
   const qc = useQueryClient();
   return useMutation({
