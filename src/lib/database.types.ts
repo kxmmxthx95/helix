@@ -2115,6 +2115,10 @@ export type Database = {
         Args: { p_lesson_id: string; p_topic_id: string | null; p_version: number; p_pages: { template_id: string; blocks: Record<string, string> }[] };
         Returns: unknown;
       };
+      teaching_doc_set_visible: {
+        Args: { p_doc_id: string; p_visible: boolean };
+        Returns: unknown;
+      };
       set_plan_link: {
         Args: { p_assignment: string; p_mates: string[] };
         Returns: { copied: number; skipped: number }[];

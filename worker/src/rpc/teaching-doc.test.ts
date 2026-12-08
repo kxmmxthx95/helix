@@ -9,9 +9,9 @@ let env: ApiEnv;
 const run = (sql: string, ...p: unknown[]) => raw.prepare(sql).run(...(p as never[]));
 const rows = (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...(p as never[])) as Record<string, any>[];
 const token = (sub: string) => `h.${btoa(JSON.stringify({ sub, session_id: "s" }))}.s`;
-async function save(as: string, args: object) {
+async function save(as: string, args: object, name = "teaching_doc_save") {
   try {
-    const res = await handleRpc(new Request("https://w.test/rpc/teaching_doc_save", { method: "POST", headers: { authorization: `Bearer ${token(as)}` }, body: JSON.stringify(args) }), env, "teaching_doc_save");
+    const res = await handleRpc(new Request("https://w.test/rpc/" + name, { method: "POST", headers: { authorization: `Bearer ${token(as)}` }, body: JSON.stringify(args) }), env, name);
     return { ok: true as const, data: res.data as any };
   } catch (e: any) {
     return { ok: false as const, message: e.message as string };
@@ -62,5 +62,16 @@ describe("teaching_doc_save", () => {
     expect(rows("SELECT count(*) n FROM teaching_docs")[0]!.n).toBe(2);
     expect((await save("t1", { ...base, p_lesson_id: "L2", p_topic_id: "T" })).message).toContain("ไม่อยู่ในบทนี้");
     expect((await save("t1", { ...base, p_version: 1, p_pages: [{ template_id: "nope", blocks: {} }] })).message).toContain("เทมเพลต");
+  });
+
+  it("a teacher of the department hides and shows a document for students; a student or another department cannot", async () => {
+    await save("t1", base);
+    const id = rows("SELECT id FROM teaching_docs")[0]!.id;
+    const vis = (as: string, v: boolean) => save(as, { p_doc_id: id, p_visible: v }, "teaching_doc_set_visible");
+    expect((await vis("t2", false)).ok).toBe(true);
+    expect(rows("SELECT student_visible v, version FROM teaching_docs")).toEqual([{ v: 0, version: 1 }]);
+    expect((await vis("stu", true)).ok).toBe(false);
+    expect((await vis("far", true)).ok).toBe(false);
+    expect(rows("SELECT student_visible v FROM teaching_docs")).toEqual([{ v: 0 }]);
   });
 });

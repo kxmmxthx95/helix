@@ -2,16 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import type { Value } from "platejs";
 import { lazy, Suspense, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { DocPageFrame, parseBody, SlotContent, slotStyle, type DocFrameInfo } from "@/components/DocPage";
 import { PrintIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Button, EmptyState, PageSpinner, Select } from "@/components/ui";
+import { Button, EmptyState, PageSpinner, Select, Switch } from "@/components/ui";
 import { useDocStyle } from "@/hooks/useDocTemplates";
 import { useSchoolSettings } from "@/hooks/useSettings";
-import { uploadDocImage, useLessonTemplates, useSaveTeachingDoc, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
+import { uploadDocImage, useLessonTemplates, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
 import type { DocSlotKind } from "@/lib/database.types";
 import { canManageAcademic } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
@@ -40,12 +40,13 @@ export function TeachingDoc() {
   const { profile } = useAuth();
   const { data: names, isLoading: n } = useNames(lessonId, topicId);
   const { data: doc, isLoading: d } = useTeachingDoc(lessonId, topicId);
-  const { data: templates = [], isLoading: t } = useLessonTemplates(lessonId);
+  const { data: templates = [], isLoading: t } = useLessonTemplates(lessonId, [...new Set(doc?.pages.map((p) => p.template_id))]);
   const { data: style } = useDocStyle();
   const { data: school } = useSchoolSettings();
   if (!profile) return null;
   if (n || d || t) return <PageSpinner />;
   if (!names) return <EmptyState title="ไม่พบบทเรียนนี้" />;
+  if (!doc && profile.roles.includes("student")) return <EmptyState title="ครูยังไม่เปิดเอกสารนี้" />;
   const frame: DocFrameInfo = { style: style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" }, schoolName: school?.name_th ?? "" };
   const canEdit = profile.roles.some((r) => r === "teacher") || canManageAcademic(profile.roles);
   return <Editor key={doc?.version ?? 0} lessonId={lessonId} topicId={topicId} title={[names.lesson, names.topic].filter(Boolean).join(" › ")} doc={doc ?? null} templates={templates} frame={frame} canEdit={canEdit} />;
@@ -53,7 +54,9 @@ export function TeachingDoc() {
 
 function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { lessonId: string; topicId: string | null; title: string; doc: TeachingDoc | null; templates: TemplateWithSlots[]; frame: DocFrameInfo; canEdit: boolean }) {
   const toast = useToast();
+  const navigate = useNavigate();
   const save = useSaveTeachingDoc(lessonId, topicId);
+  const setVisible = useSetDocVisible(lessonId, topicId);
   const [pages, setPages] = useState<DocPageDraft[]>(() => doc?.pages ?? []);
   const [dirty, setDirty] = useState(false);
   const [sel, setSel] = useState(0);
@@ -91,9 +94,12 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
   return (
     <div className="space-y-3">
       <div className="toolbar items-center gap-2">
-        <Link to="/curriculum-map" className="text-[13px] text-muted-foreground hover:text-foreground">← ผังการเรียน</Link>
+        <button type="button" onClick={() => navigate(-1)} className="text-[13px] text-muted-foreground hover:text-foreground">← กลับ</button>
         <h1 className="min-w-0 flex-1 truncate text-base font-bold">เอกสารการสอน · {title}</h1>
         {overCount > 0 && <span className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700">เนื้อหาล้นช่อง {overCount} ช่อง</span>}
+        {canEdit && doc && (
+          <label className="flex items-center gap-2 text-[13px]">นักเรียนเห็น <Switch size="sm" label="ให้นักเรียนเห็นเอกสารนี้" checked={doc.studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onError: (e) => toast(err(e), "error") })} /></label>
+        )}
         <Button variant="outline" disabled={!pages.length} onClick={() => setPrinting(true)}><PrintIcon className="h-4 w-4" /> พิมพ์</Button>
         {canEdit && <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({ version: doc?.version ?? 0, pages }, { onSuccess: () => { setDirty(false); toast("บันทึกแล้ว", "success"); }, onError: (e) => toast(err(e), "error") })}>บันทึก</Button>}
       </div>

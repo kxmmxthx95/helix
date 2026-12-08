@@ -15,6 +15,7 @@ import {
   PrintIcon,
   Search,
   X,
+  DocumentTextIcon,
 } from "@/components/icons";
 import { ExamPaper, type PaperQuestion } from "@/components/ExamPaper";
 import { Modal } from "@/components/Modal";
@@ -65,6 +66,7 @@ import {
   useSubmitPracticeAttempt,
 } from "@/hooks/usePractice";
 import { useDepartments } from "@/hooks/useProfiles";
+import { useDocStatus } from "@/hooks/useTeachingDoc";
 import { scoreWindow, useMyHiddenLessons, useMyHiddenTopics, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
 import { usePlanOutline, usePlanSubjects, type PlanLessonNode } from "@/hooks/usePlan";
 import { gradeShortLabel } from "@/lib/gradeLevels";
@@ -1117,14 +1119,24 @@ function LessonCard({ name, total, done, icon, onOpen }: { name: string; total: 
 }
 
 /** A lesson's topics as a vertical path of nodes joined by a dashed line: new (grey), tried (accent), passed (green). Any order. */
-function TopicMap({ name, sets, nameOf, subLabel, state, onPick }: { name: string; sets: PracticeSet[]; nameOf: (s: PracticeSet) => string; subLabel: (s: PracticeSet) => string | null; state: (s: PracticeSet) => "new" | "tried" | "passed"; onPick: (s: PracticeSet) => void }) {
+function TopicMap({ lessonId, name, sets, nameOf, subLabel, state, onPick }: { lessonId: string; name: string; sets: PracticeSet[]; nameOf: (s: PracticeSet) => string; subLabel: (s: PracticeSet) => string | null; state: (s: PracticeSet) => "new" | "tried" | "passed"; onPick: (s: PracticeSet) => void }) {
   const done = sets.filter((s) => state(s) !== "new").length;
+  const { data: docs } = useDocStatus(lessonId); // only the documents the teacher shows to this student
+  const docLinks = [
+    ...(docs?.lesson ? [{ label: "เอกสารบทนี้", to: `/teaching-docs/${lessonId}` }] : []),
+    ...sets.flatMap((s) => (s.topic_id && docs?.topics.has(s.topic_id) ? [{ label: nameOf(s), to: `/teaching-docs/${lessonId}?topic=${s.topic_id}` }] : [])),
+  ];
   return (
     <div className="space-y-4">
       <div>
         <h2 className="text-lg font-semibold leading-6">{name}</h2>
         <p className="text-xs tabular-nums text-muted-foreground">ฝึกแล้ว {done}/{sets.length} หัวข้อ</p>
       </div>
+      {docLinks.length > 0 && (
+        <div className="flex flex-wrap gap-2" aria-label="เอกสารการสอน">
+          {docLinks.map((d) => <Link key={d.to} to={d.to} className="tappable inline-flex items-center gap-1 rounded-full border border-input px-3 py-1 text-xs font-medium"><DocumentTextIcon className="h-3.5 w-3.5" />{d.label}</Link>)}
+        </div>
+      )}
       <ol className="flex flex-col">
         {sets.map((s, i) => {
           const st = state(s);
@@ -1322,6 +1334,7 @@ function PracticeHome({
           </div>
           {openLesson ? (
             <TopicMap
+              lessonId={openLesson.id}
               name={openLesson.name}
               sets={openLesson.sets}
               nameOf={setName}
