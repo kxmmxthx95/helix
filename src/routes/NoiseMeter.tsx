@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import dragonAwake from "@/assets/noise-meter/dragon-awake.webp";
+import dragonHalf from "@/assets/noise-meter/dragon-half.webp";
+import dragonSleep from "@/assets/noise-meter/dragon-sleep.webp";
+import grotto from "@/assets/noise-meter/grotto.webp";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
 
 // เครื่องวัดความดังเสียงในห้อง: ไมค์ → ระดับสัมพัทธ์ 0-100 (ไม่ใช่ dB จริง เพราะเกนไมค์แต่ละเครื่องต่างกัน) → มังกร 3 ท่า
-// ponytail: เกณฑ์ปรับมือเท่านั้น (ไม่ปรับเทียบอัตโนมัติ); ท่ามังกรเป็น SVG ในโค้ด สลับเป็น PNG ได้ที่ <Dragon>
 
 const KEY = "helix-noise-threshold";
 const DEFAULT_THRESHOLD = 60;
-type Mood = "sleep" | "half" | "awake";
+const MOODS = ["sleep", "half", "awake"] as const;
+type Mood = (typeof MOODS)[number];
 
 /** RMS ของคลื่นเสียง (-1..1) → 0-100: -60 dB = 0, 0 dB = 100 */
 export function rmsToLevel(rms: number): number {
@@ -20,7 +24,11 @@ export function moodOf(level: number, threshold: number): Mood {
   return level >= threshold ? "awake" : level >= threshold / 2 ? "half" : "sleep";
 }
 
-const MOOD_TEXT: Record<Mood, string> = { sleep: "เงียบสงบ", half: "เริ่มคุยกันแล้วนะ", awake: "ดังเกินไปแล้ว!" };
+const DRAGON = {
+  sleep: { image: dragonSleep, label: "เงียบสงบ", pill: "text-emerald-100", color: "bg-emerald-400", light: "" },
+  half: { image: dragonHalf, label: "เริ่มคุยกันแล้วนะ", pill: "text-amber-100", color: "bg-amber-400", light: "from-amber-600/25" },
+  awake: { image: dragonAwake, label: "ดังเกินไปแล้ว!", pill: "text-red-100", color: "bg-red-500", light: "from-red-800/50" },
+};
 
 export function NoiseMeter() {
   const [threshold, setThreshold] = useState(() => {
@@ -91,87 +99,71 @@ export function NoiseMeter() {
 
   const mood = moodOf(level, threshold);
   return (
-    <div ref={box} className={cn("flex min-h-[calc(100dvh-6rem)] flex-col items-center gap-4 p-4 transition-colors", mood === "awake" ? "bg-red-100 dark:bg-red-950" : "bg-background")}>
-      <div className="flex w-full max-w-xl items-center justify-between">
-        <h1 className="text-xl font-bold">วัดความดัง</h1>
+    <div ref={box} className="flex flex-col items-center gap-4 bg-background px-1 py-4 sm:px-4 sm:py-6 [&:fullscreen]:overflow-auto [&:fullscreen]:px-4">
+      <div className="flex w-full max-w-5xl items-center justify-between gap-3">
+        <h1 className="font-heading text-xl font-bold sm:text-2xl">วัดความดัง</h1>
         {document.fullscreenEnabled && <Button variant="outline" size="sm" onClick={toggleFull}>เต็มจอ</Button>}
       </div>
 
+      <NoiseScene mood={error ? "sleep" : mood} showStatus={!error} />
+
       {error ? (
-        <div className="flex max-w-sm flex-1 flex-col items-center justify-center gap-3 text-center">
-          <Dragon mood="sleep" className="w-56 opacity-60" />
+        <div role="alert" className="flex max-w-sm flex-col items-center gap-3 text-center">
           <p className="font-semibold">{error}</p>
           <p className="text-sm text-muted-foreground">กดไอคอนกุญแจ/ไมค์ข้างช่องที่อยู่เว็บแล้วเลือก "อนุญาต" จากนั้นกดลองใหม่</p>
           <Button onClick={() => setTries((n) => n + 1)}>ลองใหม่</Button>
         </div>
       ) : (
-        <>
-          <div className="flex flex-1 flex-col items-center justify-center gap-3">
-            <Dragon mood={mood} className="w-[min(80vw,28rem)]" />
-            <p className="text-2xl font-bold">{MOOD_TEXT[mood]}</p>
+        <div className="w-full max-w-5xl rounded-2xl border border-border bg-card px-4 py-3 sm:px-5">
+          <div className="mb-2 flex items-baseline justify-between gap-2">
+            <span className="text-sm font-semibold">ระดับเสียง</span>
+            <span aria-hidden="true" className="font-heading text-xl font-semibold tabular-nums">
+              {Math.round(level)} <span className="text-sm font-medium text-muted-foreground">/ 100</span>
+            </span>
           </div>
-          <div className="w-full max-w-xl">
-            <div className="relative h-8 overflow-hidden rounded-full bg-muted" role="meter" aria-label="ระดับเสียง" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level)}>
-              <div className={cn("h-full", mood === "awake" ? "bg-red-500" : mood === "half" ? "bg-amber-400" : "bg-green-500")} style={{ width: `${level}%` }} />
-              <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${threshold}%` }} />
-            </div>
-            <label className="mt-4 flex items-center gap-3 text-sm">
-              <span className="shrink-0">เกณฑ์ดังเกิน</span>
-              <input type="range" min={10} max={95} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} className="w-full" />
-              <span className="w-8 text-right tabular-nums">{threshold}</span>
-            </label>
+          <div className="relative h-4 overflow-hidden rounded-full bg-muted" role="meter" aria-label="ระดับเสียง" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level)}>
+            <div className={cn("h-full motion-safe:transition-colors", DRAGON[mood].color)} style={{ width: `${level}%` }} />
+            <div className="absolute inset-y-0 w-0.5 bg-foreground" style={{ left: `${threshold}%` }} />
           </div>
-        </>
+          <label className="mt-3 flex min-h-9 items-center gap-3 text-sm">
+            <span className="shrink-0">เกณฑ์ดังเกิน</span>
+            <input type="range" min={10} max={95} value={threshold} onChange={(e) => setThreshold(Number(e.target.value))} className="min-w-0 flex-1 accent-accent" />
+            <span aria-hidden="true" className="w-6 text-right tabular-nums">{threshold}</span>
+          </label>
+        </div>
       )}
     </div>
   );
 }
 
-/** มังกร 3 ท่า วาดเป็น SVG; อยากใช้รูปจาก Codex ให้แทนที่ตัวนี้ด้วย <img src={`/dragon/${mood}.png`}> */
-function Dragon({ mood, className }: { mood: Mood; className?: string }) {
+function NoiseScene({ mood, showStatus }: { mood: Mood; showStatus: boolean }) {
+  const state = DRAGON[mood];
   return (
-    <svg viewBox="0 0 200 180" className={className} role="img" aria-label={MOOD_TEXT[mood]}>
-      {/* หาง */}
-      <path d="M30 140 Q5 130 15 105 Q20 125 40 125" fill="#3fa34d" />
-      {/* ตัว */}
-      <ellipse cx="100" cy="125" rx="58" ry="42" fill="#4cbb5a" />
-      <ellipse cx="100" cy="135" rx="34" ry="28" fill="#c9f0a8" />
-      {/* ปีก */}
-      <path d="M60 100 Q35 60 20 75 Q30 85 28 100 Q40 90 50 105Z" fill="#2f8f3c" />
-      <path d="M140 100 Q165 60 180 75 Q170 85 172 100 Q160 90 150 105Z" fill="#2f8f3c" />
-      {/* หัว */}
-      <circle cx="100" cy="70" r="40" fill="#4cbb5a" />
-      <path d="M70 40 L62 14 L84 32Z M130 40 L138 14 L116 32Z" fill="#f2c14e" />
-      <ellipse cx="100" cy="86" rx="22" ry="14" fill="#c9f0a8" />
-      <circle cx="93" cy="84" r="2.5" fill="#2f8f3c" />
-      <circle cx="107" cy="84" r="2.5" fill="#2f8f3c" />
-      {mood === "sleep" && (
-        <>
-          <path d="M72 66 Q82 74 92 66 M108 66 Q118 74 128 66" stroke="#1f3d24" strokeWidth="4" fill="none" strokeLinecap="round" />
-          <text x="140" y="40" fontSize="20" fontWeight="700" fill="#6b7cff">z</text>
-          <text x="156" y="24" fontSize="14" fontWeight="700" fill="#6b7cff">z</text>
-        </>
+    <div className="relative isolate aspect-[4/3] w-full max-w-5xl overflow-hidden rounded-2xl bg-emerald-950 ring-1 ring-inset ring-white/10 sm:aspect-auto sm:h-[clamp(15rem,58dvh,36rem)]">
+      <img src={grotto} alt="" className="absolute inset-0 size-full object-cover" />
+      <div className={cn("pointer-events-none absolute inset-0 bg-gradient-to-t to-transparent", state.light)} />
+      <div className="absolute inset-x-0 bottom-[15%] mx-auto h-[5%] w-[50%] rounded-full bg-black/50 blur-md sm:w-[38%]" />
+      {MOODS.map((pose) => (
+        <img
+          key={pose}
+          src={DRAGON[pose].image}
+          alt=""
+          decoding="async"
+          className={cn(
+            "pointer-events-none absolute inset-x-0 mx-auto h-[76%] w-[86%] select-none object-contain object-bottom motion-safe:transition-opacity motion-safe:duration-150 sm:w-[70%]",
+            pose === "awake" ? "bottom-[12%]" : "bottom-[9%]",
+            pose === mood ? "opacity-100" : "opacity-0",
+          )}
+        />
+      ))}
+      {showStatus && (
+        <div role="status" className="absolute inset-x-3 top-3 flex justify-center sm:top-5">
+          <p className={cn("inline-flex items-center gap-2 rounded-full bg-emerald-950/90 px-3 py-1.5 text-center font-heading text-sm font-semibold ring-1 ring-white/20 sm:px-4 sm:py-2 sm:text-lg", state.pill)}>
+            <span aria-hidden="true" className={cn("size-2 shrink-0 rounded-full", state.color)} />
+            {state.label}
+          </p>
+        </div>
       )}
-      {mood === "half" && (
-        <>
-          <ellipse cx="82" cy="66" rx="9" ry="8" fill="#fff" /><ellipse cx="118" cy="66" rx="9" ry="8" fill="#fff" />
-          <circle cx="82" cy="68" r="4" fill="#1f3d24" /><circle cx="118" cy="68" r="4" fill="#1f3d24" />
-          {/* เปลือกตาปิดครึ่งหนึ่ง */}
-          <path d="M72 56 H92 V66 H72Z M108 56 H128 V66 H108Z" fill="#4cbb5a" />
-          <path d="M72 66 H92 M108 66 H128" stroke="#1f3d24" strokeWidth="3" />
-        </>
-      )}
-      {mood === "awake" && (
-        <>
-          <circle cx="82" cy="64" r="11" fill="#fff" /><circle cx="118" cy="64" r="11" fill="#fff" />
-          <circle cx="82" cy="65" r="5" fill="#1f3d24" /><circle cx="118" cy="65" r="5" fill="#1f3d24" />
-          <path d="M68 48 L94 56 M132 48 L106 56" stroke="#1f3d24" strokeWidth="4" strokeLinecap="round" />
-          <ellipse cx="100" cy="98" rx="9" ry="7" fill="#7a1f1f" />
-          {/* ไฟ */}
-          <path d="M100 100 Q92 130 100 160 Q108 130 100 100Z" fill="#ff7a1a" className="origin-top animate-pulse" />
-          <path d="M100 106 Q96 128 100 148 Q104 128 100 106Z" fill="#ffd23f" className="origin-top animate-pulse" />
-        </>
-      )}
-    </svg>
+    </div>
   );
 }
