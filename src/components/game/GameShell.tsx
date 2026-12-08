@@ -8,6 +8,7 @@ import {
   AppsIcon,
   LayersIcon,
   SquareIcon,
+  ShieldIcon,
   BookIcon,
   CalendarIcon,
   ChevronBack,
@@ -48,6 +49,7 @@ const TITLES: Record<string, string> = {
   "/games/amath": "เอแมท",
   "/games/uno": "UNO",
   "/games/hos": "หมากฮอส",
+  "/games/makruk": "หมากรุกไทย",
   "/profile": "โปรไฟล์",
   "/card-topup": "บัตรเติมเงิน",
   "/subjects": "คลังรายวิชา",
@@ -69,6 +71,7 @@ const SIDE: readonly NavItem[] = [
   { to: "/games/amath", label: "เอแมท", icon: AppsIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/uno", label: "UNO", icon: LayersIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/hos", label: "หมากฮอส", icon: SquareIcon, section: "สอบและแบบฝึกหัด" },
+  { to: "/games/makruk", label: "หมากรุกไทย", icon: ShieldIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/card-topup", label: "บัตรเติมเงิน", icon: PricetagIcon, section: "การเงิน" },
   { to: "/profile", label: "โปรไฟล์", icon: ProfileIcon, section: "บัญชี" },
 ];

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { Face } from "@/components/game/parts";
 import { useToast } from "@/components/Toast";
@@ -19,18 +19,19 @@ export function Hos() {
   });
   const enter = (code: string, create: boolean) => { sessionStorage.setItem(KEY, code); setRoom({ code, create }); };
   const leave = () => { sessionStorage.removeItem(KEY); setRoom(null); };
-  if (!room) return <Entry onCreate={() => enter(newCode(), true)} onJoin={(c) => enter(c, false)} />;
+  if (!room) return <Entry title="หมากฮอส" tagline={<>กินหมากให้หมด<br />หรือปิดทางเดิน!</>} onCreate={() => enter(newCode(), true)} onJoin={(c) => enter(c, false)} />;
   return <Room key={room.code} room={room} onLeave={leave} onRecreate={() => enter(newCode(), true)} />;
 }
 
-function Entry({ onCreate, onJoin }: { onCreate: () => void; onJoin: (code: string) => void }) {
+/** Entry + lobby screens are shared with Thai chess (Makruk.tsx). */
+export function Entry({ title, tagline, onCreate, onJoin }: { title: string; tagline: ReactNode; onCreate: () => void; onJoin: (code: string) => void }) {
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const ok = code.length === 5;
   return (
-    <Table title="หมากฮอส" onBack={() => navigate("/")}>
+    <Table title={title} onBack={() => navigate("/")}>
       <div className="flex flex-1 flex-col items-center justify-center gap-7">
-        <p className="uno-title text-center text-2xl leading-tight">กินหมากให้หมด<br />หรือปิดทางเดิน!</p>
+        <p className="uno-title text-center text-2xl leading-tight">{tagline}</p>
         <div className="flex w-full max-w-xs flex-col gap-3">
           <button type="button" onClick={onCreate} className="uno-btn h-14 text-lg" style={BTN("#ffd23f")}>สร้างห้อง</button>
           <p className="text-center text-sm opacity-75">หรือใส่รหัสห้องของเพื่อน</p>
@@ -69,7 +70,7 @@ function Room({ room, onLeave, onRecreate }: { room: { code: string; create: boo
   return <Play view={view} code={room.code} send={send} serverNow={serverNow} onLeave={onLeave} offline={offline} />;
 }
 
-function Lobby({ code, onLeave, offline }: { code: string; onLeave: () => void; offline: boolean }) {
+export function Lobby({ code, onLeave, offline }: { code: string; onLeave: () => void; offline: boolean }) {
   const toast = useToast();
   const copy = () => navigator.clipboard?.writeText(code).then(() => toast("คัดลอกรหัสแล้ว"), () => {});
   return (

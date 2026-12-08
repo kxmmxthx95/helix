@@ -9,12 +9,13 @@ import { lineWebhook } from "./fn/line-webhook";
 import { AmathRoom } from "./amath/room";
 import { UnoRoom } from "./uno/room";
 import { HosRoom } from "./hos/room";
+import { MakrukRoom } from "./makruk/room";
 import { handleRpc } from "./rpc";
 import { storageAllowed } from "./storage/authz";
 import { storeFor } from "./storage/store";
 import { BUCKETS, DEFAULT_MAX_BYTES, sign, validPath, verify } from "./lib";
 
-export { AmathRoom, UnoRoom, HosRoom };
+export { AmathRoom, UnoRoom, HosRoom, MakrukRoom };
 
 export interface Env {
   FILES: R2Bucket;
@@ -24,6 +25,8 @@ export interface Env {
   UNO?: DurableObjectNamespace;
   /** One Durable Object per Thai-checkers room. */
   HOS?: DurableObjectNamespace;
+  /** One Durable Object per Thai-chess (makruk) room. */
+  MAKRUK?: DurableObjectNamespace;
   /** D1 shadow/primary database. Absent until it is created and bound in wrangler.jsonc. */
   DB?: D1Database;
   SUPABASE_URL: string;
@@ -186,10 +189,10 @@ async function signUrl(req: Request, env: Env, url: URL): Promise<Response> {
 }
 
 /**
- * GET /amath|/uno|/hos?code=ABCDE[&create=1] as a WebSocket. Browsers cannot set Authorization on a WebSocket, so the access token rides in
+ * GET /amath|/uno|/hos|/makruk?code=ABCDE[&create=1] as a WebSocket. Browsers cannot set Authorization on a WebSocket, so the access token rides in
  * Sec-WebSocket-Protocol ("amath, <token>") instead of the URL (URLs end up in logs). The DO only ever sees the verified uid and name.
  */
-async function gameSocket(proto: "amath" | "uno" | "hos", ns: DurableObjectNamespace | undefined, req: Request, env: Env, url: URL): Promise<Response> {
+async function gameSocket(proto: "amath" | "uno" | "hos" | "makruk", ns: DurableObjectNamespace | undefined, req: Request, env: Env, url: URL): Promise<Response> {
   if (!ns || !env.DB) throw new HttpError(503, "game not configured");
   if (req.headers.get("upgrade") !== "websocket") throw new HttpError(426, "websocket required");
   const origin = req.headers.get("origin");
@@ -231,6 +234,7 @@ export default {
       if (req.method === "GET" && url.pathname === "/amath") return await gameSocket("amath", env.AMATH, req, env, url);
       if (req.method === "GET" && url.pathname === "/uno") return await gameSocket("uno", env.UNO, req, env, url);
       if (req.method === "GET" && url.pathname === "/hos") return await gameSocket("hos", env.HOS, req, env, url);
+      if (req.method === "GET" && url.pathname === "/makruk") return await gameSocket("makruk", env.MAKRUK, req, env, url);
       if ((req.method === "GET" || req.method === "HEAD") && url.pathname.startsWith("/o/")) res = await readObject(req, env, url);
       else if (req.method === "PUT" && url.pathname.startsWith("/o/")) res = await upload(req, env, url);
       else if (req.method === "POST" && url.pathname === "/remove") res = await remove(req, env);
