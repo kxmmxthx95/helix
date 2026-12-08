@@ -100,6 +100,35 @@ CREATE TABLE doc_template_slots (
   CHECK ((col + w <= 12)),
   CHECK ((row + h <= 16))
 );
+CREATE TABLE teaching_docs (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  lesson_id TEXT NOT NULL,
+  topic_id TEXT,
+  version INTEGER NOT NULL DEFAULT 1,
+  updated_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (lesson_id) REFERENCES plan_lessons(id) ON DELETE CASCADE,
+  FOREIGN KEY (topic_id) REFERENCES plan_topics(id) ON DELETE CASCADE,
+  FOREIGN KEY (updated_by) REFERENCES profiles(id) ON DELETE SET NULL
+);
+CREATE TABLE teaching_doc_pages (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  doc_id TEXT NOT NULL,
+  template_id TEXT NOT NULL,
+  sort_order INTEGER NOT NULL,
+  PRIMARY KEY (id),
+  FOREIGN KEY (doc_id) REFERENCES teaching_docs(id) ON DELETE CASCADE,
+  FOREIGN KEY (template_id) REFERENCES doc_templates(id) ON DELETE RESTRICT
+);
+CREATE TABLE teaching_doc_blocks (
+  page_id TEXT NOT NULL,
+  slot_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  PRIMARY KEY (page_id, slot_id),
+  FOREIGN KEY (page_id) REFERENCES teaching_doc_pages(id) ON DELETE CASCADE
+);
 CREATE INDEX sessions_user_idx ON sessions (user_id);
 
 CREATE TABLE academic_event_departments (
@@ -2061,3 +2090,6 @@ CREATE VIEW timetable_version_spans AS SELECT v.id AS version_id, v.department_i
 CREATE VIEW timetable_entry_spans AS SELECT m.entry_id, m.version_id, s.department_id, s.valid_from, s.valid_until FROM timetable_version_entries m JOIN timetable_version_spans s ON s.version_id = m.version_id;
 CREATE INDEX doc_templates_area_idx ON doc_templates (learning_area_id, sort_order);
 CREATE INDEX doc_template_slots_template_idx ON doc_template_slots (template_id);
+CREATE UNIQUE INDEX teaching_docs_lesson_uidx ON teaching_docs (lesson_id) WHERE topic_id IS NULL;
+CREATE UNIQUE INDEX teaching_docs_topic_uidx ON teaching_docs (topic_id) WHERE topic_id IS NOT NULL;
+CREATE INDEX teaching_doc_pages_doc_idx ON teaching_doc_pages (doc_id, sort_order);

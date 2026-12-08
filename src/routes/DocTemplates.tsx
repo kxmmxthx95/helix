@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import type { DocFrameInfo } from "@/components/DocPage";
 import { DocSlotGrid } from "@/components/DocSlotGrid";
 import { Plus, TrashIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { Button, Card, EmptyState, Field, Input, PageSpinner, Select } from "@/components/ui";
 import { useLearningAreas } from "@/hooks/useCurriculum";
+import { useSchoolSettings } from "@/hooks/useSettings";
 import { useAddDefaultTemplates, useCreateTemplate, useDeleteTemplate, useDocStyle, useDocTemplates, useRenameTemplate, useSaveDocStyle, useSaveSlots, type DocTemplateRow, type EditSlot } from "@/hooks/useDocTemplates";
 import type { DocSlotKind, DocStyle } from "@/lib/database.types";
 import { findSpot } from "@/lib/docTemplates";
@@ -26,6 +28,9 @@ export function DocTemplates() {
   const template = templates.find((t) => t.id === templateId) ?? templates[0] ?? null;
   const add = useCreateTemplate();
   const addDefaults = useAddDefaultTemplates();
+  const { data: style } = useDocStyle();
+  const { data: school } = useSchoolSettings();
+  const frame: DocFrameInfo = { style: style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" }, schoolName: school?.name_th || "ชื่อโรงเรียน" };
 
   if (!profile) return null;
   if (!canManageAcademic(profile.roles)) return <EmptyState title="หน้านี้สำหรับหัวหน้าและผู้บริหารเท่านั้น" />;
@@ -54,7 +59,7 @@ export function DocTemplates() {
               <button key={t.id} onClick={() => setTemplateId(t.id)} className={cn("w-full rounded-md px-3 py-2 text-left text-[13px] hover:bg-muted", t.id === template?.id && "bg-accent-soft font-semibold text-accent")}>{t.name}</button>
             ))}
           </div>
-          {template && <TemplateEditor key={`${template.id}:${template.slots.map((s) => `${s.id}${s.col}${s.row}${s.w}${s.h}${s.kind}`).join()}`} template={template} onDeleted={() => setTemplateId("")} />}
+          {template && <TemplateEditor frame={frame} key={`${template.id}:${template.slots.map((s) => `${s.id}${s.col}${s.row}${s.w}${s.h}${s.kind}`).join()}`} template={template} onDeleted={() => setTemplateId("")} />}
         </div>
       )}
 
@@ -63,7 +68,7 @@ export function DocTemplates() {
   );
 }
 
-function TemplateEditor({ template, onDeleted }: { template: DocTemplateRow; onDeleted: () => void }) {
+function TemplateEditor({ template, frame, onDeleted }: { template: DocTemplateRow; frame: DocFrameInfo; onDeleted: () => void }) {
   const toast = useToast();
   const [slots, setSlots] = useState<EditSlot[]>(() => template.slots.map(({ id, kind, col, row, w, h }) => ({ id, kind, col, row, w, h })));
   const [sel, setSel] = useState<number | null>(null);
@@ -95,7 +100,7 @@ function TemplateEditor({ template, onDeleted }: { template: DocTemplateRow; onD
         <Button variant="outline" disabled={sel === null} onClick={flip}>สลับเนื้อหา/รูป</Button>
         <Button variant="destructive" disabled={sel === null} onClick={remove}>ลบช่อง</Button>
       </div>
-      <DocSlotGrid slots={slots} selected={sel} onSelect={setSel} onChange={setSlots} />
+      <DocSlotGrid frame={frame} slots={slots} selected={sel} onSelect={setSel} onChange={setSlots} />
       <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({ templateId: template.id, saved: template.slots, next: slots }, { onSuccess: () => toast("บันทึกแล้ว", "success"), onError: (e) => toast(err(e), "error") })}>บันทึก layout</Button>
       <ConfirmDialog open={confirm} title={`ลบเทมเพลต “${template.name}”`} description="เอกสารที่ใช้เทมเพลตนี้จะเสียช่องไปด้วย" pending={del.isPending} onCancel={() => setConfirm(false)} onConfirm={() => del.mutate(template.id, { onSuccess: () => { setConfirm(false); onDeleted(); }, onError: (e) => { toast(err(e), "error"); setConfirm(false); } })} />
     </Card>

@@ -3,6 +3,7 @@ import { predSql } from "../api/compile";
 import { selectPredicate, type Caller } from "../api/policy";
 import { Raw } from "../rpc/common";
 import { helper } from "../rpc";
+import { CAN_EDIT_DOC_SQL } from "../rpc/teaching-doc";
 
 /**
  * Who may read / write / delete which object. Ported from the Postgres function r2_authz (the 11 buckets) and the storage.objects policies of the two buckets that
@@ -90,6 +91,11 @@ export async function storageAllowed(db: D1Database, who: Caller, bucket: string
     case "pos-products":
     case "school-assets":
       return op === "read" || ask(H("is_org_wide"));
+    case "teaching-doc-images": {
+      if (op === "read") return true;
+      const lesson = uuid(f[0]); // the folder is the plan lesson id (topic documents use their lesson's folder)
+      return !!lesson && ask({ sql: CAN_EDIT_DOC_SQL, params: [uid, lesson] });
+    }
     case "tuition-invoices": {
       if (op === "delete") return false;
       if (op === "write") return ask(H("is_org_wide"));

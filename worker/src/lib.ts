@@ -20,6 +20,7 @@ export const BUCKETS: Record<string, BucketRule> = {
   "leave-attachments": { public: false },
   "pos-products": { public: true, upsert: true, maxBytes: 2 * MB, mimes: IMG },
   "school-assets": { public: true, upsert: true },
+  "teaching-doc-images": { public: true, maxBytes: 3 * MB, mimes: IMG },
   "tuition-invoices": { public: false, maxBytes: 10 * MB, mimes: ["application/pdf"] },
   // Never goes to R2 (SUPABASE_BUCKETS): the worker is only its gateway.
   "subject-covers": { public: true, upsert: true, maxBytes: 10 * MB, mimes: IMG },

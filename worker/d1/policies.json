@@ -3959,5 +3959,41 @@
     "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3de WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
    }
   ]
+ },
+ "teaching_docs": {
+  "select": [
+   {
+    "policy": "teaching_docs_read",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__d WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND EXISTS(SELECT 1 FROM plan_lessons AS pl__d JOIN plan_subjects AS ps__d ON ps__d.id = pl__d.subject_id WHERE pl__d.id = lesson_id AND (EXISTS(SELECT 1 FROM profile_roles AS po__d WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ps__d.department_id = (SELECT department_id FROM profiles AS pp__d WHERE id = __UID__))))"
+   }
+  ],
+  "insert": [],
+  "update_using": [],
+  "update_check": [],
+  "delete": []
+ },
+ "teaching_doc_pages": {
+  "select": [
+   {
+    "policy": "teaching_doc_pages_read",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__p WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND EXISTS(SELECT 1 FROM plan_lessons AS pl__p JOIN plan_subjects AS ps__p ON ps__p.id = pl__p.subject_id WHERE pl__p.id = (SELECT lesson_id FROM teaching_docs WHERE id = doc_id) AND (EXISTS(SELECT 1 FROM profile_roles AS po__p WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ps__p.department_id = (SELECT department_id FROM profiles AS pp__p WHERE id = __UID__))))"
+   }
+  ],
+  "insert": [],
+  "update_using": [],
+  "update_check": [],
+  "delete": []
+ },
+ "teaching_doc_blocks": {
+  "select": [
+   {
+    "policy": "teaching_doc_blocks_read",
+    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__b WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND EXISTS(SELECT 1 FROM plan_lessons AS pl__b JOIN plan_subjects AS ps__b ON ps__b.id = pl__b.subject_id WHERE pl__b.id = (SELECT d.lesson_id FROM teaching_doc_pages AS pg JOIN teaching_docs AS d ON d.id = pg.doc_id WHERE pg.id = page_id) AND (EXISTS(SELECT 1 FROM profile_roles AS po__b WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ps__b.department_id = (SELECT department_id FROM profiles AS pp__b WHERE id = __UID__))))"
+   }
+  ],
+  "insert": [],
+  "update_using": [],
+  "update_check": [],
+  "delete": []
  }
 }

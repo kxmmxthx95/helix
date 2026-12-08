@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
-import { AppsIcon, BookIcon, CheckboxIcon, ChevronForward, ClipboardIcon, CopyIcon, GripIcon, LibraryIcon, ListIcon, PaletteIcon, Plus, PricetagIcon, PrintIcon, Search, SquareIcon, Upload, X } from "@/components/icons";
+import { AppsIcon, BookIcon, CheckboxIcon, ChevronForward, ClipboardIcon, CopyIcon, DocumentTextIcon, GripIcon, LibraryIcon, ListIcon, PaletteIcon, Plus, PricetagIcon, PrintIcon, Search, SquareIcon, Upload, X } from "@/components/icons";
 import { ImportPlanSheet } from "@/components/ImportPlanSheet";
 import { Modal } from "@/components/Modal";
 import { Sheet } from "@/components/Sheet";
@@ -729,6 +730,9 @@ function LessonCard({
             </ul>
           )}
         </div>
+        <Link to={`/teaching-docs/${lesson.id}`} aria-label={`เอกสารการสอนบทเรียน ${lesson.name}`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted">
+          <DocumentTextIcon className="h-3 w-3" />
+        </Link>
         <Button
           className="active:scale-100"
           size="icon"
@@ -897,6 +901,7 @@ function TopicRow({
         )}
         <span className="w-9 shrink-0 text-left tabular-nums text-muted-foreground">{label}</span>
         <span className="min-w-0 flex-1 truncate">{topic.name}</span>
+        <Link to={`/teaching-docs/${topic.lesson_id}?topic=${topic.id}`} aria-label={`เอกสารการสอนหัวข้อ ${topic.name}`} className="shrink-0 text-muted-foreground hover:text-foreground"><DocumentTextIcon className="h-3.5 w-3.5" /></Link>
         {mayEdit && (
           <>
             <EditableName noMotion value={topic.name} onSave={onRename} />

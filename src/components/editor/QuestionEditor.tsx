@@ -27,12 +27,15 @@ export function QuestionEditor({
   onChange,
   ensureQuestionId,
   compact = false,
+  noImages = false,
   placeholder = "พิมพ์โจทย์…",
 }: {
   value: Value;
   onChange: (value: Value) => void;
   ensureQuestionId: () => Promise<string>;
   compact?: boolean;
+  /** Hides the image button (teaching documents put pictures in image slots, not in the text). */
+  noImages?: boolean;
   placeholder?: string;
 }) {
   const toast = useToast();
@@ -47,13 +50,13 @@ export function QuestionEditor({
             className="min-h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 py-2 text-xs outline-none transition-colors focus-visible:border-ring"
             placeholder={placeholder}
           />
-          <Toolbar compact />
+          <Toolbar compact noImages={noImages} />
         </div>
       ) : (
         // Toolbar and text share one bordered box.
         <div className="rounded-lg border border-input bg-background transition-colors focus-within:border-ring">
           <div className="border-b border-border">
-            <Toolbar compact={false} />
+            <Toolbar compact={false} noImages={noImages} />
           </div>
           <PlateContent className="min-h-40 px-3 py-2.5 text-sm outline-none" placeholder={placeholder} />
         </div>
@@ -63,7 +66,7 @@ export function QuestionEditor({
 }
 
 /** useListToolbarButtonState/useEditorRef need the Plate store from context — must render as a child of <Plate>, not alongside it. */
-function Toolbar({ compact }: { compact: boolean }) {
+function Toolbar({ compact, noImages }: { compact: boolean; noImages: boolean }) {
   const editor = useEditorRef();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [formulaOpen, setFormulaOpen] = useState(false);
@@ -112,6 +115,8 @@ function Toolbar({ compact }: { compact: boolean }) {
         onOpenChange={setFormulaOpen}
         onInsert={(latex) => insertInlineEquation(editor, latex)}
       />
+      {!noImages && (
+        <>
       <Button
         size="icon"
         variant="ghost"
@@ -131,6 +136,8 @@ function Toolbar({ compact }: { compact: boolean }) {
           e.target.value = "";
         }}
       />
+        </>
+      )}
     </div>
   );
 }

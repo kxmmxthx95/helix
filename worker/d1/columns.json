@@ -4833,5 +4833,72 @@
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
+ ],
+ "teaching_docs": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "lesson_id",
+   "kind": "text"
+  },
+  {
+   "col": "topic_id",
+   "kind": "text"
+  },
+  {
+   "col": "version",
+   "kind": "int",
+   "default": "1"
+  },
+  {
+   "col": "updated_by",
+   "kind": "text"
+  },
+  {
+   "col": "created_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "updated_at",
+   "kind": "ts",
+   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  }
+ ],
+ "teaching_doc_pages": [
+  {
+   "col": "id",
+   "kind": "text",
+   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
+  },
+  {
+   "col": "doc_id",
+   "kind": "text"
+  },
+  {
+   "col": "template_id",
+   "kind": "text"
+  },
+  {
+   "col": "sort_order",
+   "kind": "int"
+  }
+ ],
+ "teaching_doc_blocks": [
+  {
+   "col": "page_id",
+   "kind": "text"
+  },
+  {
+   "col": "slot_id",
+   "kind": "text"
+  },
+  {
+   "col": "body",
+   "kind": "text"
+  }
  ]
 }
