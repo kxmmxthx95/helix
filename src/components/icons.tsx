@@ -57,6 +57,7 @@ import LinkOutline from "react-ionicons/lib/LinkOutline";
 import PricetagOutline from "react-ionicons/lib/PricetagOutline";
 import UnlinkOutline from "react-ionicons/lib/UnlinkOutline";
 import SquareOutline from "react-ionicons/lib/SquareOutline";
+import MicOutline from "react-ionicons/lib/MicOutline";
 import PrintOutline from "react-ionicons/lib/PrintOutline";
 import RestaurantOutline from "react-ionicons/lib/RestaurantOutline";
 import EllipsisHorizontal from "react-ionicons/lib/EllipsisHorizontal";
@@ -284,6 +285,7 @@ export const LinkIcon = wrap(LinkOutline);
 export const PricetagIcon = wrap(PricetagOutline);
 export const UnlinkIcon = wrap(UnlinkOutline);
 export const SquareIcon = wrap(SquareOutline);
+export const MicIcon = wrap(MicOutline);
 export const RestaurantIcon = wrap(RestaurantOutline);
 export const MoreIcon = wrap(EllipsisHorizontal);
 

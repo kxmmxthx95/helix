@@ -39,4 +39,5 @@ export const SECTION_TONE: Record<string, string> = {
   สนับสนุน: "bg-gradient-to-b from-pink-400 to-pink-600",
   สอบและแบบฝึกหัด: "bg-gradient-to-b from-indigo-400 to-indigo-600",
   เกม: "bg-gradient-to-b from-fuchsia-400 to-fuchsia-600",
+  เครื่องมือ: "bg-gradient-to-b from-teal-400 to-teal-600",
 };
