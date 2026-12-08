@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPlace, DEFAULT_TEMPLATES, findSpot, GALLERY_TEMPLATES, inGrid, overlaps } from "./docTemplates";
+import { canPlace, DEFAULT_TEMPLATES, findSpot, GALLERY_TEMPLATES, MATH_TEMPLATES, inGrid, overlaps, starterBlocks } from "./docTemplates";
 
 describe("docTemplates grid", () => {
   it("touching boxes do not overlap, crossing ones do", () => {
@@ -18,11 +18,27 @@ describe("docTemplates grid", () => {
     expect(GALLERY_TEMPLATES).toHaveLength(31);
     expect(new Set(GALLERY_TEMPLATES.map((t) => t.name)).size).toBe(31);
     expect(new Set(GALLERY_TEMPLATES.map((t) => JSON.stringify(t.slots))).size).toBe(31);
-    for (const { name, slots } of GALLERY_TEMPLATES) {
+  });
+  it("fits every general and math gallery layout on the page without overlaps", () => {
+    for (const { name, slots } of [...GALLERY_TEMPLATES, ...MATH_TEMPLATES]) {
       slots.forEach((slot, index) => {
         expect(canPlace(slot, slots.filter((_, other) => other !== index)), name).toBe(true);
       });
     }
+  });
+  it("seeds math pages with editable numeric prompts and leaves blank layouts empty", () => {
+    for (const { slots } of MATH_TEMPLATES) {
+      const blocks = starterBlocks(slots.map((slot, i) => ({ ...slot, id: String(i) })));
+      expect(Object.values(blocks).join(" ")).toMatch(/\d/);
+    }
+    const slots = MATH_TEMPLATES[2]!.slots.map((slot, i) => ({ ...slot, id: String(i) }));
+    const blocks = starterBlocks(slots);
+    expect(blocks["1"]).toBeUndefined();
+    expect(JSON.parse(blocks["2"]!)).toEqual([
+      { type: "p", children: [{ text: "วิธีทำ" }] },
+      { type: "p", children: [{ text: "ตอบ __________ ตารางเซนติเมตร" }] },
+    ]);
+    expect(starterBlocks(DEFAULT_TEMPLATES[0]!.slots.map((slot, i) => ({ ...slot, id: String(i) })))).toEqual({});
   });
   it("findSpot skips taken cells and returns null on a full page", () => {
     expect(findSpot([{ col: 0, row: 0, w: 12, h: 3 }], 4, 3)).toEqual({ col: 0, row: 3, w: 4, h: 3 });

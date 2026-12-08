@@ -5,7 +5,7 @@ export const GRID_COLS = 12;
 export const GRID_ROWS = 16;
 
 export type Box = { col: number; row: number; w: number; h: number };
-export type SlotDraft = Box & { kind: DocSlotKind };
+export type SlotDraft = Box & { kind: DocSlotKind; starter_text?: string | null };
 
 export const inGrid = (b: Box) => b.col >= 0 && b.row >= 0 && b.w >= 1 && b.h >= 1 && b.col + b.w <= GRID_COLS && b.row + b.h <= GRID_ROWS;
 export const overlaps = (a: Box, b: Box) => a.col < b.col + b.w && b.col < a.col + a.w && a.row < b.row + b.h && b.row < a.row + a.h;
@@ -27,6 +27,52 @@ function pageLayout(name: string, images: SlotBounds[], text: SlotBounds[]) {
   const slots = (kind: DocSlotKind, bounds: SlotBounds[]): SlotDraft[] =>
     bounds.map(([col, row, w, h]) => ({ kind, col, row, w, h }));
   return { name, slots: [...slots("image", images), ...slots("content", text)] };
+}
+
+export const MATH_TEMPLATES = [
+  {
+    name: "โจทย์แสดงวิธีทำ (สมการ)",
+    slots: [
+      { kind: "content", col: 0, row: 0, w: 12, h: 5, starter_text: "1. จงหาค่า x จากสมการ 3x + 7 = 25 และตรวจคำตอบโดยแทนค่า x ในสมการเดิม" },
+      { kind: "content", col: 0, row: 6, w: 12, h: 7, starter_text: "วิธีทำ" },
+      { kind: "content", col: 0, row: 14, w: 12, h: 2, starter_text: "ตอบ x = __________" },
+    ],
+  },
+  {
+    name: "แบบฝึกหัดข้อสั้น 4 ข้อ (จำนวน)",
+    slots: [
+      { kind: "content", col: 0, row: 0, w: 12, h: 2, starter_text: "จงหาคำตอบของแต่ละข้อ" },
+      { kind: "content", col: 0, row: 3, w: 6, h: 6, starter_text: "1. 36 + 48 = __________" },
+      { kind: "content", col: 6, row: 3, w: 6, h: 6, starter_text: "2. 125 − 67 = __________" },
+      { kind: "content", col: 0, row: 10, w: 6, h: 6, starter_text: "3. 7 × 12 = __________" },
+      { kind: "content", col: 6, row: 10, w: 6, h: 6, starter_text: "4. 96 ÷ 8 = __________" },
+    ],
+  },
+  {
+    name: "โจทย์เรขาคณิตพร้อมช่องรูป (พื้นที่)",
+    slots: [
+      { kind: "content", col: 0, row: 0, w: 7, h: 8, starter_text: "1. รูปสามเหลี่ยมมีฐานยาว 12 ซม. และสูง 7 ซม. จงหาพื้นที่ของรูปสามเหลี่ยม" },
+      { kind: "image", col: 7, row: 0, w: 5, h: 8 },
+      { kind: "content", col: 0, row: 9, w: 12, h: 7, starter_text: "วิธีทำ\nตอบ __________ ตารางเซนติเมตร" },
+    ],
+  },
+  {
+    name: "โจทย์อ่านข้อมูล (จำนวนหนังสือ)",
+    slots: [
+      { kind: "content", col: 0, row: 0, w: 12, h: 3, starter_text: "จำนวนหนังสือที่นักเรียนยืมจากห้องสมุดในแต่ละวัน" },
+      { kind: "content", col: 0, row: 4, w: 12, h: 5, starter_text: "วันจันทร์ 18 เล่ม\nวันอังคาร 24 เล่ม\nวันพุธ 15 เล่ม" },
+      { kind: "content", col: 0, row: 10, w: 12, h: 6, starter_text: "1. ทั้ง 3 วันมีการยืมหนังสือรวมกี่เล่ม\n2. วันอังคารยืมมากกว่าวันพุธกี่เล่ม" },
+    ],
+  },
+] satisfies { name: string; slots: SlotDraft[] }[];
+
+/** Fill a new page with editable rich-text paragraphs from its content slots. */
+export function starterBlocks(slots: (SlotDraft & { id: string })[]): Record<string, string> {
+  return Object.fromEntries(slots.flatMap(({ id, kind, starter_text }) =>
+    kind === "content" && starter_text
+      ? [[id, JSON.stringify(starter_text.split("\n").map((text) => ({ type: "p", children: [{ text }] })))]]
+      : [],
+  ));
 }
 
 // Layouts follow the reference in reading order, fitted to the existing page grid.

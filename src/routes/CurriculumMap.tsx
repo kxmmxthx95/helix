@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { AppsIcon, BookIcon, CheckboxIcon, ChevronForward, ClipboardIcon, CopyIcon, DocumentTextIcon, GripIcon, LibraryIcon, ListIcon, PaletteIcon, Plus, PricetagIcon, PrintIcon, Search, SquareIcon, Upload, X } from "@/components/icons";
 import { ImportPlanSheet } from "@/components/ImportPlanSheet";
@@ -65,18 +65,22 @@ const errorText = (err: unknown, fallback: string) =>
       ? err.message
       : fallback;
 
-export function CurriculumMap() {
+/** `docs`: the teaching-documents entry (เอกสารการสอน): same browser, read-only, rows open the document, and the open subject / grade live in the URL so Back from a document returns to them. */
+export function CurriculumMap({ docs = false }: { docs?: boolean } = {}) {
   const { profile: me } = useAuth();
   const { data: departments = [] } = useDepartments();
   const [pickedDept, setPickedDept] = useState("");
-  const [openId, setOpenId] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [localOpen, setLocalOpen] = useState("");
+  const openId = docs ? (params.get("subject") ?? "") : localOpen;
+  const setOpenId = (id: string) => (docs ? setParams(id ? { subject: id } : {}) : setLocalOpen(id));
 
   if (!me || !(me.roles.some((r) => ["teacher", "staff", "super_admin", "director", "dept_head", "dept_director"].includes(r)))) {
     return <Card className="text-sm text-muted-foreground">ไม่มีสิทธิ์เข้าถึงเมนูนี้</Card>;
   }
   const orgWide = isOrgWide(me.roles);
   const departmentId = orgWide ? pickedDept : (me.department_id ?? "");
-  const mayEdit = canManageAcademic(me.roles);
+  const mayEdit = !docs && canManageAcademic(me.roles);
 
   return (
     <div className="page-fill gap-5">
@@ -108,6 +112,9 @@ export function CurriculumMap() {
           mayEdit={mayEdit}
           openId={openId}
           onOpen={setOpenId}
+          docMode={docs}
+          grade={docs ? (params.get("grade") ?? "") : undefined}
+          onGrade={docs ? (g) => setParams({ subject: openId, grade: g }, { replace: true }) : undefined}
         />
       )}
     </div>
@@ -119,17 +126,23 @@ function PlanBoard({
   mayEdit,
   openId,
   onOpen,
+  docMode,
+  grade,
+  onGrade,
 }: {
   departmentId: string;
   mayEdit: boolean;
   openId: string;
   onOpen: (id: string) => void;
+  docMode: boolean;
+  grade?: string;
+  onGrade?: (id: string) => void;
 }) {
   const { data: subjects = [], isLoading } = usePlanSubjects(departmentId);
   const { data: grades = [] } = useGradeLevels(departmentId);
   const open = subjects.find((s) => s.id === openId);
 
-  if (open) return <SubjectPlan subject={open} grades={grades} mayEdit={mayEdit} onBack={() => onOpen("")} />;
+  if (open) return <SubjectPlan subject={open} grades={grades} mayEdit={mayEdit} onBack={() => onOpen("")} docMode={docMode} gradeId={grade} onGrade={onGrade} />;
   if (isLoading) return <Skeleton className="h-40 w-full" />;
   return <SubjectList departmentId={departmentId} subjects={subjects} grades={grades} mayEdit={mayEdit} onOpen={onOpen} />;
 }
@@ -332,14 +345,22 @@ function SubjectPlan({
   grades,
   mayEdit,
   onBack,
+  docMode = false,
+  gradeId,
+  onGrade,
 }: {
   subject: PlanSubjectSummary;
   grades: GradeLevel[];
   mayEdit: boolean;
   onBack: () => void;
+  docMode?: boolean;
+  gradeId?: string;
+  onGrade?: (id: string) => void;
 }) {
   const { data: lessons = [], isLoading } = usePlanOutline(subject.id);
-  const [pickedGrade, setPickedGrade] = useState("");
+  const [localGrade, setLocalGrade] = useState("");
+  const pickedGrade = onGrade ? (gradeId ?? "") : localGrade;
+  const setPickedGrade = onGrade ?? setLocalGrade;
   const [styling, setStyling] = useState(false);
   const rename = useRenamePlanSubject();
   const remove = useDeletePlanSubject();
@@ -444,6 +465,7 @@ function SubjectPlan({
                 return { gradeLevelId: g.id, label: gradeShortLabel(g.code), sortOrder: there.length, names: there.map((l) => l.name.trim().toLowerCase()) };
               })}
             mayEdit={mayEdit}
+            docMode={docMode}
           />
         </>
       )}
@@ -459,6 +481,7 @@ function GradeSection({
   lessons,
   copyTargets,
   mayEdit,
+  docMode,
 }: {
   subjectId: string;
   subjectName: string;
@@ -467,6 +490,7 @@ function GradeSection({
   lessons: PlanLessonNode[];
   copyTargets: CopyTarget[];
   mayEdit: boolean;
+  docMode: boolean;
 }) {
   const [name, setName] = useState("");
   const create = useCreatePlanLesson();
@@ -495,6 +519,7 @@ function GradeSection({
           subjectId={subjectId}
           copyTargets={copyTargets}
           mayEdit={mayEdit}
+          docMode={docMode}
         />
       ))}
       {mayEdit && (
@@ -633,6 +658,7 @@ function LessonCard({
   subjectId,
   copyTargets,
   mayEdit,
+  docMode,
 }: {
   lesson: PlanLessonNode;
   index: number;
@@ -642,6 +668,7 @@ function LessonCard({
   subjectId: string;
   copyTargets: CopyTarget[];
   mayEdit: boolean;
+  docMode: boolean;
 }) {
   const [title, setTitle] = useState("");
   const { data: docs } = useDocStatus(lesson.id);
@@ -707,7 +734,11 @@ function LessonCard({
         </span>
         <LibraryIcon className="h-5 w-5 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-bold">{lesson.name}</div>
+          {docMode ? (
+            <Link to={`/teaching-docs/${lesson.id}`} className="block truncate text-sm font-bold hover:text-accent hover:underline">{lesson.name}</Link>
+          ) : (
+            <div className="truncate text-sm font-bold">{lesson.name}</div>
+          )}
           {lesson.tags.length > 0 && (
             <ul className="mt-1 flex flex-wrap gap-1">
               {lesson.tags.map(({ linkId, subject }) => (
@@ -736,16 +767,18 @@ function LessonCard({
           <DocumentTextIcon className="h-3 w-3" />
           {docs?.lesson && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-success" />}
         </Link>
-        <Button
-          className="active:scale-100"
-          size="icon"
-          variant="ghost"
-          aria-label={`พิมพ์ PDF บทเรียน ${lesson.name}`}
-          disabled={printing}
-          onClick={printPdf}
-        >
-          <PrintIcon className="h-3 w-3" />
-        </Button>
+        {!docMode && (
+          <Button
+            className="active:scale-100"
+            size="icon"
+            variant="ghost"
+            aria-label={`พิมพ์ PDF บทเรียน ${lesson.name}`}
+            disabled={printing}
+            onClick={printPdf}
+          >
+            <PrintIcon className="h-3 w-3" />
+          </Button>
+        )}
         {mayEdit && copyTargets.length > 0 && (
           <Button
             className="active:scale-100"
@@ -817,6 +850,7 @@ function LessonCard({
               hasDoc={docs?.topics.has(t.id) ?? false}
               label={`${index + 1}.${i + 1}`}
               mayEdit={mayEdit}
+              docMode={docMode}
               onRename={(name) => renameTopic.mutate({ id: t.id, name })}
               onDelete={() => {
                 if (confirm(`ลบหัวข้อ "${t.name}"?`)) removeTopic.mutate(t.id, { onError: (err) => toast(errorText(err, "ลบไม่สำเร็จ"), "error") });
@@ -859,6 +893,7 @@ function TopicRow({
   topic,
   label,
   mayEdit,
+  docMode,
   hasDoc,
   onRename,
   onDelete,
@@ -875,6 +910,7 @@ function TopicRow({
   topic: PlanTopicNode;
   label: string;
   mayEdit: boolean;
+  docMode: boolean;
   hasDoc: boolean;
   onRename: (name: string) => void;
   onDelete: () => void;
@@ -906,7 +942,11 @@ function TopicRow({
           </span>
         )}
         <span className="w-9 shrink-0 text-left tabular-nums text-muted-foreground">{label}</span>
-        <span className="min-w-0 flex-1 truncate">{topic.name}</span>
+        {docMode ? (
+          <Link to={`/teaching-docs/${topic.lesson_id}?topic=${topic.id}`} className="min-w-0 flex-1 truncate hover:text-accent hover:underline">{topic.name}</Link>
+        ) : (
+          <span className="min-w-0 flex-1 truncate">{topic.name}</span>
+        )}
         <Link to={`/teaching-docs/${topic.lesson_id}?topic=${topic.id}`} aria-label={`เอกสารการสอนหัวข้อ ${topic.name}${hasDoc ? " (มีเอกสารแล้ว)" : ""}`} className={cn("shrink-0 hover:text-foreground", hasDoc ? "text-accent" : "text-muted-foreground")}><DocumentTextIcon className="h-3.5 w-3.5" /></Link>
         {mayEdit && (
           <>

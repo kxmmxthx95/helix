@@ -59,6 +59,14 @@ describe("document templates through the write API", () => {
     expect(count("doc_template_slots")).toBe(1);
   });
 
+  it("stores numeric starter text on content slots only", async () => {
+    await write("head", tpl);
+    const values = { template_id: "t1", col: 0, row: 0, w: 12, h: 5, starter_text: "3x + 7 = 25" };
+    expect(await write("head", { op: "insert", table: "doc_template_slots", values: { ...values, kind: "image" } })).not.toBe(200);
+    expect(await write("head", { op: "insert", table: "doc_template_slots", values: { ...values, kind: "content", id: "slot" } })).toBe(200);
+    expect(raw.prepare("SELECT starter_text FROM doc_template_slots WHERE id = 'slot'").get()).toEqual({ starter_text: values.starter_text });
+  });
+
   it("only the director edits the school-wide style", async () => {
     const edit = { op: "update", table: "doc_style", values: { accent: "#ff0000" }, filters: [{ col: "id", op: "eq", val: 1 }] } as const;
     const accent = () => (raw.prepare("SELECT accent a FROM doc_style").get() as { a: string }).a;

@@ -1241,7 +1241,7 @@ export type DocSlotKind = "content" | "image";
 export type DocStyle = { id: 1; font: "Sarabun" | "Noto Sans Thai" | "Noto Serif Thai"; accent: string; header_note: string; updated_at: string };
 export type DocTemplate = { id: string; name: string; sort_order: number; created_at: string };
 /** One box on the 12-column x 16-row page grid. */
-export type DocTemplateSlot = { id: string; template_id: string; kind: DocSlotKind; col: number; row: number; w: number; h: number; created_at: string };
+export type DocTemplateSlot = { id: string; template_id: string; kind: DocSlotKind; col: number; row: number; w: number; h: number; starter_text: string | null; created_at: string };
 export type SportsEventKind = "individual" | "team";
 export type SportsEvent = {
   id: string;
@@ -1842,7 +1842,7 @@ export type Database = {
       external_teachers: Table<ExternalTeacher, InsertOf<ExternalTeacher, "id" | "created_at" | "updated_at">>;
       doc_style: Table<DocStyle>;
       doc_templates: Table<DocTemplate, InsertOf<DocTemplate, "id" | "created_at" | "sort_order">>;
-      doc_template_slots: Table<DocTemplateSlot, InsertOf<DocTemplateSlot, "id" | "created_at">>;
+      doc_template_slots: Table<DocTemplateSlot, InsertOf<DocTemplateSlot, "id" | "created_at" | "starter_text">>;
       sports_days: Table<SportsDay, InsertOf<SportsDay, "id" | "created_at" | "event_date">>;
       sports_colors: Table<SportsColor, InsertOf<SportsColor, "id" | "created_at">>;
       sports_color_members: Table<SportsColorMember, InsertOf<SportsColorMember, "created_at">>;

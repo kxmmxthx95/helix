@@ -33,7 +33,7 @@ async function insertTemplate(name: string, sortOrder: number, slots: SlotDraft[
   if (error) throw error;
   const id = (data as { id: string }).id;
   if (!slots.length) return id;
-  const { error: e2 } = await supabase.from("doc_template_slots").insert(slots.map((s) => ({ template_id: id, kind: s.kind, col: s.col, row: s.row, w: s.w, h: s.h })));
+  const { error: e2 } = await supabase.from("doc_template_slots").insert(slots.map((s) => ({ template_id: id, kind: s.kind, col: s.col, row: s.row, w: s.w, h: s.h, starter_text: s.starter_text ?? null })));
   if (e2) throw e2;
   return id;
 }
@@ -80,7 +80,8 @@ export const useSaveSlots = () =>
     }
     for (const s of next) {
       const { id, ...box } = s;
-      const { error } = id ? await supabase.from("doc_template_slots").update(box).eq("id", id) : await supabase.from("doc_template_slots").insert({ template_id: templateId, ...box });
+      const values = s.kind === "image" ? { ...box, starter_text: null } : box;
+      const { error } = id ? await supabase.from("doc_template_slots").update(values).eq("id", id) : await supabase.from("doc_template_slots").insert({ template_id: templateId, ...values });
       if (error) throw error;
     }
   });
