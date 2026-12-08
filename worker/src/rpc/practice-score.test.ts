@@ -256,6 +256,18 @@ describe("scored attempts (student)", () => {
     expect((await rpc("practice_score_students", stu, { p_config_id: cfg })).ok).toBe(false); // classmates never see results
   });
 
+  it("the teacher-home overview counts submitted / doing per set, only for the caller's own, hiding sets closed over 7 days", async () => {
+    const OV = { p_academic_year: 2569, p_term: 1 };
+    expect((await rpc("practice_score_overview", teacher, OV)).data).toMatchObject([{ id: cfg, total: 1, done: 0, passed: 0, doing: 0 }]);
+    const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    expect((await rpc("practice_score_overview", teacher, OV)).data[0]).toMatchObject({ done: 0, doing: 1 });
+    await rpc("submit_practice_attempt", stu, { p_attempt_id: a.id });
+    expect((await rpc("practice_score_overview", teacher, OV)).data[0]).toMatchObject({ done: 1, doing: 0 });
+    expect((await rpc("practice_score_overview", outsider, OV)).data).toEqual([]);
+    run("UPDATE practice_score_configs SET closes_at = ?", day(-24 * 8));
+    expect((await rpc("practice_score_overview", teacher, OV)).data).toEqual([]);
+  });
+
   describe("time limit", () => {
     const timed = (extra: object = {}) => rpc("practice_score_save", teacher, { ...SAVE, p_duration_minutes: 20, ...extra });
 

@@ -287,6 +287,34 @@ export const practiceScore: Record<string, Rpc> = {
          FROM practice_attempts a WHERE a.config_id = ? GROUP BY a.student_id`, s(c, "p_config_id"));
   },
 
+  /**
+   * The caller's own scored sets for the teacher-home report: every set open now or closed within the last 7 days, over the caller's teaching
+   * assignments of one year (and term, when given), with how many students of the room have submitted / passed / have a try open.
+   */
+  async practice_score_overview(c) {
+    const year = int(c, "p_academic_year", 2400, 2700, "ปีการศึกษาไม่ถูกต้อง");
+    const term = optInt(c, "p_term", 1, 3, "ภาคเรียนไม่ถูกต้อง");
+    const mine = await c.all<{ id: string }>(`SELECT id FROM teaching_assignments WHERE teacher_id = ?`, c.who.uid);
+    for (const a of mine) await finalizeExpired(c, { assignmentId: a.id });
+    return c.all(
+      `SELECT cfg.id, cfg.teaching_assignment_id, ta.classroom_id, ta.academic_year, ta.subject_id, cfg.opens_at, cfg.closes_at, cfg.pass_pct, si.max_score,
+              COALESCE((SELECT name FROM plan_topics WHERE id = ps.topic_id), ps.title) AS title,
+              (SELECT COUNT(DISTINCT e.student_id) FROM student_classroom_enrollments e WHERE e.classroom_id = ta.classroom_id AND e.academic_year = ta.academic_year) AS total,
+              (SELECT COUNT(*) FROM (SELECT a.student_id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'submitted' GROUP BY a.student_id)) AS done,
+              (SELECT COUNT(*) FROM (SELECT a.student_id FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'submitted' AND a.max_score > 0
+                 GROUP BY a.student_id HAVING MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) >= cfg.pass_pct)) AS passed,
+              (SELECT COUNT(DISTINCT a.student_id) FROM practice_attempts a WHERE a.config_id = cfg.id AND a.status = 'in_progress'
+                  AND NOT EXISTS (SELECT 1 FROM practice_attempts b WHERE b.config_id = cfg.id AND b.student_id = a.student_id AND b.status = 'submitted')) AS doing
+         FROM practice_score_configs cfg
+         JOIN teaching_assignments ta ON ta.id = cfg.teaching_assignment_id
+         JOIN score_items si ON si.id = cfg.score_item_id
+         JOIN practice_sets ps ON ps.id = cfg.set_id
+        WHERE ta.teacher_id = ?1 AND ta.academic_year = ?2 AND (?3 IS NULL OR ta.term IS NULL OR ta.term = ?3)
+          AND (cfg.opens_at IS NULL OR cfg.opens_at <= ${NOW})
+          AND (cfg.closes_at IS NULL OR cfg.closes_at >= strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days'))`,
+      c.who.uid, year, term);
+  },
+
   /** What the caller (a student) can score on: their room's configs with today's usage, the open attempt, and their best. Empty for anyone else (parents). */
   async practice_score_mine(c) {
     const st = await myStudent(c);
