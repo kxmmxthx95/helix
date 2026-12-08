@@ -213,7 +213,12 @@ export function TeachingPlanCalendar() {
   const gradeOf = (a: TeachingAssignment) => classrooms.find((c) => c.id === a.classroom_id)?.grade_level_id;
   const mine = planIds(assignment.subject_id);
   const mates = myAssignments.filter(
-    (a) => a.id !== assignment.id && gradeOf(a) === gradeOf(assignment) && planIds(a.subject_id).some((id) => mine.includes(id)),
+    (a) =>
+      a.id !== assignment.id &&
+      a.academic_year === assignment.academic_year &&
+      a.term === assignment.term &&
+      gradeOf(a) === gradeOf(assignment) &&
+      planIds(a.subject_id).some((id) => mine.includes(id)),
   );
   const readOnly = assignment.teacher_id !== me.id;
   const look = lookOf(assignment);
@@ -567,6 +572,10 @@ function MergePlanSheet({
 }) {
   const toast = useToast();
   const link = useSetPlanLink();
+  const mateIds = useMemo(() => mates.map((m) => m.id), [mates]);
+  const { data: mateEntries, isSuccess } = useScheduleEntriesForAssignments(mateIds);
+  // Rooms with no period in the timetable get no copied topics; flagged so the teacher knows (only once entries have loaded).
+  const unscheduled = (id: string) => isSuccess && !mateEntries.some((e) => e.teaching_assignment_id === id);
   const [on, setOn] = useState<Set<string>>(
     () => new Set(mates.filter((m) => source.plan_group_id && m.plan_group_id === source.plan_group_id).map((m) => m.id)),
   );
@@ -576,7 +585,12 @@ function MergePlanSheet({
       { source: source.id, mates: [...on] },
       {
         onSuccess: ([r]) => {
-          toast(on.size === 0 ? "เลิกรวมแผนแล้ว" : `รวมแผนแล้ว${r && r.copied > 0 ? `: คัดลอก ${r.copied} หัวข้อ` : ""}`);
+          const none = [...on].filter(unscheduled).length;
+          toast(
+            on.size === 0
+              ? "เลิกรวมแผนแล้ว"
+              : `รวมแผนแล้ว${r && r.copied > 0 ? `: คัดลอก ${r.copied} หัวข้อ` : ""}${none > 0 ? ` (${none} วิชายังไม่มีในตารางสอน: ลงตารางสอนแล้วเปิดรวมแผนใหม่เพื่อคัดลอกแผน)` : ""}`,
+          );
           onClose();
         },
         onError: (e) => toast(e instanceof Error ? e.message : "รวมแผนไม่สำเร็จ", "error"),
@@ -616,6 +630,7 @@ function MergePlanSheet({
                     <p className="truncate font-medium">{info.name}</p>
                     <p className="text-xs text-muted-foreground">
                       <span className="tabular-nums">{info.code}</span> · {info.grade}/{info.room}
+                      {unscheduled(m.id) && <span className="ml-1.5 text-warning">· ยังไม่มีในตารางสอน</span>}
                     </p>
                   </div>
                   <Switch
