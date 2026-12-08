@@ -23,17 +23,19 @@ export function useDocTemplates(areaId: string | null) {
   });
 }
 
-function useInvalidating<V>(fn: (v: V) => Promise<void>) {
+function useInvalidating<V, R = void>(fn: (v: V) => Promise<R>) {
   const qc = useQueryClient();
   return useMutation({ mutationFn: fn, onSettled: () => void qc.invalidateQueries({ queryKey: KEY }) });
 }
 
-async function insertTemplate(areaId: string, name: string, sortOrder: number, slots: SlotDraft[]) {
+async function insertTemplate(areaId: string, name: string, sortOrder: number, slots: SlotDraft[]): Promise<string> {
   const { data, error } = await supabase.from("doc_templates").insert({ learning_area_id: areaId, name, sort_order: sortOrder }).select("id").single();
   if (error) throw error;
-  if (!slots.length) return;
-  const { error: e2 } = await supabase.from("doc_template_slots").insert(slots.map((s) => ({ template_id: (data as { id: string }).id, kind: s.kind, col: s.col, row: s.row, w: s.w, h: s.h })));
+  const id = (data as { id: string }).id;
+  if (!slots.length) return id;
+  const { error: e2 } = await supabase.from("doc_template_slots").insert(slots.map((s) => ({ template_id: id, kind: s.kind, col: s.col, row: s.row, w: s.w, h: s.h })));
   if (e2) throw e2;
+  return id;
 }
 
 /** Adds the five starter templates after the existing ones; a name already in the area is skipped (unique per area). */
@@ -46,6 +48,15 @@ export const useAddDefaultTemplates = () =>
 
 export const useCreateTemplate = () =>
   useInvalidating(async ({ areaId, name, sortOrder }: { areaId: string; name: string; sortOrder: number }) => insertTemplate(areaId, name, sortOrder, [{ kind: "content", col: 0, row: 0, w: 12, h: 16 }]));
+
+/** Copies a template with its slots under a free name ("… (สำเนา)", "… (สำเนา 2)"); resolves to the new id. */
+export const useDuplicateTemplate = () =>
+  useInvalidating(async ({ source, existing }: { source: DocTemplateRow; existing: DocTemplateRow[] }) => {
+    const have = new Set(existing.map((t) => t.name));
+    let name = `${source.name} (สำเนา)`;
+    for (let n = 2; have.has(name); n++) name = `${source.name} (สำเนา ${n})`;
+    return insertTemplate(source.learning_area_id, name, existing.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1, source.slots);
+  });
 
 export const useRenameTemplate = () =>
   useInvalidating(async ({ id, name }: { id: string; name: string }) => {
