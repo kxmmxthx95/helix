@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useClassroomRoster } from "@/hooks/useAttendance";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AppsIcon, ChevronForward, CopyIcon, ListIcon, PencilIcon, TrashIcon } from "@/components/icons";
@@ -87,13 +87,13 @@ function BudgetField({ assignment, count }: { assignment: TeachingAssignment; co
         min={0}
         step="any"
         inputMode="decimal"
-        className="h-8 w-24"
+        className="ui-control-compact h-8 w-24 text-[13px]"
         placeholder="ไม่กำหนด"
         value={v}
         onChange={(e) => setV(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && dirty && submit()}
       />
-      {dirty && <Button size="sm" onClick={submit} disabled={save.isPending}>บันทึก</Button>}
+      {dirty && <Button size="sm" className="ui-control-compact h-8" onClick={submit} disabled={save.isPending}>บันทึก</Button>}
       {current != null && !dirty && count > 0 && (
         <span className="text-[11px] tabular-nums text-muted-foreground">นับ {count} หัวข้อ · หัวข้อละ ~{(current / count).toFixed(2)} แต้ม</span>
       )}
@@ -131,6 +131,15 @@ export function PracticeScoreTab({
   const [lessonBulk, setLessonBulk] = useState<{ name: string; topics: PlanPracticeTopic[] } | null>(null);
   const [view, setViewState] = useState<"card" | "table">(() => (localStorage.getItem(VIEW_KEY) === "table" ? "table" : "card"));
   const setView = (v: "card" | "table") => { setViewState(v); localStorage.setItem(VIEW_KEY, v); };
+  // Phones only get the card view; the table and its toggle are desktop-only (lg).
+  const [isDesktop, setIsDesktop] = useState(() => window.matchMedia("(min-width: 1024px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const on = () => setIsDesktop(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const cardView = view === "card" || !isDesktop;
 
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   if (error || rowsError) return <EmptyState title="โหลดไม่สำเร็จ" description={(error ?? rowsError)!.message} />;
@@ -199,11 +208,11 @@ export function PracticeScoreTab({
       <div className="flex flex-wrap items-center justify-end gap-2">
         <BudgetField key={assignment.practice_budget ?? "none"} assignment={assignment} count={everyTopic.filter((t) => cfgOf(t) && !hiddenTopics?.has(t.id)).length} />
         {todo.length > 0 && (
-          <Button size="sm" variant="outline" onClick={() => setBulkOpen(true)}>
+          <Button size="sm" variant="outline" className="ui-control-compact h-8" onClick={() => setBulkOpen(true)}>
             ตั้งเก็บคะแนนทั้งหมด
           </Button>
         )}
-        <div role="group" aria-label="มุมมองรายการ" className="inline-flex h-8 items-center gap-0.5 rounded-[9px] bg-secondary p-0.5">
+        <div role="group" aria-label="มุมมองรายการ" className="hidden h-8 lg:inline-flex items-center gap-0.5 rounded-[9px] bg-secondary p-0.5">
           {([["card", "การ์ด", AppsIcon], ["table", "ตาราง", ListIcon]] as const).map(([v, label, Icon]) => (
             <button
               key={v}
@@ -222,7 +231,7 @@ export function PracticeScoreTab({
           ))}
         </div>
       </div>
-      {view === "card" ? all.map((lesson) => {
+      {cardView ? all.map((lesson) => {
         const idx = all.findIndex((l) => l.id === lesson.id);
         const full = all[idx]!.topics;
         const done = full.filter((t) => cfgOf(t)).length;
@@ -263,7 +272,7 @@ export function PracticeScoreTab({
                       {(() => {
                         const label = (
                           <>
-                            <span className="w-7 shrink-0 text-[12px] tabular-nums text-muted-foreground">{no}</span>
+                            <span className="w-10 shrink-0 text-[12px] tabular-nums text-muted-foreground">{no}</span>
                             <span className="min-w-0 flex-1">
                               <span className="block truncate text-[13px] font-medium">{t.name}</span>
                               <span className="mt-0.5 block text-[11px] tabular-nums text-muted-foreground">
@@ -281,8 +290,11 @@ export function PracticeScoreTab({
                           <div className="flex min-w-0 flex-1 basis-40 items-center">{label}</div>
                         );
                       })()}
-                      {topicSwitch(t)}
-                      {actions(t, row, w)}
+                      <div className="flex w-10 shrink-0 justify-center">{topicSwitch(t)}</div>
+                      <div className="flex w-[4.5rem] shrink-0 justify-end">
+                        {w && <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span>}
+                      </div>
+                      <div className="flex w-[6.5rem] shrink-0 items-center justify-end">{actions(t, row, w, false)}</div>
                     </li>
                   );
                 })}
