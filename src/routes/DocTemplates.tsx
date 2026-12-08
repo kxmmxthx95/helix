@@ -9,7 +9,7 @@ import { Button, Card, EmptyState, Field, Input, PageSpinner } from "@/component
 import { useSchoolSettings } from "@/hooks/useSettings";
 import { countSlotContent, useAddDefaultTemplates, useCreateTemplate, useDeleteTemplate, useDocStyle, useDocTemplates, useDuplicateTemplate, useRenameTemplate, useSaveDocStyle, useSaveSlots, type DocTemplateRow, type EditSlot } from "@/hooks/useDocTemplates";
 import type { DocSlotKind, DocStyle } from "@/lib/database.types";
-import { canPlace, findSpot, GALLERY_TEMPLATES, type Box } from "@/lib/docTemplates";
+import { canPlace, findSpot, GALLERY_TEMPLATES, MATH_TEMPLATES, type Box, type SlotDraft } from "@/lib/docTemplates";
 import { canManageAcademic } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -63,7 +63,7 @@ function Workspace({ frame }: { frame: DocFrameInfo }) {
   const dup = useDuplicateTemplate();
   const run = (p: Promise<unknown>) => p.catch((e) => toast(err(e), "error"));
   const sortOrder = templates.reduce((max, t) => Math.max(max, t.sort_order), -1) + 1;
-  const create = (layout?: (typeof GALLERY_TEMPLATES)[number]) => {
+  const create = (layout?: { name: string; slots: SlotDraft[] }) => {
     const base = layout?.name ?? "หน้าใหม่";
     const names = new Set(templates.map((t) => t.name));
     let name = layout ? base : `${base} ${sortOrder + 1}`;
@@ -89,14 +89,22 @@ function Workspace({ frame }: { frame: DocFrameInfo }) {
         <Card id="doc-template-gallery" className="space-y-3 p-4">
           <h2 className="text-[15px] font-semibold">คลังเทมเพลตหน้า</h2>
           <p className="text-[13px] text-muted-foreground">เลือกแบบเพื่อเพิ่มเป็นเทมเพลตของโรงเรียน ทุกกลุ่มสาระใช้ร่วมกัน</p>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {GALLERY_TEMPLATES.map((layout) => (
-              <button key={layout.name} type="button" disabled={adding} onClick={() => create(layout)} className="tappable flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-center text-[13px] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
-                <TemplateThumb slots={layout.slots} className="w-full max-w-28 ring-1 ring-slate-400" sketch />
-                <span>{layout.name}</span>
-              </button>
-            ))}
-          </div>
+          {([
+            ["โจทย์คณิตศาสตร์พร้อมตัวเลข", MATH_TEMPLATES],
+            ["รูปแบบจัดหน้าทั่วไป", GALLERY_TEMPLATES],
+          ] as const).map(([label, layouts]) => (
+            <section key={label} aria-label={label} className="space-y-2">
+              <h3 className="text-[13px] font-semibold">{label}</h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+                {layouts.map((layout) => (
+                  <button key={layout.name} type="button" disabled={adding} onClick={() => create(layout)} className="tappable flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-center text-[13px] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                    <TemplateThumb slots={layout.slots} className="w-full max-w-28 ring-1 ring-slate-400" sketch />
+                    <span>{layout.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
         </Card>
       )}
       {template && <div className="grid items-start gap-4 xl:grid-cols-[14.5rem_minmax(0,1fr)_19rem]">

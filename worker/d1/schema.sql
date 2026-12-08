@@ -93,6 +93,7 @@ CREATE TABLE doc_template_slots (
   w INTEGER NOT NULL CHECK (w >= 1),
   h INTEGER NOT NULL CHECK (h >= 1),
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  starter_text TEXT CHECK (starter_text IS NULL OR (kind = 'content' AND length(starter_text) <= 2000)),
   PRIMARY KEY (id),
   FOREIGN KEY (template_id) REFERENCES doc_templates(id) ON DELETE CASCADE,
   CHECK ((col + w <= 12)),

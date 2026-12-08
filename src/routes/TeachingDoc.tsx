@@ -13,6 +13,7 @@ import { useDocStyle, useDocTemplates } from "@/hooks/useDocTemplates";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
 import type { DocSlotKind } from "@/lib/database.types";
+import { starterBlocks } from "@/lib/docTemplates";
 import { canManageAcademic } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -68,7 +69,7 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
   const page = pages[sel];
   const overCount = Object.values(over).filter(Boolean).length;
 
-  const addPage = (templateId: string) => { change([...pages, { key: crypto.randomUUID(), template_id: templateId, blocks: {} }]); setSel(pages.length); };
+  const addPage = (templateId: string) => { change([...pages, { key: crypto.randomUUID(), template_id: templateId, blocks: starterBlocks(tpl(templateId)?.slots ?? []) }]); setSel(pages.length); };
   const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= pages.length) return; const next = [...pages]; [next[i], next[j]] = [next[j]!, next[i]!]; change(next); setSel(j); };
   const patch = (i: number, p: Partial<DocPageDraft>) => change(pages.map((x, k) => (k === i ? { ...x, ...p } : x)));
   const setBlock = (slotId: string, body: string) => page && patch(sel, { blocks: { ...page.blocks, [slotId]: body } });
