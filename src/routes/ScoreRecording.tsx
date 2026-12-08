@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
+import { ICON } from "@/lib/iconButton";
 import { ChevronBack, LinkIcon, PeopleIcon, PersonIcon, Plus, PrintIcon, Search, SettingsIcon } from "@/components/icons";
 import { PracticeScoreTab } from "@/components/PracticeScoreTab";
 import { ScoreSheetPrint } from "@/components/ScoreSheetPrint";
@@ -155,7 +156,7 @@ export function ScoreRecording() {
       {orgWide && departments.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Select
-            className="w-auto min-w-[10rem]"
+            className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 w-auto min-w-[10rem]"
             value={pickedDept}
             onChange={(e) => {
               setPickedDept(e.target.value);
@@ -200,26 +201,26 @@ export function ScoreRecording() {
       {departmentId && !selected && scoped.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 pt-1">
             <div className="relative min-w-[12rem] flex-[2]">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
-              <Input value={fSearch} onChange={(e) => setFSearch(e.target.value)} placeholder="ค้นหารหัสวิชา หรือชื่อวิชา" className="pl-9" type="search" aria-label="ค้นหาวิชา" />
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+              <Input value={fSearch} onChange={(e) => setFSearch(e.target.value)} placeholder="ค้นหารหัสวิชา หรือชื่อวิชา" className="ui-control-compact h-8 pl-9 text-[13px]" type="search" aria-label="ค้นหาวิชา" />
             </div>
-            <Select className="min-w-0 flex-1" value={fGrade} onChange={(e) => { setFGrade(e.target.value); setFRoom(""); }} aria-label="ชั้น" placeholder="ทุกชั้น">
+            <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fGrade} onChange={(e) => { setFGrade(e.target.value); setFRoom(""); }} aria-label="ชั้น" placeholder="ทุกชั้น">
               {gradeOpts.map((g) => (
                 <option key={g.id} value={g.id}>{gradeShortLabel(g.code)}</option>
               ))}
             </Select>
-            <Select className="min-w-0 flex-1" value={fRoom} onChange={(e) => setFRoom(e.target.value)} aria-label="ห้อง" placeholder="ทุกห้อง">
+            <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fRoom} onChange={(e) => setFRoom(e.target.value)} aria-label="ห้อง" placeholder="ทุกห้อง">
               {roomOpts.map((id) => (
                 <option key={id} value={id}>{roomLabel(id)}</option>
               ))}
             </Select>
-            <Select className="min-w-0 flex-1" value={fArea} onChange={(e) => setFArea(e.target.value)} aria-label="สาระวิชา" placeholder="ทุกสาระ">
+            <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fArea} onChange={(e) => setFArea(e.target.value)} aria-label="สาระวิชา" placeholder="ทุกสาระ">
               {areaOpts.map((l) => (
                 <option key={l.id} value={l.id}>{l.name}</option>
               ))}
             </Select>
             {filtering && (
-              <Button variant="ghost" size="sm" className="shrink-0" onClick={() => { setFGrade(""); setFRoom(""); setFArea(""); setFSearch(""); }}>ล้างตัวกรอง</Button>
+              <Button variant="ghost" size="sm" className="ui-control-compact h-8 shrink-0 px-2.5" onClick={() => { setFGrade(""); setFRoom(""); setFArea(""); setFSearch(""); }}>ล้างตัวกรอง</Button>
             )}
         </div>
       )}
@@ -421,8 +422,8 @@ function AssignmentPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" onClick={onBack} aria-label="กลับ">
-          <ChevronBack className="h-4 w-4" />
+        <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" onClick={onBack} aria-label="กลับ">
+          <ChevronBack className={ICON} />
         </Button>
         <div className="min-w-0 flex-1">
           {linked.length === 0 ? (
@@ -435,7 +436,7 @@ function AssignmentPanel({
           ) : (
             <div className="flex flex-col gap-1.5">
               <Select
-                className="w-auto max-w-full"
+                className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 w-auto max-w-full"
                 aria-label="วิชาที่ผูกแผนกัน"
                 value={assignment.id}
                 onChange={(e) => onSelect(e.target.value)}
@@ -458,33 +459,34 @@ function AssignmentPanel({
         {graded && (
           <>
             {tab === "score" && (
-              <Button variant="outline" size="icon" className="shrink-0" onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
-                <PrintIcon className="h-4 w-4" />
+              <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
+                <PrintIcon className={ICON} />
               </Button>
             )}
             {tab === "score" ? (
               <Button
                 variant={itemsOpen ? "default" : "outline"}
-                size="icon"
-                className="shrink-0"
+                size="sm"
+                className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
                 onClick={() => setItemsOpen(true)}
                 aria-label="ตั้งค่าสัดส่วนคะแนน"
                 title="ตั้งค่าสัดส่วนคะแนน"
               >
-                <SettingsIcon className="h-3 w-3" />
+                <SettingsIcon className={ICON} />
               </Button>
             ) : tab === "practice" ? null : (
               <Button
-                size="icon"
+                size="sm"
+                className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
                 onClick={() => setCreating(true)}
                 aria-label={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
                 title={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
               >
-                <Plus className="h-4 w-4" />
+                <Plus className={ICON} />
               </Button>
             )}
             <Select
-              className="w-auto min-w-[8rem]"
+              className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 w-auto min-w-[8rem]"
               value={tab}
               onChange={(e) => {
                 setTab(e.target.value as "score" | "collect" | "exam" | "practice");
@@ -713,7 +715,49 @@ function GradedPanel({
       )}
       {tab === "score" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <div className="table-panel flex-1 rounded-none shadow-none">
+          <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 lg:hidden">
+            {roster.map((s) => {
+              const collect = weightedCollectScores(items, itemScores, s.id, pct?.collectPct ?? null, practice);
+              const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
+              const total = Math.round((collect.score + exam.score) * 100) / 100;
+              const status = statusByStudent.get(s.id);
+              return (
+                <li key={s.id} className="rounded-xl bg-card p-3.5 shadow-card">
+                  <div className="flex items-center gap-3">
+                    <button type="button" onClick={() => setAvatarStudent(s)} className="tappable shrink-0" aria-label={`${s.first_name} ${s.last_name}`}>
+                      <Avatar name={`${s.first_name} ${s.last_name}`} src={s.profile ? avatarUrl(s.profile) : null} className="h-11 w-11 text-sm" />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold">{s.first_name} {s.last_name}</p>
+                      <p className="font-mono text-xs tabular-nums text-muted-foreground">{s.student_code}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setStatusStudent(s)}
+                      className={cn("tappable rounded-lg bg-muted px-3 py-1 text-base font-semibold", manualByStudent.has(s.id) && "underline decoration-dotted underline-offset-2")}
+                    >
+                      {status ?? scoreToGrade(total)}
+                    </button>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-lg bg-muted/60 py-1.5">
+                      <dt className="text-xs text-muted-foreground">เก็บ</dt>
+                      <dd className="text-sm font-medium tabular-nums">{collect.score}</dd>
+                    </div>
+                    <div className="rounded-lg bg-muted/60 py-1.5">
+                      <dt className="text-xs text-muted-foreground">สอบ</dt>
+                      <dd className="text-sm font-medium tabular-nums">{exam.score}</dd>
+                    </div>
+                    <div className="rounded-lg bg-muted/60 py-1.5">
+                      <dt className="text-xs text-muted-foreground">รวม</dt>
+                      <dd className={cn("text-sm font-semibold tabular-nums", totalColorClass(schoolSettings, total, maxes ? maxes.collect + maxes.exam : 0))}>{total}</dd>
+                    </div>
+                  </dl>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="table-panel hidden flex-1 rounded-none shadow-none lg:flex">
             <div className="table-panel-scroll scrollbar-hidden">
               <table className="w-full min-w-[36rem] text-[13px]">
                 <thead className="sticky top-0 z-10 text-left text-xs !shadow-none">
