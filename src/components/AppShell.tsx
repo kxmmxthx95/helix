@@ -387,6 +387,18 @@ const TABS = [
     hideFromStudent: true,
   },
   {
+    to: "/games/makruk",
+    label: "หมากรุกไทย",
+    icon: ShieldIcon,
+    section: "เกม",
+    managerOnly: false,
+    orgWideOnly: false,
+    deptManagerOnly: false,
+    academicManagerOnly: false,
+    teacherOrManagerOnly: true,
+    hideFromStudent: true,
+  },
+  {
     to: "/tools/noise",
     label: "วัดความดัง",
     icon: MicIcon,
