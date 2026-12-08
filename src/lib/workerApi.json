@@ -342,6 +342,7 @@
   "submit_no_exam_set",
   "submit_practice_attempt",
   "teaching_doc_save",
+  "teaching_doc_set_visible",
   "undo_timetable_activation",
   "unlock_exam_code",
   "verify_exam_code"

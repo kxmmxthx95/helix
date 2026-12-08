@@ -95,3 +95,11 @@ export function useSaveDocStyle() {
     onSettled: () => void qc.invalidateQueries({ queryKey: ["doc_style"] }),
   });
 }
+
+/** How many pages hold content in any of these slots (they stay in the database, hidden, when the slot is deleted). */
+export async function countSlotContent(slotIds: string[]): Promise<number> {
+  if (!slotIds.length) return 0;
+  const { count, error } = await supabase.from("teaching_doc_blocks").select("page_id", { count: "exact", head: true }).in("slot_id", slotIds);
+  if (error) throw error;
+  return count ?? 0;
+}

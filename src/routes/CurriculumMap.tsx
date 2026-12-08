@@ -35,6 +35,7 @@ import {
 import { useDepartments } from "@/hooks/useProfiles";
 import type { GradeLevel } from "@/lib/database.types";
 import { gradeBadgeClass, gradeShortLabel } from "@/lib/gradeLevels";
+import { useDocStatus } from "@/hooks/useTeachingDoc";
 import { canManageAcademic, isOrgWide } from "@/lib/roles";
 import { downloadPlanLessonPdf } from "@/lib/planLessonPdf";
 import { PLAN_HUES, PLAN_ICONS, planIconFor, planTileClass } from "@/lib/planStyle";
@@ -643,6 +644,7 @@ function LessonCard({
   mayEdit: boolean;
 }) {
   const [title, setTitle] = useState("");
+  const { data: docs } = useDocStatus(lesson.id);
   const renameLesson = useRenamePlanLesson();
   const removeLesson = useDeletePlanLesson();
   const createTopic = useCreatePlanTopic();
@@ -730,8 +732,9 @@ function LessonCard({
             </ul>
           )}
         </div>
-        <Link to={`/teaching-docs/${lesson.id}`} aria-label={`เอกสารการสอนบทเรียน ${lesson.name}`} className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted">
+        <Link to={`/teaching-docs/${lesson.id}`} aria-label={`เอกสารการสอนบทเรียน ${lesson.name}${docs?.lesson ? " (มีเอกสารแล้ว)" : ""}`} className={cn("relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-muted", docs?.lesson && "text-accent")}>
           <DocumentTextIcon className="h-3 w-3" />
+          {docs?.lesson && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-success" />}
         </Link>
         <Button
           className="active:scale-100"
@@ -811,6 +814,7 @@ function LessonCard({
             <TopicRow
               key={t.id}
               topic={t}
+              hasDoc={docs?.topics.has(t.id) ?? false}
               label={`${index + 1}.${i + 1}`}
               mayEdit={mayEdit}
               onRename={(name) => renameTopic.mutate({ id: t.id, name })}
@@ -855,6 +859,7 @@ function TopicRow({
   topic,
   label,
   mayEdit,
+  hasDoc,
   onRename,
   onDelete,
   deleting,
@@ -870,6 +875,7 @@ function TopicRow({
   topic: PlanTopicNode;
   label: string;
   mayEdit: boolean;
+  hasDoc: boolean;
   onRename: (name: string) => void;
   onDelete: () => void;
   deleting: boolean;
@@ -901,7 +907,7 @@ function TopicRow({
         )}
         <span className="w-9 shrink-0 text-left tabular-nums text-muted-foreground">{label}</span>
         <span className="min-w-0 flex-1 truncate">{topic.name}</span>
-        <Link to={`/teaching-docs/${topic.lesson_id}?topic=${topic.id}`} aria-label={`เอกสารการสอนหัวข้อ ${topic.name}`} className="shrink-0 text-muted-foreground hover:text-foreground"><DocumentTextIcon className="h-3.5 w-3.5" /></Link>
+        <Link to={`/teaching-docs/${topic.lesson_id}?topic=${topic.id}`} aria-label={`เอกสารการสอนหัวข้อ ${topic.name}${hasDoc ? " (มีเอกสารแล้ว)" : ""}`} className={cn("shrink-0 hover:text-foreground", hasDoc ? "text-accent" : "text-muted-foreground")}><DocumentTextIcon className="h-3.5 w-3.5" /></Link>
         {mayEdit && (
           <>
             <EditableName noMotion value={topic.name} onSave={onRename} />

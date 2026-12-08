@@ -8,7 +8,7 @@ import { useToast } from "@/components/Toast";
 import { Button, Card, EmptyState, Field, Input, PageSpinner, Select } from "@/components/ui";
 import { useLearningAreas } from "@/hooks/useCurriculum";
 import { useSchoolSettings } from "@/hooks/useSettings";
-import { useAddDefaultTemplates, useCreateTemplate, useDeleteTemplate, useDocStyle, useDocTemplates, useRenameTemplate, useSaveDocStyle, useSaveSlots, type DocTemplateRow, type EditSlot } from "@/hooks/useDocTemplates";
+import { countSlotContent, useAddDefaultTemplates, useCreateTemplate, useDeleteTemplate, useDocStyle, useDocTemplates, useRenameTemplate, useSaveDocStyle, useSaveSlots, type DocTemplateRow, type EditSlot } from "@/hooks/useDocTemplates";
 import type { DocSlotKind, DocStyle } from "@/lib/database.types";
 import { findSpot } from "@/lib/docTemplates";
 import { canManageAcademic } from "@/lib/roles";
@@ -74,11 +74,13 @@ function TemplateEditor({ template, frame, onDeleted }: { template: DocTemplateR
   const [sel, setSel] = useState<number | null>(null);
   const [name, setName] = useState(template.name);
   const [confirm, setConfirm] = useState(false);
+  const [dropping, setDropping] = useState<number | null>(null); // pages holding content in slots about to be deleted
   const save = useSaveSlots();
   const rename = useRenameTemplate();
   const del = useDeleteTemplate();
   const dirty = slots.length !== template.slots.length || slots.some((s) => { const o = template.slots.find((x) => x.id === s.id); return !o || o.kind !== s.kind || o.col !== s.col || o.row !== s.row || o.w !== s.w || o.h !== s.h; });
 
+  const doSave = () => save.mutate({ templateId: template.id, saved: template.slots, next: slots }, { onSuccess: () => { setDropping(null); toast("บันทึกแล้ว", "success"); }, onError: (e) => { setDropping(null); toast(err(e), "error"); } });
   const addSlot = (kind: DocSlotKind) => {
     const spot = findSpot(slots, 4, 3) ?? findSpot(slots, 2, 2);
     if (!spot) return toast("หน้าเต็มแล้ว ไม่มีที่ว่างสำหรับช่องใหม่", "error");
@@ -101,7 +103,11 @@ function TemplateEditor({ template, frame, onDeleted }: { template: DocTemplateR
         <Button variant="destructive" disabled={sel === null} onClick={remove}>ลบช่อง</Button>
       </div>
       <DocSlotGrid frame={frame} slots={slots} selected={sel} onSelect={setSel} onChange={setSlots} />
-      <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({ templateId: template.id, saved: template.slots, next: slots }, { onSuccess: () => toast("บันทึกแล้ว", "success"), onError: (e) => toast(err(e), "error") })}>บันทึก layout</Button>
+      <Button disabled={!dirty || save.isPending} onClick={() => {
+        const removed = template.slots.filter((o) => !slots.some((s) => s.id === o.id)).map((o) => o.id);
+        countSlotContent(removed).then((n) => (n > 0 ? setDropping(n) : doSave()), (e) => toast(err(e), "error"));
+      }}>บันทึก layout</Button>
+      <ConfirmDialog open={dropping !== null} title="ช่องที่ลบมีเนื้อหาอยู่" description={`มีเนื้อหาใน ${dropping} หน้า เนื้อหาจะถูกซ่อนไว้ ไม่ถูกลบ และกลับมาเมื่อเพิ่มช่องนั้นอีก`} confirmLabel="บันทึกต่อ" pending={save.isPending} onCancel={() => setDropping(null)} onConfirm={doSave} />
       <ConfirmDialog open={confirm} title={`ลบเทมเพลต “${template.name}”`} description="เอกสารที่ใช้เทมเพลตนี้จะเสียช่องไปด้วย" pending={del.isPending} onCancel={() => setConfirm(false)} onConfirm={() => del.mutate(template.id, { onSuccess: () => { setConfirm(false); onDeleted(); }, onError: (e) => { toast(err(e), "error"); setConfirm(false); } })} />
     </Card>
   );

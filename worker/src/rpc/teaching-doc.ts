@@ -68,4 +68,15 @@ async function save(c: Ctx): Promise<unknown> {
   return { id: docId, version: next };
 }
 
-export const teachingDoc: Record<string, Rpc> = { teaching_doc_save: save };
+/** Shows or hides a document for students. Does not bump `version`: switching it must not make someone else's open edit fail. */
+async function setVisible(c: Ctx): Promise<unknown> {
+  const docId = str(c.args.p_doc_id);
+  const visible = c.args.p_visible === true || c.args.p_visible === 1;
+  const doc = await c.one<{ lesson_id: string }>(`SELECT lesson_id FROM teaching_docs WHERE id = ?`, docId);
+  if (!doc) return fail("ไม่พบเอกสาร");
+  if (!(await c.one(`SELECT 1 AS v WHERE ${CAN_EDIT_DOC_SQL}`, c.who.uid, doc.lesson_id))) return fail("ไม่มีสิทธิ์แก้เอกสารนี้");
+  await c.write([{ sql: `UPDATE teaching_docs SET student_visible = ? WHERE id = ?`, params: [visible ? 1 : 0, docId] }]);
+  return { visible };
+}
+
+export const teachingDoc: Record<string, Rpc> = { teaching_doc_save: save, teaching_doc_set_visible: setVisible };

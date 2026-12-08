@@ -4866,6 +4866,11 @@
    "col": "updated_at",
    "kind": "ts",
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+  },
+  {
+   "col": "student_visible",
+   "kind": "int",
+   "default": "1"
   }
  ],
  "teaching_doc_pages": [
