@@ -925,7 +925,7 @@ function TopicRow({
         onDrop();
       }}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-h-8 items-center gap-2">
         {mayEdit && (
           <span
             draggable

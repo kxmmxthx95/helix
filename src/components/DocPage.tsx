@@ -16,7 +16,7 @@ const SIDE = 5;
 /** The A4 sheet: header, footer, and the grid area (children) in between. Text inside scales with the page width (container units), so screen and print match. */
 export function DocPageFrame({ frame, pageNo, total, children, className }: { frame: DocFrameInfo; pageNo?: number; total?: number; children: React.ReactNode; className?: string }) {
   return (
-    <div className={cn("relative aspect-[210/297] w-full overflow-hidden bg-white text-black [container-type:inline-size]", className)} style={{ fontFamily: `"${frame.style.font}", system-ui, sans-serif` }}>
+    <div className={cn("relative aspect-[210/297] w-full overflow-hidden bg-white text-black [container-type:inline-size]", className)} style={{ fontFamily: `"${frame.style.font}", system-ui, sans-serif`, "--doc-accent": frame.style.accent } as React.CSSProperties}>
       <div className="absolute inset-x-0 top-0 flex items-end justify-between border-b-2 px-[5%] pb-[0.6%]" style={{ height: `${TOP - 1}%`, borderColor: frame.style.accent, fontSize: "2cqw" }}>
         <b style={{ color: frame.style.accent }}>{frame.schoolName}</b>
         <span className="text-[0.85em] opacity-70">{frame.style.header_note}</span>
