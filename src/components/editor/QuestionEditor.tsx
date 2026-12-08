@@ -2,11 +2,11 @@ import { useListToolbarButton, useListToolbarButtonState } from "@platejs/list/r
 import { insertInlineEquation } from "@platejs/math";
 import { insertImageFromFiles } from "@platejs/media";
 import type { Value } from "platejs";
-import { Plate, PlateContent, useEditorRef, usePlateEditor } from "platejs/react";
+import { Plate, PlateContent, useEditorRef, useEditorSelector, usePlateEditor } from "platejs/react";
 import { useRef, useState } from "react";
 import { BoldIcon, FormulaIcon, HighlightIcon, ImageIcon, ItalicIcon, ListIcon, UnderlineIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
-import { Button } from "@/components/ui";
+import { Button, Select } from "@/components/ui";
 import { examQuestionPlugins } from "./plateConfig";
 import { FormulaDrawer } from "./FormulaDrawer";
 
@@ -28,6 +28,7 @@ export function QuestionEditor({
   ensureQuestionId,
   compact = false,
   noImages = false,
+  headings = false,
   placeholder = "พิมพ์โจทย์…",
 }: {
   value: Value;
@@ -36,6 +37,8 @@ export function QuestionEditor({
   compact?: boolean;
   /** Hides the image button (teaching documents put pictures in image slots, not in the text). */
   noImages?: boolean;
+  /** Word-style paragraph styles (หัวข้อ 1-3) in the toolbar, plus Ctrl/Cmd+Alt+1-3 and Ctrl+Shift+N. */
+  headings?: boolean;
   placeholder?: string;
 }) {
   const toast = useToast();
@@ -50,15 +53,25 @@ export function QuestionEditor({
             className="min-h-9 min-w-0 flex-1 rounded-lg border border-input bg-background px-2.5 py-2 text-xs outline-none transition-colors focus-visible:border-ring"
             placeholder={placeholder}
           />
-          <Toolbar compact noImages={noImages} />
+          <Toolbar compact noImages={noImages} headings={false} />
         </div>
       ) : (
         // Toolbar and text share one bordered box.
         <div className="rounded-lg border border-input bg-background transition-colors focus-within:border-ring">
           <div className="border-b border-border">
-            <Toolbar compact={false} noImages={noImages} />
+            <Toolbar compact={false} noImages={noImages} headings={headings} />
           </div>
-          <PlateContent className="min-h-40 px-3 py-2.5 text-sm outline-none" placeholder={placeholder} />
+          <PlateContent
+            className="min-h-40 px-3 py-2.5 text-sm outline-none"
+            placeholder={placeholder}
+            onKeyDown={headings ? (e) => {
+              const mod = e.ctrlKey || e.metaKey;
+              const n = mod && e.altKey ? ({ Digit1: "h1", Digit2: "h2", Digit3: "h3" } as Record<string, string>)[e.code] : mod && e.shiftKey && e.code === "KeyN" ? "p" : undefined;
+              if (!n) return;
+              e.preventDefault();
+              editor.tf.setNodes({ type: n });
+            } : undefined}
+          />
         </div>
       )}
     </Plate>
@@ -66,17 +79,26 @@ export function QuestionEditor({
 }
 
 /** useListToolbarButtonState/useEditorRef need the Plate store from context — must render as a child of <Plate>, not alongside it. */
-function Toolbar({ compact, noImages }: { compact: boolean; noImages: boolean }) {
+function Toolbar({ compact, noImages, headings }: { compact: boolean; noImages: boolean; headings: boolean }) {
   const editor = useEditorRef();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [formulaOpen, setFormulaOpen] = useState(false);
   const listState = useListToolbarButtonState({ nodeType: "disc" });
   const listButton = useListToolbarButton(listState);
+  const style = useEditorSelector((ed) => { const t = ed.api.block()?.[0]?.type; return t === "h1" || t === "h2" || t === "h3" ? t : "p"; }, []);
 
   return (
     <div className="flex flex-wrap items-center gap-0.5 p-1">
       {!compact && (
         <>
+          {headings && (
+            <Select value={style} aria-label="สไตล์" className="h-8 w-28 text-xs" onChange={(e) => { editor.tf.setNodes({ type: e.target.value }); editor.tf.focus(); }}>
+              <option value="p">ปกติ</option>
+              <option value="h1">หัวข้อ 1</option>
+              <option value="h2">หัวข้อ 2</option>
+              <option value="h3">หัวข้อ 3</option>
+            </Select>
+          )}
           <Button size="icon" variant="ghost" aria-label="ตัวหนา" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.tf.toggleMark("bold")}>
             <BoldIcon className="h-3 w-3" />
           </Button>

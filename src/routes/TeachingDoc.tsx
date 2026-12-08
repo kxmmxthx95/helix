@@ -1,19 +1,20 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Value } from "platejs";
 import { lazy, Suspense, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { DocPageFrame, parseBody, SlotContent, slotStyle, type DocFrameInfo } from "@/components/DocPage";
+import { TemplateThumb } from "@/components/DocSlotGrid";
 import { PrintIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, PageSpinner, Select, Switch } from "@/components/ui";
-import { useDocStyle, useDocTemplates } from "@/hooks/useDocTemplates";
+import { useCreateTemplate, useDocStyle, useDocTemplates } from "@/hooks/useDocTemplates";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
 import type { DocSlotKind } from "@/lib/database.types";
-import { starterBlocks } from "@/lib/docTemplates";
+import { GALLERY_TEMPLATES, MATH_TEMPLATES, starterBlocks } from "@/lib/docTemplates";
 import { canManageAcademic } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -64,6 +65,23 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
   const [editing, setEditing] = useState<{ slotId: string; kind: DocSlotKind } | null>(null);
   const [over, setOver] = useState<Record<string, boolean>>({});
   const [printing, setPrinting] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const qc = useQueryClient();
+  const createTemplate = useCreateTemplate();
+  const canCreate = canManageAcademic(useAuth().profile?.roles ?? []);
+  const taken = new Set(templates.map((t) => t.name));
+  const layouts = canCreate ? [...MATH_TEMPLATES, ...GALLERY_TEMPLATES].filter((l) => !taken.has(l.name)) : [];
+  // A gallery layout becomes a school template first (same as the template page), then the page is added from the refetched copy so starter text lands.
+  const pickLayout = async (l: (typeof layouts)[number]) => {
+    try {
+      const id = await createTemplate.mutateAsync({ name: l.name, sortOrder: templates.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1, slots: l.slots });
+      await qc.refetchQueries({ queryKey: ["doc_templates"] });
+      const t = qc.getQueryData<TemplateWithSlots[]>(["doc_templates"])?.find((x) => x.id === id);
+      change([...pages, { key: crypto.randomUUID(), template_id: id, blocks: starterBlocks(t?.slots ?? []) }]);
+      setSel(pages.length);
+      setPicking(false);
+    } catch (e) { toast(err(e), "error"); }
+  };
   const change = (next: DocPageDraft[]) => { setPages(next); setDirty(true); };
   const tpl = (id: string) => templates.find((x) => x.id === id);
   const page = pages[sel];
@@ -123,10 +141,7 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
               </div>
             ))}
             {canEdit && (
-              <Select value="" onChange={(e) => e.target.value && addPage(e.target.value)} aria-label="เพิ่มหน้า">
-                <option value="">+ เพิ่มหน้า (เลือกเทมเพลต)</option>
-                {templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </Select>
+              <Button variant="outline" className="w-full" onClick={() => setPicking(true)}>+ เพิ่มหน้า (เลือกเทมเพลต)</Button>
             )}
           </div>
           <div className="max-w-xl">
@@ -134,6 +149,25 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
           </div>
         </div>
       )}
+
+      <Sheet open={picking} onOpenChange={setPicking} title="เลือกเทมเพลต" wide closable>
+        <div className="space-y-4">
+          {([["เทมเพลตของโรงเรียน", templates.map((x) => ({ key: x.id, name: x.name, slots: x.slots, pick: () => { addPage(x.id); setPicking(false); } }))],
+            ["คลังเทมเพลต (เพิ่มเป็นเทมเพลตของโรงเรียนเมื่อเลือก)", layouts.map((l) => ({ key: l.name, name: l.name, slots: l.slots, pick: () => void pickLayout(l) }))]] as const).filter(([, items]) => items.length).map(([label, items]) => (
+            <section key={label} aria-label={label} className="space-y-2">
+              <h3 className="text-[13px] font-semibold">{label}</h3>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {items.map((x) => (
+                  <button key={x.key} type="button" disabled={createTemplate.isPending} onClick={x.pick} className="tappable flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-center text-[13px] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                    <TemplateThumb slots={x.slots} className="w-full max-w-28 ring-1 ring-slate-400" sketch />
+                    <span>{x.name}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      </Sheet>
 
       {page && editing && (
         <SlotSheet key={`${page.key}:${editing.slotId}`} kind={editing.kind} body={page.blocks[editing.slotId] ?? ""} lessonId={lessonId} onChange={(b) => setBlock(editing.slotId, b)} onClose={() => setEditing(null)} />
@@ -161,7 +195,7 @@ function SlotSheet({ kind, body, lessonId, onChange, onClose }: { kind: DocSlotK
     <Sheet open onOpenChange={(o) => !o && onClose()} title={kind === "image" ? "รูปภาพ" : "เนื้อหา"} wide footer={<Button className="w-full" onClick={onClose}>เสร็จ</Button>}>
       {kind === "content" ? (
         <Suspense fallback={<PageSpinner inline />}>
-          <QuestionEditor value={parseBody(body) ?? EMPTY} onChange={(v) => onChange(JSON.stringify(v))} ensureQuestionId={noUpload} noImages placeholder="พิมพ์เนื้อหา…" />
+          <QuestionEditor value={parseBody(body) ?? EMPTY} onChange={(v) => onChange(JSON.stringify(v))} ensureQuestionId={noUpload} noImages headings placeholder="พิมพ์เนื้อหา…" />
         </Suspense>
       ) : (
         <div className="space-y-3">

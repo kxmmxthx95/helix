@@ -1,10 +1,11 @@
-import { BoldPlugin, HighlightPlugin, ItalicPlugin, UnderlinePlugin } from "@platejs/basic-nodes/react";
+import { BoldPlugin, H1Plugin, H2Plugin, H3Plugin, HighlightPlugin, ItalicPlugin, UnderlinePlugin } from "@platejs/basic-nodes/react";
 import { ListPlugin } from "@platejs/list/react";
 import { EquationPlugin, InlineEquationPlugin } from "@platejs/math/react";
 import { ImagePlugin } from "@platejs/media/react";
 import { ParagraphPlugin } from "platejs/react";
 import { uploadExamQuestionImage } from "@/hooks/useExamBank";
 import { EquationElement } from "./EquationElement";
+import { headingElement } from "./HeadingElement";
 import { ImageElement } from "./ImageElement";
 import { BoldLeaf, HighlightLeaf, ItalicLeaf, UnderlineLeaf } from "./marks";
 import { ParagraphElement } from "./ParagraphElement";
@@ -30,6 +31,9 @@ export function examQuestionPlugins(
 ) {
   return [
     ParagraphPlugin.withComponent(ParagraphElement),
+    H1Plugin.withComponent(headingElement("h1")),
+    H2Plugin.withComponent(headingElement("h2")),
+    H3Plugin.withComponent(headingElement("h3")),
     BoldPlugin.withComponent(BoldLeaf),
     ItalicPlugin.withComponent(ItalicLeaf),
     UnderlinePlugin.withComponent(UnderlineLeaf),
