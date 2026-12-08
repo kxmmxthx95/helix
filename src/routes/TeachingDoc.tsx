@@ -9,9 +9,9 @@ import { PrintIcon, TrashIcon } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, PageSpinner, Select, Switch } from "@/components/ui";
-import { useDocStyle } from "@/hooks/useDocTemplates";
+import { useDocStyle, useDocTemplates } from "@/hooks/useDocTemplates";
 import { useSchoolSettings } from "@/hooks/useSettings";
-import { uploadDocImage, useLessonTemplates, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
+import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
 import type { DocSlotKind } from "@/lib/database.types";
 import { canManageAcademic } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
@@ -40,7 +40,7 @@ export function TeachingDoc() {
   const { profile } = useAuth();
   const { data: names, isLoading: n } = useNames(lessonId, topicId);
   const { data: doc, isLoading: d } = useTeachingDoc(lessonId, topicId);
-  const { data: templates = [], isLoading: t } = useLessonTemplates(lessonId, [...new Set(doc?.pages.map((p) => p.template_id))]);
+  const { data: templates = [], isLoading: t } = useDocTemplates();
   const { data: style } = useDocStyle();
   const { data: school } = useSchoolSettings();
   if (!profile) return null;
@@ -104,7 +104,7 @@ function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { 
         {canEdit && <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({ version: doc?.version ?? 0, pages }, { onSuccess: () => { setDirty(false); toast("บันทึกแล้ว", "success"); }, onError: (e) => toast(err(e), "error") })}>บันทึก</Button>}
       </div>
 
-      {templates.length === 0 && <EmptyState title="ยังไม่มีเทมเพลต" description="ให้หัวหน้ากลุ่มสาระสร้างที่เมนู “เทมเพลตเอกสาร” ก่อน" />}
+      {templates.length === 0 && <EmptyState title="ยังไม่มีเทมเพลต" description="ให้หัวหน้าสร้างที่เมนู “เทมเพลตเอกสาร” ก่อน" />}
       {templates.length > 0 && (
         <div className="grid gap-4 md:grid-cols-[15rem_1fr]">
           <div className="space-y-2">

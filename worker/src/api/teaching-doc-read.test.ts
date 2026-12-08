@@ -41,8 +41,7 @@ beforeEach(() => {
   run("INSERT INTO plan_lessons(id,subject_id,grade_level_id,name) VALUES ('L','ps','g','l'),('L2','ps','g','l2')");
   run("INSERT INTO plan_topics(id,lesson_id,name) VALUES ('T','L','t')");
   run("INSERT INTO plan_lesson_subjects(lesson_id,subject_id) VALUES ('L','sb')"); // L2 is not taught in the student's room
-  run("INSERT INTO learning_areas(id,code,name) VALUES ('la','X','x')");
-  run("INSERT INTO doc_templates(id,learning_area_id,name) VALUES ('tpl','la','a')");
+  run("INSERT INTO doc_templates(id,name) VALUES ('tpl','a')");
   run("INSERT INTO teaching_docs(id,lesson_id,topic_id,student_visible) VALUES ('dL','L',NULL,1),('dT','L','T',0),('dL2','L2',NULL,1)");
   run("INSERT INTO teaching_doc_pages(id,doc_id,template_id,sort_order) VALUES ('pL','dL','tpl',0),('pT','dT','tpl',0),('pL2','dL2','tpl',0)");
   run("INSERT INTO teaching_doc_blocks(page_id,slot_id,body) VALUES ('pL','s','a'),('pT','s','b'),('pL2','s','c')");

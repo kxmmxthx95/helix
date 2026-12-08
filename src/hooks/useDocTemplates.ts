@@ -11,12 +11,12 @@ export type EditSlot = SlotDraft & { id?: string };
 
 const KEY = ["doc_templates"];
 
-export function useDocTemplates(areaId: string | null) {
+/** Page templates are school-wide: every teacher and head sees the same list. */
+export function useDocTemplates() {
   return useQuery({
-    queryKey: [...KEY, areaId],
-    enabled: !!areaId,
+    queryKey: KEY,
     queryFn: async (): Promise<DocTemplateRow[]> => {
-      const { data, error } = await supabase.from("doc_templates").select("*, slots:doc_template_slots(*)").eq("learning_area_id", areaId!).order("sort_order").order("created_at").order("id");
+      const { data, error } = await supabase.from("doc_templates").select("*, slots:doc_template_slots(*)").order("sort_order").order("created_at").order("id");
       if (error) throw error;
       return data as unknown as DocTemplateRow[];
     },
@@ -28,8 +28,8 @@ function useInvalidating<V, R = void>(fn: (v: V) => Promise<R>) {
   return useMutation({ mutationFn: fn, onSettled: () => void qc.invalidateQueries({ queryKey: KEY }) });
 }
 
-async function insertTemplate(areaId: string, name: string, sortOrder: number, slots: SlotDraft[]): Promise<string> {
-  const { data, error } = await supabase.from("doc_templates").insert({ learning_area_id: areaId, name, sort_order: sortOrder }).select("id").single();
+async function insertTemplate(name: string, sortOrder: number, slots: SlotDraft[]): Promise<string> {
+  const { data, error } = await supabase.from("doc_templates").insert({ name, sort_order: sortOrder }).select("id").single();
   if (error) throw error;
   const id = (data as { id: string }).id;
   if (!slots.length) return id;
@@ -38,16 +38,16 @@ async function insertTemplate(areaId: string, name: string, sortOrder: number, s
   return id;
 }
 
-/** Adds the five starter templates after the existing ones; a name already in the area is skipped (unique per area). */
+/** Adds the five starter templates after the existing ones; a name already taken is skipped (names are unique). */
 export const useAddDefaultTemplates = () =>
-  useInvalidating(async ({ areaId, existing }: { areaId: string; existing: DocTemplateRow[] }) => {
+  useInvalidating(async ({ existing }: { existing: DocTemplateRow[] }) => {
     const have = new Set(existing.map((t) => t.name));
     let order = existing.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1;
-    for (const t of DEFAULT_TEMPLATES) if (!have.has(t.name)) await insertTemplate(areaId, t.name, order++, t.slots);
+    for (const t of DEFAULT_TEMPLATES) if (!have.has(t.name)) await insertTemplate(t.name, order++, t.slots);
   });
 
 export const useCreateTemplate = () =>
-  useInvalidating(async ({ areaId, name, sortOrder }: { areaId: string; name: string; sortOrder: number }) => insertTemplate(areaId, name, sortOrder, [{ kind: "content", col: 0, row: 0, w: 12, h: 16 }]));
+  useInvalidating(async ({ name, sortOrder, slots = [{ kind: "content", col: 0, row: 0, w: 12, h: 16 }] }: { name: string; sortOrder: number; slots?: SlotDraft[] }) => insertTemplate(name, sortOrder, slots));
 
 /** Copies a template with its slots under a free name ("… (สำเนา)", "… (สำเนา 2)"); resolves to the new id. */
 export const useDuplicateTemplate = () =>
@@ -55,7 +55,7 @@ export const useDuplicateTemplate = () =>
     const have = new Set(existing.map((t) => t.name));
     let name = `${source.name} (สำเนา)`;
     for (let n = 2; have.has(name); n++) name = `${source.name} (สำเนา ${n})`;
-    return insertTemplate(source.learning_area_id, name, existing.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1, source.slots);
+    return insertTemplate(name, existing.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1, source.slots);
   });
 
 export const useRenameTemplate = () =>

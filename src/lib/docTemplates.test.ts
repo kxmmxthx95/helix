@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPlace, DEFAULT_TEMPLATES, findSpot, inGrid, overlaps } from "./docTemplates";
+import { canPlace, DEFAULT_TEMPLATES, findSpot, GALLERY_TEMPLATES, inGrid, overlaps } from "./docTemplates";
 
 describe("docTemplates grid", () => {
   it("touching boxes do not overlap, crossing ones do", () => {
@@ -13,6 +13,16 @@ describe("docTemplates grid", () => {
   });
   it("every starter template is valid and overlap-free", () => {
     for (const t of DEFAULT_TEMPLATES) t.slots.forEach((s, i) => expect(canPlace(s, t.slots.filter((_, j) => j !== i)), t.name).toBe(true));
+  });
+  it("defines 31 distinct, valid gallery layouts", () => {
+    expect(GALLERY_TEMPLATES).toHaveLength(31);
+    expect(new Set(GALLERY_TEMPLATES.map((t) => t.name)).size).toBe(31);
+    expect(new Set(GALLERY_TEMPLATES.map((t) => JSON.stringify(t.slots))).size).toBe(31);
+    for (const { name, slots } of GALLERY_TEMPLATES) {
+      slots.forEach((slot, index) => {
+        expect(canPlace(slot, slots.filter((_, other) => other !== index)), name).toBe(true);
+      });
+    }
   });
   it("findSpot skips taken cells and returns null on a full page", () => {
     expect(findSpot([{ col: 0, row: 0, w: 12, h: 3 }], 4, 3)).toEqual({ col: 0, row: 3, w: 4, h: 3 });

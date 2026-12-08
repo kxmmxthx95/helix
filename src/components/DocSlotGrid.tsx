@@ -96,12 +96,17 @@ export function DocSlotGrid({ slots, frame, selected, onSelect, onChange, onRemo
 }
 
 /** Tiny page for the template list: the boxes only, no header, so the shape of the layout reads at a glance. */
-export function TemplateThumb({ slots, className }: { slots: (Box & { kind: EditSlot["kind"] })[]; className?: string }) {
+export function TemplateThumb({ slots, className, sketch = false }: { slots: (Box & { kind: EditSlot["kind"] })[]; className?: string; sketch?: boolean }) {
   return (
-    <div className={cn("relative aspect-[210/297] overflow-hidden rounded-[3px] bg-white shadow-card", className)}>
+    <div aria-hidden="true" className={cn("relative aspect-[210/297] overflow-hidden rounded-[3px] bg-white shadow-card", className)}>
       <div className="absolute inset-x-[10%] bottom-[7%] top-[12%]">
         {slots.map((s, i) => (
-          <div key={i} className={cn("absolute rounded-[1.5px] border", slotTone(s.kind))} style={slotStyle(s)} />
+          <div key={i} className={cn("absolute", !sketch && "rounded-[1.5px] border", !sketch && slotTone(s.kind))} style={slotStyle(s)}>
+            {sketch && <div
+              className={cn("absolute inset-[1px]", s.kind === "image" && "bg-slate-300")}
+              style={s.kind === "content" ? { backgroundImage: "repeating-linear-gradient(to bottom, #64748b 0 1px, transparent 1px 4px)" } : undefined}
+            />}
+          </div>
         ))}
       </div>
     </div>

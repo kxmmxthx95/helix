@@ -5,12 +5,11 @@ import { DocPageFrame, type DocFrameInfo } from "@/components/DocPage";
 import { DocSlotGrid, SLOT_LABEL, slotTone, TemplateThumb } from "@/components/DocSlotGrid";
 import { CopyIcon, DocumentTextIcon, ImageIcon, Plus, TrashIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
-import { Button, Card, EmptyState, Field, Input, PageSpinner, Select } from "@/components/ui";
-import { useLearningAreas } from "@/hooks/useCurriculum";
+import { Button, Card, EmptyState, Field, Input, PageSpinner } from "@/components/ui";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import { countSlotContent, useAddDefaultTemplates, useCreateTemplate, useDeleteTemplate, useDocStyle, useDocTemplates, useDuplicateTemplate, useRenameTemplate, useSaveDocStyle, useSaveSlots, type DocTemplateRow, type EditSlot } from "@/hooks/useDocTemplates";
 import type { DocSlotKind, DocStyle } from "@/lib/database.types";
-import { canPlace, findSpot, type Box } from "@/lib/docTemplates";
+import { canPlace, findSpot, GALLERY_TEMPLATES, type Box } from "@/lib/docTemplates";
 import { canManageAcademic } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -34,71 +33,76 @@ function Segmented<T extends string>({ value, onChange, options, label, classNam
 
 export function DocTemplates() {
   const { profile } = useAuth();
-  const { data: areas = [], isLoading } = useLearningAreas();
-  const [areaId, setAreaId] = useState("");
   const [tab, setTab] = useState<"pages" | "style">("pages");
   const { data: style } = useDocStyle();
   const { data: school } = useSchoolSettings();
 
   if (!profile) return null;
   if (!canManageAcademic(profile.roles)) return <EmptyState title="หน้านี้สำหรับหัวหน้าและผู้บริหารเท่านั้น" />;
-  if (isLoading) return <PageSpinner />;
-  const area = areas.find((a) => a.id === areaId) ?? areas.find((a) => a.id === profile.learning_area_id) ?? areas[0] ?? null;
-  if (!area) return <EmptyState title="ยังไม่มีกลุ่มสาระ" />;
   const canStyle = profile.roles.some((r) => r === "super_admin" || r === "director");
   const frame: DocFrameInfo = { style: style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" }, schoolName: school?.name_en || school?.name_th || "ชื่อโรงเรียน" };
 
   return (
     <div className="space-y-4">
-      <div className="toolbar items-end gap-3">
-        {tab === "pages" && (
-          <Field label="กลุ่มสาระ">
-            <Select value={area.id} onChange={(e) => setAreaId(e.target.value)} className="min-w-64">
-              {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </Select>
-          </Field>
-        )}
-        {canStyle && <Segmented label="ส่วนที่แก้" className="ml-auto w-full sm:w-72" value={tab} onChange={setTab} options={[["pages", "เทมเพลตหน้า"], ["style", "รูปแบบกลาง"]]} />}
-      </div>
-      {tab === "pages" || !canStyle ? <Workspace key={area.id} areaId={area.id} frame={frame} /> : <StyleCard frame={frame} />}
+      {canStyle && <Segmented label="ส่วนที่แก้" className="w-full sm:w-72" value={tab} onChange={setTab} options={[["pages", "เทมเพลตหน้า"], ["style", "รูปแบบกลาง"]]} />}
+      {tab === "pages" || !canStyle ? <Workspace frame={frame} /> : <StyleCard frame={frame} />}
     </div>
   );
 }
 
 /* ───────────────────────── templates ───────────────────────── */
 
-function Workspace({ areaId, frame }: { areaId: string; frame: DocFrameInfo }) {
+function Workspace({ frame }: { frame: DocFrameInfo }) {
   const toast = useToast();
-  const { data: templates = [], isLoading } = useDocTemplates(areaId);
+  const { data: templates = [], isLoading } = useDocTemplates();
   const [templateId, setTemplateId] = useState("");
+  const [showGallery, setShowGallery] = useState(false);
   const template = templates.find((t) => t.id === templateId) ?? templates[0] ?? null;
   const add = useCreateTemplate();
   const addDefaults = useAddDefaultTemplates();
   const dup = useDuplicateTemplate();
   const run = (p: Promise<unknown>) => p.catch((e) => toast(err(e), "error"));
-  const create = () => run(add.mutateAsync({ areaId, name: `หน้าใหม่ ${templates.length + 1}`, sortOrder: templates.length }).then(() => setTemplateId("")));
-  const defaults = () => run(addDefaults.mutateAsync({ areaId, existing: templates }));
+  const sortOrder = templates.reduce((max, t) => Math.max(max, t.sort_order), -1) + 1;
+  const create = (layout?: (typeof GALLERY_TEMPLATES)[number]) => {
+    const base = layout?.name ?? "หน้าใหม่";
+    const names = new Set(templates.map((t) => t.name));
+    let name = layout ? base : `${base} ${sortOrder + 1}`;
+    for (let n = layout ? 2 : sortOrder + 2; names.has(name); n++) name = `${base} ${n}`;
+    return run(add.mutateAsync({ name, sortOrder, slots: layout?.slots }).then((id) => {
+      setTemplateId(id);
+      setShowGallery(false);
+    }));
+  };
+  const defaults = () => run(addDefaults.mutateAsync({ existing: templates }));
+  const adding = add.isPending || addDefaults.isPending;
+  const galleryOpen = !template || showGallery;
 
   if (isLoading) return <PageSpinner inline />;
-  if (!template) {
-    return (
-      <Card className="py-6">
-        <EmptyState
-          icon={DocumentTextIcon}
-          title="กลุ่มสาระนี้ยังไม่มีเทมเพลตหน้า"
-          description="เริ่มจากชุดเริ่มต้น 5 แบบ (ปกบท, เนื้อหาเต็มหน้า, ข้อความซ้าย รูปขวา, แบบฝึกหัด, สรุปท้ายบท) แล้วค่อยปรับตามต้องการ"
-          action={<div className="flex flex-wrap justify-center gap-2"><Button variant="accent" disabled={addDefaults.isPending} onClick={defaults}>เพิ่มชุดเริ่มต้น 5 แบบ</Button><Button variant="outline" disabled={add.isPending} onClick={create}><Plus className="h-4 w-4" /> สร้างเทมเพลตเปล่า</Button></div>}
-        />
-      </Card>
-    );
-  }
-
   return (
-    <div className="grid items-start gap-4 xl:grid-cols-[14.5rem_minmax(0,1fr)_19rem]">
+    <>
+      <div className="flex flex-wrap gap-2">
+        {template && <Button variant="tinted" aria-expanded={galleryOpen} aria-controls={galleryOpen ? "doc-template-gallery" : undefined} onClick={() => setShowGallery(!showGallery)}>{galleryOpen ? "ปิดคลังเทมเพลต" : "เลือกจากคลังเทมเพลต"}</Button>}
+        <Button variant="outline" disabled={adding} onClick={() => create()}><Plus className="h-4 w-4" /> สร้างเทมเพลตเปล่า</Button>
+        <Button variant="ghost" disabled={adding} onClick={defaults}>{template ? "เติมชุดเริ่มต้นที่ยังไม่มี" : "เพิ่มชุดเริ่มต้น 5 แบบ"}</Button>
+      </div>
+      {galleryOpen && (
+        <Card id="doc-template-gallery" className="space-y-3 p-4">
+          <h2 className="text-[15px] font-semibold">คลังเทมเพลตหน้า</h2>
+          <p className="text-[13px] text-muted-foreground">เลือกแบบเพื่อเพิ่มเป็นเทมเพลตของโรงเรียน ทุกกลุ่มสาระใช้ร่วมกัน</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {GALLERY_TEMPLATES.map((layout) => (
+              <button key={layout.name} type="button" disabled={adding} onClick={() => create(layout)} className="tappable flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-center text-[13px] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
+                <TemplateThumb slots={layout.slots} className="w-full max-w-28 ring-1 ring-slate-400" sketch />
+                <span>{layout.name}</span>
+              </button>
+            ))}
+          </div>
+        </Card>
+      )}
+      {template && <div className="grid items-start gap-4 xl:grid-cols-[14.5rem_minmax(0,1fr)_19rem]">
       <aside aria-label="รายการเทมเพลต" className="space-y-2 xl:sticky xl:top-4">
         <div className="flex items-center justify-between px-1">
           <h2 className="text-[13px] font-semibold">เทมเพลต <span className="font-normal text-muted-foreground">{templates.length}</span></h2>
-          <Button size="sm" variant="tinted" disabled={add.isPending} onClick={create}><Plus className="h-4 w-4" /> ใหม่</Button>
         </div>
         <div className="flex gap-2 overflow-x-auto pb-1 xl:flex-col xl:overflow-visible xl:pb-0">
           {templates.map((t) => {
@@ -114,10 +118,10 @@ function Workspace({ areaId, frame }: { areaId: string; frame: DocFrameInfo }) {
             );
           })}
         </div>
-        <Button variant="ghost" size="sm" className="w-full text-muted-foreground" disabled={addDefaults.isPending} onClick={defaults}>เติมชุดเริ่มต้นที่ยังไม่มี</Button>
       </aside>
       <Editor key={`${template.id}:${template.slots.map((s) => `${s.id}${s.col}${s.row}${s.w}${s.h}${s.kind}`).join()}`} frame={frame} template={template} onDeleted={() => setTemplateId("")} onDuplicate={() => run(dup.mutateAsync({ source: template, existing: templates }).then(setTemplateId))} duplicating={dup.isPending} />
-    </div>
+      </div>}
+    </>
   );
 }
 
