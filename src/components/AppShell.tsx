@@ -233,6 +233,18 @@ const TABS = [
     hideFromStudent: true,
   },
   {
+    to: "/doc-templates",
+    label: "เทมเพลตเอกสาร",
+    icon: DocumentTextIcon,
+    section: "การสอนและห้องเรียน",
+    managerOnly: false,
+    orgWideOnly: false,
+    deptManagerOnly: false,
+    academicManagerOnly: true,
+    teacherOrManagerOnly: false,
+    hideFromStudent: true,
+  },
+  {
     to: "/academic-events",
     label: "ปฏิทินกิจกรรม",
     icon: CalendarIcon,

@@ -3873,5 +3873,91 @@
     "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND (EXISTS(SELECT 1 FROM profile_roles AS po__s5 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ((SELECT department_id FROM sports_days WHERE id = sports_day_id)) = (SELECT department_id FROM profiles AS pp__s5 WHERE id = __UID__)))"
    }
   ]
+ },
+ "doc_style": {
+  "select": [
+   {
+    "policy": "doc_style_read",
+    "sql": "TRUE"
+   }
+  ],
+  "insert": [],
+  "update_using": [
+   {
+    "policy": "doc_style_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d1up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director'))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "doc_style_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d1up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director'))"
+   }
+  ],
+  "delete": []
+ },
+ "doc_templates": {
+  "select": [
+   {
+    "policy": "doc_templates_read",
+    "sql": "TRUE"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "doc_templates_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2in WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "doc_templates_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "doc_templates_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "doc_templates_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2de WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ]
+ },
+ "doc_template_slots": {
+  "select": [
+   {
+    "policy": "doc_template_slots_read",
+    "sql": "TRUE"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "doc_template_slots_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3in WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "doc_template_slots_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "doc_template_slots_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "doc_template_slots_write",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3de WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
+   }
+  ]
  }
 }

@@ -2627,5 +2627,27 @@
   "refCols": [
    "id"
   ]
+ },
+ {
+  "name": "doc_templates_learning_area_id_fkey",
+  "table": "doc_templates",
+  "cols": [
+   "learning_area_id"
+  ],
+  "ref": "learning_areas",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "doc_template_slots_template_id_fkey",
+  "table": "doc_template_slots",
+  "cols": [
+   "template_id"
+  ],
+  "ref": "doc_templates",
+  "refCols": [
+   "id"
+  ]
  }
 ]
