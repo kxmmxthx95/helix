@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canPlace, DEFAULT_TEMPLATES, findSpot, GALLERY_TEMPLATES, MATH_TEMPLATES, inGrid, overlaps, starterBlocks } from "./docTemplates";
+import { canPlace, DEFAULT_TEMPLATES, findSpot, GALLERY_TEMPLATES, MATH_TEMPLATES, inGrid, overlaps, resolveDocRow, starterBlocks } from "./docTemplates";
 
 describe("docTemplates grid", () => {
   it("touching boxes do not overlap, crossing ones do", () => {
@@ -43,5 +43,20 @@ describe("docTemplates grid", () => {
   it("findSpot skips taken cells and returns null on a full page", () => {
     expect(findSpot([{ col: 0, row: 0, w: 12, h: 3 }], 4, 3)).toEqual({ col: 0, row: 3, w: 4, h: 3 });
     expect(findSpot([{ col: 0, row: 0, w: 12, h: 16 }], 1, 1)).toBeNull();
+  });
+});
+
+describe("resolveDocRow", () => {
+  const slot = (id: string, kind: "content" | "image", col: number, row: number) => ({ id, kind, col, row, w: 4, h: 4 });
+  const tpl = { id: "t1", name: "ข้อความ+รูป", slots: [slot("b", "content", 0, 5), slot("img", "image", 0, 0), slot("a", "content", 0, 1)] };
+  const byName = new Map([["ข้อความ+รูป", tpl]]);
+
+  it("numbers content slots in reading order, skipping image slots, one paragraph per line", () => {
+    const r = resolveDocRow({ template: " ข้อความ+รูป ", s1: "หัว\nบรรทัดสอง", s2: "ท้าย" }, byName);
+    expect(r).toEqual({ template_id: "t1", blocks: { a: JSON.stringify([{ type: "p", children: [{ text: "หัว" }] }, { type: "p", children: [{ text: "บรรทัดสอง" }] }]), b: JSON.stringify([{ type: "p", children: [{ text: "ท้าย" }] }]) } });
+  });
+  it("rejects an unknown template and text beyond the template's content slots", () => {
+    expect(resolveDocRow({ template: "x" }, byName)).toHaveProperty("issue");
+    expect(resolveDocRow({ template: "ข้อความ+รูป", s3: "เกิน" }, byName)).toHaveProperty("issue");
   });
 });
