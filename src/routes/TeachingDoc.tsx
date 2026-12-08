@@ -47,7 +47,7 @@ export function TeachingDoc() {
   if (n || d || t) return <PageSpinner />;
   if (!names) return <EmptyState title="ไม่พบบทเรียนนี้" />;
   if (!doc && profile.roles.includes("student")) return <EmptyState title="ครูยังไม่เปิดเอกสารนี้" />;
-  const frame: DocFrameInfo = { style: style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" }, schoolName: school?.name_th ?? "" };
+  const frame: DocFrameInfo = { style: style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" }, schoolName: school?.name_en || school?.name_th || "" };
   const canEdit = profile.roles.some((r) => r === "teacher") || canManageAcademic(profile.roles);
   return <Editor key={doc?.version ?? 0} lessonId={lessonId} topicId={topicId} title={[names.lesson, names.topic].filter(Boolean).join(" › ")} doc={doc ?? null} templates={templates} frame={frame} canEdit={canEdit} />;
 }
