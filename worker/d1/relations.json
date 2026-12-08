@@ -2649,5 +2649,71 @@
   "refCols": [
    "id"
   ]
+ },
+ {
+  "name": "teaching_docs_lesson_id_fkey",
+  "table": "teaching_docs",
+  "cols": [
+   "lesson_id"
+  ],
+  "ref": "plan_lessons",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "teaching_docs_topic_id_fkey",
+  "table": "teaching_docs",
+  "cols": [
+   "topic_id"
+  ],
+  "ref": "plan_topics",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "teaching_docs_updated_by_fkey",
+  "table": "teaching_docs",
+  "cols": [
+   "updated_by"
+  ],
+  "ref": "profiles",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "teaching_doc_pages_doc_id_fkey",
+  "table": "teaching_doc_pages",
+  "cols": [
+   "doc_id"
+  ],
+  "ref": "teaching_docs",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "teaching_doc_pages_template_id_fkey",
+  "table": "teaching_doc_pages",
+  "cols": [
+   "template_id"
+  ],
+  "ref": "doc_templates",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "teaching_doc_blocks_page_id_fkey",
+  "table": "teaching_doc_blocks",
+  "cols": [
+   "page_id"
+  ],
+  "ref": "teaching_doc_pages",
+  "refCols": [
+   "id"
+  ]
  }
 ]

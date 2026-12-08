@@ -14,6 +14,7 @@ import { practiceScore } from "./practice-score";
 import { plan } from "./plan";
 import { pos } from "./pos";
 import { seating } from "./seating";
+import { teachingDoc } from "./teaching-doc";
 import { timetable } from "./timetable";
 import { timetableActivation } from "./timetable-activation";
 
@@ -53,7 +54,7 @@ export function helper(name: string, who: Caller, args: unknown[]): Sql {
   return { sql, params };
 }
 
-export const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...practiceScore, ...pos, ...card, ...plan, ...timetable, ...timetableActivation };
+export const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...practiceScore, ...pos, ...card, ...plan, ...timetable, ...timetableActivation, ...teachingDoc };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");

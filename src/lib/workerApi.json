@@ -115,6 +115,9 @@
   "submission_attachments",
   "teaching_assignment_teachers",
   "teaching_assignments",
+  "teaching_doc_blocks",
+  "teaching_doc_pages",
+  "teaching_docs",
   "teaching_plan_slot_topics",
   "teaching_plan_slots",
   "teaching_plan_units",
@@ -338,6 +341,7 @@
   "submit_exam_topic_set",
   "submit_no_exam_set",
   "submit_practice_attempt",
+  "teaching_doc_save",
   "undo_timetable_activation",
   "unlock_exam_code",
   "verify_exam_code"
