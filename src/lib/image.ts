@@ -13,6 +13,8 @@ export function compressImage(file: Blob, maxDimension = 512, quality = 0.82): P
 
       const ctx = canvas.getContext("2d");
       if (!ctx) return reject(new Error("แปลงรูปไม่สำเร็จ"));
+      ctx.fillStyle = "#fff"; // JPEG has no alpha: transparent PNG pixels would encode as black
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("แปลงรูปไม่สำเร็จ"))), "image/jpeg", quality);
     };
