@@ -9,7 +9,7 @@ import type { DocFrame } from "@/components/editor/DocEditor";
 import { ChevronBack, PrintIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, PageSpinner, Switch } from "@/components/ui";
-import { useDocStyle } from "@/hooks/useDocTemplates";
+import { useDocStyle } from "@/hooks/useDocStyle";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type TeachingDoc as Doc } from "@/hooks/useTeachingDoc";
 import { ICON } from "@/lib/iconButton";

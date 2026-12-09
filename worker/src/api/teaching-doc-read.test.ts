@@ -41,18 +41,13 @@ beforeEach(() => {
   run("INSERT INTO plan_lessons(id,subject_id,grade_level_id,name) VALUES ('L','ps','g','l'),('L2','ps','g','l2')");
   run("INSERT INTO plan_topics(id,lesson_id,name) VALUES ('T','L','t')");
   run("INSERT INTO plan_lesson_subjects(lesson_id,subject_id) VALUES ('L','sb')"); // L2 is not taught in the student's room
-  run("INSERT INTO doc_templates(id,name) VALUES ('tpl','a')");
   run("INSERT INTO teaching_docs(id,lesson_id,topic_id,student_visible) VALUES ('dL','L',NULL,1),('dT','L','T',0),('dL2','L2',NULL,1)");
-  run("INSERT INTO teaching_doc_pages(id,doc_id,template_id,sort_order) VALUES ('pL','dL','tpl',0),('pT','dT','tpl',0),('pL2','dL2','tpl',0)");
-  run("INSERT INTO teaching_doc_blocks(page_id,slot_id,body) VALUES ('pL','s','a'),('pT','s','b'),('pL2','s','c')");
 });
 afterEach(() => vi.unstubAllGlobals());
 
 describe("who reads teaching documents", () => {
-  it("a student sees only visible documents of lessons their own room is taught, with their pages and blocks", async () => {
-    expect((await read("stu", "teaching_docs", ["id"])).map((r) => r.id)).toEqual(["dL"]);
-    expect((await read("stu", "teaching_doc_pages", ["id"])).map((r) => r.id)).toEqual(["pL"]);
-    expect((await read("stu", "teaching_doc_blocks", ["page_id"])).map((r) => r.page_id)).toEqual(["pL"]);
+  it("a student sees only visible documents of lessons their own room is taught, with their body", async () => {
+    expect(await read("stu", "teaching_docs", ["id", "body"])).toEqual([{ id: "dL", body: "[]" }]);
   });
   it("a student of another grade sees nothing", async () => {
     expect(await read("stu2", "teaching_docs", ["id"])).toEqual([]);

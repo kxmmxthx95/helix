@@ -28,7 +28,6 @@ beforeEach(() => {
   run("INSERT INTO departments(id,code,name) VALUES ('d1','A','A'),('d2','B','B')");
   for (const [id, d] of [["t1", "d1"], ["t2", "d1"], ["far", "d2"], ["stu", "d1"], ["dir", "d2"]]) run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES (?,?,'L',?)", id, id, d);
   run("INSERT INTO profile_roles(profile_id,role) VALUES ('t1','teacher'),('t2','teacher'),('far','teacher'),('stu','student'),('dir','director')");
-  run("INSERT INTO doc_templates(id,name) VALUES ('tpl','a'),('tpl2','b')");
   run("INSERT INTO plan_subjects(id,department_id,name) VALUES ('ps','d1','x')");
   run("INSERT INTO grade_levels(id,department_id,code,name,sort_order) VALUES ('g','d1','M1','M1',1)");
   run("INSERT INTO plan_lessons(id,subject_id,grade_level_id,name) VALUES ('L','ps','g','l'),('L2','ps','g','l2')");
