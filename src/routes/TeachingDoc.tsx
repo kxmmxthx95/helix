@@ -13,6 +13,7 @@ import { useDocStyle } from "@/hooks/useDocTemplates";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type TeachingDoc as Doc } from "@/hooks/useTeachingDoc";
 import { ICON } from "@/lib/iconButton";
+import { cn } from "@/lib/utils";
 import { canManageAcademic } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
 
@@ -141,26 +142,34 @@ function Editor({ lessonId, topicId, doc, frame, canEdit, onReload }: { lessonId
     onReload();
   };
 
-  const statusChip = canEdit && (
-    <span role="status" className={status === "error" || status === "conflict" ? "text-[12px] font-medium text-destructive" : "text-[12px] text-muted-foreground"}>{STATUS[status]}</span>
-  );
-  const actions = (
-    <div className="flex items-center gap-2">
-      {statusChip}
-      {canEdit && hasDoc && doc && (
-        <label className="flex items-center gap-1.5 text-[13px]">นักเรียนเห็น <Switch size="sm" label="ให้นักเรียนเห็นเอกสารนี้" checked={studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onSuccess: () => setStudentVisible(v), onError: (e) => toast(err(e), "error") })} /></label>
-      )}
-      <Button variant="outline" size="sm" className="h-8" onClick={() => { void flush(); setPrinting(true); }}><PrintIcon className="h-4 w-4" /> พิมพ์</Button>
+  const bad = status === "error" || status === "conflict";
+  const parts = frame.title.split(" › ");
+  const topic = parts.pop();
+  const header = (
+    <div className="flex items-center gap-3 py-2">
+      <Button variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={() => { void flush(); navigate(-1); }} aria-label="กลับ"><ChevronBack className={ICON} /></Button>
+      <div className="min-w-0 flex-1">
+        {parts.length > 0 && <p className="truncate text-[12px] leading-tight text-muted-foreground">{parts.join(" › ")}</p>}
+        <h1 className="truncate text-[17px] font-semibold leading-snug">{topic}</h1>
+      </div>
+      <div className="flex shrink-0 items-center gap-3">
+        {canEdit && (
+          <span role="status" className={cn("flex items-center gap-1.5 text-[12px]", bad ? "font-medium text-destructive" : "text-muted-foreground")}>
+            <span aria-hidden className={cn("h-1.5 w-1.5 rounded-full", bad ? "bg-destructive" : status === "saved" ? "bg-emerald-500" : "animate-pulse bg-amber-500")} />
+            {STATUS[status]}
+          </span>
+        )}
+        {canEdit && hasDoc && doc && (
+          <label className="flex items-center gap-2 text-[13px]">นักเรียนเห็น <Switch size="sm" label="ให้นักเรียนเห็นเอกสารนี้" checked={studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onSuccess: () => setStudentVisible(v), onError: (e) => toast(err(e), "error") })} /></label>
+        )}
+        <Button variant="outline" size="sm" className="h-8" onClick={() => { void flush(); setPrinting(true); }}><PrintIcon className="h-4 w-4" /> พิมพ์</Button>
+      </div>
     </div>
   );
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2">
-        <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" onClick={() => { void flush(); navigate(-1); }} aria-label="กลับ"><ChevronBack className={ICON} /></Button>
-        <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{frame.title}</h1>
-        {!canEdit && actions}
-      </div>
+      {!canEdit && header}
       {status === "conflict" && (
         <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px]">
           <span className="flex-1">มีคนแก้เอกสารนี้หลังจากที่คุณเปิด การบันทึกอัตโนมัติหยุดไว้ คัดลอกงานของคุณเก็บไว้ก่อน แล้วโหลดฉบับล่าสุด</span>
@@ -180,7 +189,7 @@ function Editor({ lessonId, topicId, doc, frame, canEdit, onReload }: { lessonId
             }}
             onChange={onChange}
             onSaveNow={() => void flush()}
-            trailing={actions}
+            header={header}
           />
         ) : (
           doc && <div className="overflow-x-auto pb-6"><DocView value={doc.body} frame={frame} /></div>
@@ -204,7 +213,6 @@ function PrintDoc({ value, frame, onClose }: { value: Value; frame: DocFrame; on
       <style>{`@page teachdoc {
         @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: ${accent}; ${edge} }
         @top-center { content: ""; ${edge} }
-        @top-right { content: ${cssText(frame.title)}; font: ${font}; ${edge} }
         @bottom-left { content: ${cssText(frame.note)}; font: ${font}; color: #555; }
         @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font: ${font}; color: #555; }
       }`}</style>

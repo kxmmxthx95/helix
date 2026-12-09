@@ -53,7 +53,6 @@ function DocSheet({ frame, value, children }: { frame: DocFrame; value: unknown;
     <div className="doc-sheet" style={{ fontFamily: `"${frame.font}", system-ui, sans-serif`, "--doc-accent": frame.accent } as React.CSSProperties}>
       <div className="doc-sheet-head" style={{ borderColor: frame.accent }}>
         <b style={{ color: frame.accent }}>{frame.school}</b>
-        <span>{frame.title}</span>
       </div>
       <div ref={box} className="doc-content" style={{ minHeight: `${CONTENT_H_MM}mm` }}>
         {children}
@@ -82,7 +81,7 @@ function ViewInner({ value, frame }: { value: Value; frame: DocFrame }) {
   );
 }
 
-export function DocEditor({ initial, frame, uploadImage, onChange, onSaveNow, editorRef, trailing }: {
+export function DocEditor({ initial, frame, uploadImage, onChange, onSaveNow, editorRef, header }: {
   initial: Value;
   frame: DocFrame;
   uploadImage: (dataUrl: string) => Promise<string>;
@@ -91,8 +90,8 @@ export function DocEditor({ initial, frame, uploadImage, onChange, onSaveNow, ed
   onSaveNow: () => void;
   /** Lets the page reach the editor (swap uploaded picture URLs in before saving). */
   editorRef?: React.MutableRefObject<PlateEditor | null>;
-  /** Right side of the toolbar row (save status, buttons). */
-  trailing?: React.ReactNode;
+  /** Title row above the toolbar; sticks with it. */
+  header?: React.ReactNode;
 }) {
   const [own] = useState(() => structuredClone(initial));
   const editor = usePlateEditor({ plugins: docPlugins(uploadImage), value: own });
@@ -101,10 +100,9 @@ export function DocEditor({ initial, frame, uploadImage, onChange, onSaveNow, ed
 
   return (
     <Plate editor={editor} onValueChange={({ value: v }) => { setValue(v); onChange(v); }}>
-      <div className="sticky top-0 z-10 -mx-1 mb-3 flex flex-wrap items-center gap-2 bg-muted/95 px-1 py-1.5 backdrop-blur">
+      <div className="sticky top-0 z-10 -mx-1 mb-4 border-b bg-background px-1">
+        {header}
         <Toolbar />
-        <span className="flex-1" />
-        {trailing}
       </div>
       <div className="overflow-x-auto pb-6">
         <DocSheet frame={frame} value={value}>
@@ -185,7 +183,7 @@ function Toolbar() {
   };
 
   return (
-    <div role="toolbar" aria-label="เครื่องมือจัดรูปแบบ" className="flex flex-wrap items-center gap-0.5 rounded-lg border border-input bg-background p-1">
+    <div role="toolbar" aria-label="เครื่องมือจัดรูปแบบ" className="flex flex-wrap items-center justify-center gap-0.5 pb-1.5">
       <Tool label="เลิกทำ (Ctrl+Z)" disabled={!st.canUndo} onClick={() => run(() => editor.undo())}><Svg d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></Tool>
       <Tool label="ทำซ้ำ (Ctrl+Y)" disabled={!st.canRedo} onClick={() => run(() => editor.redo())}><Svg d="m15 14 5-5-5-5M20 9H9.5a5.5 5.5 0 0 0 0 11H13" /></Tool>
       <Sep />
