@@ -3896,70 +3896,6 @@
   ],
   "delete": []
  },
- "doc_templates": {
-  "select": [
-   {
-    "policy": "doc_templates_read",
-    "sql": "TRUE"
-   }
-  ],
-  "insert": [
-   {
-    "policy": "doc_templates_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2in WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ],
-  "update_using": [
-   {
-    "policy": "doc_templates_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ],
-  "update_check": [
-   {
-    "policy": "doc_templates_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ],
-  "delete": [
-   {
-    "policy": "doc_templates_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d2de WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ]
- },
- "doc_template_slots": {
-  "select": [
-   {
-    "policy": "doc_template_slots_read",
-    "sql": "TRUE"
-   }
-  ],
-  "insert": [
-   {
-    "policy": "doc_template_slots_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3in WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ],
-  "update_using": [
-   {
-    "policy": "doc_template_slots_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ],
-  "update_check": [
-   {
-    "policy": "doc_template_slots_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3up WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ],
-  "delete": [
-   {
-    "policy": "doc_template_slots_write",
-    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__d3de WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))"
-   }
-  ]
- },
  "teaching_docs": {
   "select": [
    {
@@ -3969,38 +3905,6 @@
    {
     "policy": "teaching_docs_read_student",
     "sql": "(EXISTS(SELECT 1 FROM profile_roles AS sr__d WHERE profile_id = __UID__ AND role = 'student') AND __row.student_visible = 1 AND EXISTS(SELECT 1 FROM plan_lessons AS l__sdh2109 JOIN plan_lesson_subjects AS pls__sdh2110 ON pls__sdh2110.lesson_id = l__sdh2109.id JOIN students AS s__sdh2111 ON s__sdh2111.profile_id = __UID__ JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__sdh2115.student_id, sce__sdh2115.classroom_id, sce__sdh2115.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__sdh2115.student_id ORDER BY sce__sdh2115.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__sdh2115) WHERE rn = 1) AS cur__sdh2112 ON cur__sdh2112.student_id = s__sdh2111.id JOIN classrooms AS c__sdh2113 ON c__sdh2113.id = cur__sdh2112.classroom_id AND c__sdh2113.grade_level_id = l__sdh2109.grade_level_id JOIN teaching_assignments AS ta__sdh2114 ON ta__sdh2114.classroom_id = c__sdh2113.id AND ta__sdh2114.academic_year = cur__sdh2112.academic_year AND ta__sdh2114.subject_id = pls__sdh2110.subject_id WHERE l__sdh2109.id = __row.lesson_id))"
-   }
-  ],
-  "insert": [],
-  "update_using": [],
-  "update_check": [],
-  "delete": []
- },
- "teaching_doc_pages": {
-  "select": [
-   {
-    "policy": "teaching_doc_pages_read",
-    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__p WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND EXISTS(SELECT 1 FROM plan_lessons AS pl__p JOIN plan_subjects AS ps__p ON ps__p.id = pl__p.subject_id WHERE pl__p.id = (SELECT lesson_id FROM teaching_docs WHERE id = doc_id) AND (EXISTS(SELECT 1 FROM profile_roles AS po__p WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ps__p.department_id = (SELECT department_id FROM profiles AS pp__p WHERE id = __UID__))))"
-   },
-   {
-    "policy": "teaching_doc_pages_read_student",
-    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS sr__p WHERE profile_id = __UID__ AND role = 'student') AND (SELECT student_visible FROM teaching_docs WHERE id = doc_id) = 1 AND EXISTS(SELECT 1 FROM plan_lessons AS l__sph2109 JOIN plan_lesson_subjects AS pls__sph2110 ON pls__sph2110.lesson_id = l__sph2109.id JOIN students AS s__sph2111 ON s__sph2111.profile_id = __UID__ JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__sph2115.student_id, sce__sph2115.classroom_id, sce__sph2115.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__sph2115.student_id ORDER BY sce__sph2115.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__sph2115) WHERE rn = 1) AS cur__sph2112 ON cur__sph2112.student_id = s__sph2111.id JOIN classrooms AS c__sph2113 ON c__sph2113.id = cur__sph2112.classroom_id AND c__sph2113.grade_level_id = l__sph2109.grade_level_id JOIN teaching_assignments AS ta__sph2114 ON ta__sph2114.classroom_id = c__sph2113.id AND ta__sph2114.academic_year = cur__sph2112.academic_year AND ta__sph2114.subject_id = pls__sph2110.subject_id WHERE l__sph2109.id = (SELECT lesson_id FROM teaching_docs WHERE id = doc_id)))"
-   }
-  ],
-  "insert": [],
-  "update_using": [],
-  "update_check": [],
-  "delete": []
- },
- "teaching_doc_blocks": {
-  "select": [
-   {
-    "policy": "teaching_doc_blocks_read",
-    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS pr__b WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director', 'teacher')) AND EXISTS(SELECT 1 FROM plan_lessons AS pl__b JOIN plan_subjects AS ps__b ON ps__b.id = pl__b.subject_id WHERE pl__b.id = (SELECT d.lesson_id FROM teaching_doc_pages AS pg JOIN teaching_docs AS d ON d.id = pg.doc_id WHERE pg.id = page_id) AND (EXISTS(SELECT 1 FROM profile_roles AS po__b WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ps__b.department_id = (SELECT department_id FROM profiles AS pp__b WHERE id = __UID__))))"
-   },
-   {
-    "policy": "teaching_doc_blocks_read_student",
-    "sql": "(EXISTS(SELECT 1 FROM profile_roles AS sr__b WHERE profile_id = __UID__ AND role = 'student') AND (SELECT d.student_visible FROM teaching_doc_pages AS pg JOIN teaching_docs AS d ON d.id = pg.doc_id WHERE pg.id = page_id) = 1 AND EXISTS(SELECT 1 FROM plan_lessons AS l__sbh2109 JOIN plan_lesson_subjects AS pls__sbh2110 ON pls__sbh2110.lesson_id = l__sbh2109.id JOIN students AS s__sbh2111 ON s__sbh2111.profile_id = __UID__ JOIN (SELECT student_id, classroom_id, academic_year FROM (SELECT sce__sbh2115.student_id, sce__sbh2115.classroom_id, sce__sbh2115.academic_year, ROW_NUMBER() OVER (PARTITION BY sce__sbh2115.student_id ORDER BY sce__sbh2115.created_at DESC NULLS FIRST) AS rn FROM student_classroom_enrollments AS sce__sbh2115) WHERE rn = 1) AS cur__sbh2112 ON cur__sbh2112.student_id = s__sbh2111.id JOIN classrooms AS c__sbh2113 ON c__sbh2113.id = cur__sbh2112.classroom_id AND c__sbh2113.grade_level_id = l__sbh2109.grade_level_id JOIN teaching_assignments AS ta__sbh2114 ON ta__sbh2114.classroom_id = c__sbh2113.id AND ta__sbh2114.academic_year = cur__sbh2112.academic_year AND ta__sbh2114.subject_id = pls__sbh2110.subject_id WHERE l__sbh2109.id = (SELECT d.lesson_id FROM teaching_doc_pages AS pg JOIN teaching_docs AS d ON d.id = pg.doc_id WHERE pg.id = page_id)))"
    }
   ],
   "insert": [],

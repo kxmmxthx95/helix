@@ -4773,67 +4773,6 @@
    "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
   }
  ],
- "doc_templates": [
-  {
-   "col": "id",
-   "kind": "text",
-   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
-  },
-  {
-   "col": "name",
-   "kind": "text"
-  },
-  {
-   "col": "sort_order",
-   "kind": "int",
-   "default": "0"
-  },
-  {
-   "col": "created_at",
-   "kind": "ts",
-   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
-  }
- ],
- "doc_template_slots": [
-  {
-   "col": "id",
-   "kind": "text",
-   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
-  },
-  {
-   "col": "template_id",
-   "kind": "text"
-  },
-  {
-   "col": "kind",
-   "kind": "text"
-  },
-  {
-   "col": "col",
-   "kind": "int"
-  },
-  {
-   "col": "row",
-   "kind": "int"
-  },
-  {
-   "col": "w",
-   "kind": "int"
-  },
-  {
-   "col": "h",
-   "kind": "int"
-  },
-  {
-   "col": "created_at",
-   "kind": "ts",
-   "default": "(strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
-  },
-  {
-   "col": "starter_text",
-   "kind": "text"
-  }
- ],
  "teaching_docs": [
   {
    "col": "id",
@@ -4876,39 +4815,6 @@
    "col": "body",
    "kind": "text",
    "default": "'[]'"
-  }
- ],
- "teaching_doc_pages": [
-  {
-   "col": "id",
-   "kind": "text",
-   "default": "(lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6))))"
-  },
-  {
-   "col": "doc_id",
-   "kind": "text"
-  },
-  {
-   "col": "template_id",
-   "kind": "text"
-  },
-  {
-   "col": "sort_order",
-   "kind": "int"
-  }
- ],
- "teaching_doc_blocks": [
-  {
-   "col": "page_id",
-   "kind": "text"
-  },
-  {
-   "col": "slot_id",
-   "kind": "text"
-  },
-  {
-   "col": "body",
-   "kind": "text"
   }
  ]
 }
