@@ -8,6 +8,7 @@ import { ImagePlugin } from "@platejs/media/react";
 import { TableCellHeaderPlugin, TableCellPlugin, TablePlugin, TableRowPlugin } from "@platejs/table/react";
 import type { TElement, TImageElement } from "platejs";
 import { createPlatePlugin, ParagraphPlugin, PlateElement, useEditorRef, useReadOnly, useSelected, type PlateElementProps } from "platejs/react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { EquationElement } from "./EquationElement";
 import { headingElement } from "./HeadingElement";
@@ -74,23 +75,73 @@ function TableCellElement(props: PlateElementProps<TElement & { colSpan?: number
 
 const SIZES = [25, 50, 75, 100];
 
-/** A picture inside the text: alignment comes from the block (TextAlignPlugin), width in percent of the line. Selected while editing: a size picker. */
-function DocImage(props: PlateElementProps<TImageElement & { width?: number }>) {
+/**
+ * A picture. Inline (default): alignment comes from the block (TextAlignPlugin), width in percent of the line.
+ * Floating: the picture sits on top of the text, takes no line height and moves freely: `dx`/`dy` px from its anchor paragraph.
+ * Dragging a floating picture only changes dx/dy, so the text never reflows. Selected: size picker + inline/floating switch.
+ */
+function DocImage(props: PlateElementProps<TImageElement & { width?: number; float?: boolean; dx?: number; dy?: number }>) {
   const editor = useEditorRef();
   const selected = useSelected();
   const readOnly = useReadOnly();
-  const width = props.element.width ?? 100;
+  const el = props.element;
+  const width = el.width ?? 100;
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const setPicture = (patch: Partial<TImageElement & { width?: number; float?: boolean; dx?: number; dy?: number }>) =>
+    editor.tf.setNodes(patch as never, { at: editor.api.findPath(el) });
+  const pic = (
+    <img src={el.url} alt="" draggable={false} className={cn("block w-full", selected && !readOnly && "outline outline-2 outline-sky-500")} />
+  );
+  const controls = selected && !readOnly && (
+    <div className="absolute left-1 top-1 flex gap-0.5 rounded bg-white/95 p-0.5 text-[12px] shadow print:hidden" contentEditable={false}>
+      {SIZES.map((s) => (
+        <button key={s} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setPicture({ width: s })} className={cn("rounded px-1.5", s === width ? "bg-sky-600 text-white" : "hover:bg-neutral-100")}>{s}%</button>
+      ))}
+      <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setPicture(el.float ? { float: false, dx: 0, dy: 0 } : { float: true, dx: 0, dy: 0 })} className="rounded px-1.5 hover:bg-neutral-100">{el.float ? "ปกติ" : "ลอย"}</button>
+    </div>
+  );
+
+  if (!el.float) {
+    return (
+      <PlateElement {...props} as="div" className="my-1">
+        <div contentEditable={false} className="relative inline-block max-w-full" style={{ width: `${width}%` }}>
+          {pic}
+          {controls}
+        </div>
+        {props.children}
+      </PlateElement>
+    );
+  }
+
+  // Floating: zero-height anchor in the text flow; the picture is positioned from it. The drag keeps the picture
+  // under the pointer and commits the offset once on release (one undo step).
+  const x = drag?.x ?? el.dx ?? 0;
+  const y = drag?.y ?? el.dy ?? 0;
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (readOnly || e.button !== 0) return;
+    e.preventDefault();
+    const sx = e.clientX - x;
+    const sy = e.clientY - y;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    let cur = { x, y };
+    const move = (ev: PointerEvent) => { cur = { x: ev.clientX - sx, y: ev.clientY - sy }; setDrag(cur); };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      setDrag(null);
+      setPicture({ dx: Math.round(cur.x), dy: Math.round(cur.y) });
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+  };
   return (
-    <PlateElement {...props} as="div" className="my-1">
-      <div contentEditable={false} className="relative inline-block max-w-full" style={{ width: `${width}%` }}>
-        <img src={props.element.url} alt="" draggable={false} className={cn("block w-full", selected && !readOnly && "outline outline-2 outline-sky-500")} />
-        {selected && !readOnly && (
-          <div className="absolute left-1 top-1 flex gap-0.5 rounded bg-white/95 p-0.5 text-[12px] shadow print:hidden">
-            {SIZES.map((s) => (
-              <button key={s} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.tf.setNodes({ width: s } as never, { at: editor.api.findPath(props.element) })} className={cn("rounded px-1.5", s === width ? "bg-sky-600 text-white" : "hover:bg-neutral-100")}>{s}%</button>
-            ))}
-          </div>
-        )}
+    <PlateElement {...props} as="div" className="relative h-0">
+      <div contentEditable={false} className="absolute left-0 top-0 z-10 max-w-none" style={{ width: `${width}%`, transform: `translate(${x}px, ${y}px)`, touchAction: "none" }}>
+        <div className={cn("relative", !readOnly && "cursor-move")} onPointerDown={onPointerDown}>
+          {pic}
+        </div>
+        {controls}
       </div>
       {props.children}
     </PlateElement>
