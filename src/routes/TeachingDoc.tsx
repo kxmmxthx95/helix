@@ -206,12 +206,13 @@ const cssText = (s: string) => `"${s.replace(/[\\"]/g, "\\$&").replace(/[\r\n]+/
 /** Print: the browser paginates; @page margin boxes repeat the school header and "หน้า X / Y" on every sheet. */
 function PrintDoc({ value, frame, onClose }: { value: Value; frame: DocFrame; onClose: () => void }) {
   const font = `9pt "${frame.font.replace(/[^\w ]/g, "")}", sans-serif`;
-  const edge = `border-bottom: 2px solid #000; vertical-align: bottom; padding-bottom: 1mm; margin-bottom: 4mm;`;
+  const edge = `border-bottom: 3px double #000; vertical-align: bottom; padding-bottom: 1mm; margin-bottom: 4mm;`;
   return (
     <div className="print-sheet teaching-doc">
       <style>{`@page teachdoc {
-        @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: #000; ${edge} }
+        @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: #000; text-transform: uppercase; letter-spacing: 0.12em; ${edge} }
         @top-center { content: ""; ${edge} }
+        @top-right { content: ${cssText(frame.title)}; font: ${font}; font-size: 8pt; color: #525252; text-align: right; ${edge} }
         @bottom-left { content: ${cssText(frame.note)}; font: ${font}; color: #555; }
         @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font: ${font}; color: #555; }
       }`}</style>
