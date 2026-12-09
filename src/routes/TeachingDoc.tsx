@@ -6,6 +6,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import type { DocFrame } from "@/components/editor/DocEditor";
+import { docHeading } from "@/lib/docHeading";
 import { ChevronBack, PrintIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, PageSpinner, Switch } from "@/components/ui";
@@ -212,7 +213,7 @@ function PrintDoc({ value, frame, onClose }: { value: Value; frame: DocFrame; on
       <style>{`@page teachdoc {
         @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: #000; text-transform: uppercase; letter-spacing: 0.12em; ${edge} }
         @top-center { content: ""; ${edge} }
-        @top-right { content: ${cssText(frame.title)}; font: ${font}; font-size: 8pt; color: #525252; text-align: right; ${edge} }
+        @top-right { content: ${cssText(docHeading(frame.title))}; font: ${font}; font-size: 8pt; color: #525252; text-align: right; ${edge} }
         @bottom-left { content: ${cssText(frame.note)}; font: ${font}; color: #555; }
         @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font: ${font}; color: #555; }
       }`}</style>

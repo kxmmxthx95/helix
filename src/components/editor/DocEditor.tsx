@@ -7,6 +7,7 @@ import { Plate, PlateContent, useEditorRef, useEditorSelector, usePlateEditor, t
 import { useLayoutEffect, useRef, useState } from "react";
 import { BoldIcon, FormulaIcon, HighlightIcon, ImageIcon, ItalicIcon, ListIcon, UnderlineIcon } from "@/components/icons";
 import { Button, Select } from "@/components/ui";
+import { docHeading } from "@/lib/docHeading";
 import { cn } from "@/lib/utils";
 import { docPlugins, pageBreakNode } from "./docPlugins";
 import { FormulaDrawer } from "./FormulaDrawer";
@@ -56,7 +57,7 @@ function DocSheet({ frame, value, children }: { frame: DocFrame; value: unknown;
           {frame.logo && <img src={frame.logo} alt="" />}
           <span className="doc-sheet-name">{frame.school}</span>
         </div>
-        {frame.title && <span className="doc-sheet-title">{frame.title}</span>}
+        {frame.title && <span className="doc-sheet-title">{docHeading(frame.title)}</span>}
       </header>
       <div ref={box} className="doc-content" style={{ minHeight: `${CONTENT_H_MM}mm` }}>
         {children}
