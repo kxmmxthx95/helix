@@ -43,7 +43,7 @@ jobs:
           VITE_STORAGE_URL: https://helix-files.adah.workers.dev
           VITE_DB_BACKEND: worker
           VITE_AUTH_BACKEND: worker
-          VITE_R2_BUCKETS: assignment-attachments,assignment-submissions,avatars,banners,card-slips,employee-documents,exam-question-images,leave-attachments,pos-products,school-assets,subject-covers,tuition-invoices
+          VITE_R2_BUCKETS: assignment-attachments,assignment-submissions,avatars,banners,card-slips,employee-documents,exam-question-images,leave-attachments,pos-products,school-assets,subject-covers,teaching-doc-images,tuition-invoices
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
           VITE_LINE_OA_URL: ${{ vars.VITE_LINE_OA_URL }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}

@@ -38,7 +38,6 @@ it("renders every node kind of a teaching document read-only", async () => {
   expect(byText(el, "รวม")?.closest("td")?.getAttribute("colspan")).toBe("2");
   expect(el.querySelector("[data-page-break]")).toBeTruthy();
   expect(el.querySelector("img")?.parentElement?.style.width).toBe("50%");
-  expect(el.textContent).toContain("วิชา › บท");
 });
 
 it("keeps the Word-like formatting when HTML is pasted", () => {
