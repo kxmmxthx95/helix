@@ -8,7 +8,7 @@ import { ImagePlugin } from "@platejs/media/react";
 import { TableCellHeaderPlugin, TableCellPlugin, TablePlugin, TableRowPlugin } from "@platejs/table/react";
 import type { TElement, TImageElement } from "platejs";
 import { createPlatePlugin, ParagraphPlugin, PlateElement, useEditorRef, useReadOnly, useSelected, type PlateElementProps } from "platejs/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { EquationElement } from "./EquationElement";
 import { headingElement } from "./HeadingElement";
@@ -78,7 +78,8 @@ const SIZES = [25, 50, 75, 100];
 /**
  * A picture. Inline (default): alignment comes from the block (TextAlignPlugin), width in percent of the line.
  * Floating: the picture sits on top of the text, takes no line height and moves freely: `dx`/`dy` px from its anchor paragraph.
- * Dragging a floating picture only changes dx/dy, so the text never reflows. Selected: size picker + inline/floating switch.
+ * Dragging a floating picture only changes dx/dy, so the text never reflows. Selected: size picker, inline/floating switch,
+ * and round handles at the corners: drag one to resize (keeps the aspect ratio; one undo step per drag).
  */
 function DocImage(props: PlateElementProps<TImageElement & { width?: number; float?: boolean; dx?: number; dy?: number }>) {
   const editor = useEditorRef();
@@ -87,12 +88,60 @@ function DocImage(props: PlateElementProps<TImageElement & { width?: number; flo
   const el = props.element;
   const width = el.width ?? 100;
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const [live, setLive] = useState<number | null>(null); // width while a corner handle is dragged
+  const frame = useRef<HTMLDivElement>(null);
   const setPicture = (patch: Partial<TImageElement & { width?: number; float?: boolean; dx?: number; dy?: number }>) =>
     editor.tf.setNodes(patch as never, { at: editor.api.findPath(el) });
+  const shown = live ?? width;
   const pic = (
     <img src={el.url} alt="" draggable={false} className={cn("block w-full", selected && !readOnly && "outline outline-2 outline-sky-500")} />
   );
-  const controls = selected && !readOnly && (
+  const showHandles = selected && !readOnly;
+  const onCorner = (corner: "tl" | "tr" | "bl" | "br") => (e: React.PointerEvent<HTMLDivElement>) => {
+    if (readOnly || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const box = frame.current;
+    if (!box) return;
+    const startPx = box.getBoundingClientRect().width;
+    const sign = corner.endsWith("r") ? 1 : -1;
+    const startX = e.clientX;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    let cur = shown;
+    const move = (ev: PointerEvent) => {
+      const ratio = (startPx + sign * (ev.clientX - startX)) / startPx;
+      cur = Math.min(100, Math.max(5, Math.round(shown * ratio)));
+      setLive(cur);
+    };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      setLive(null);
+      if (cur !== width) setPicture({ width: cur });
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+  };
+  const handles = showHandles && (
+    <>
+      {(["tl", "tr", "bl", "br"] as const).map((c) => (
+        <div
+          key={c}
+          role="presentation"
+          onPointerDown={onCorner(c)}
+          className={cn(
+            "absolute z-20 h-3 w-3 rounded-full border-2 border-sky-500 bg-white shadow",
+            c.startsWith("t") ? "-top-1.5" : "-bottom-1.5",
+            c.endsWith("l") ? "-left-1.5" : "-right-1.5",
+            c.endsWith("l") ? "cursor-nesw-resize" : "cursor-nwse-resize",
+          )}
+          style={{ touchAction: "none" }}
+        />
+      ))}
+    </>
+  );
+  const controls = showHandles && (
     <div className="absolute left-1 top-1 flex gap-0.5 rounded bg-white/95 p-0.5 text-[12px] shadow print:hidden" contentEditable={false}>
       {SIZES.map((s) => (
         <button key={s} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => setPicture({ width: s })} className={cn("rounded px-1.5", s === width ? "bg-sky-600 text-white" : "hover:bg-neutral-100")}>{s}%</button>
@@ -104,8 +153,9 @@ function DocImage(props: PlateElementProps<TImageElement & { width?: number; flo
   if (!el.float) {
     return (
       <PlateElement {...props} as="div" className="my-1">
-        <div contentEditable={false} className="relative inline-block max-w-full" style={{ width: `${width}%` }}>
+        <div ref={frame} contentEditable={false} className="relative inline-block max-w-full" style={{ width: `${shown}%` }}>
           {pic}
+          {handles}
           {controls}
         </div>
         {props.children}
@@ -137,9 +187,10 @@ function DocImage(props: PlateElementProps<TImageElement & { width?: number; flo
   };
   return (
     <PlateElement {...props} as="div" className="relative h-0">
-      <div contentEditable={false} className="absolute left-0 top-0 z-10 max-w-none" style={{ width: `${width}%`, transform: `translate(${x}px, ${y}px)`, touchAction: "none" }}>
-        <div className={cn("relative", !readOnly && "cursor-move")} onPointerDown={onPointerDown}>
+      <div contentEditable={false} className="absolute left-0 top-0 z-10 max-w-none" style={{ width: `${shown}%`, transform: `translate(${x}px, ${y}px)`, touchAction: "none" }}>
+        <div ref={frame} className={cn("relative", !readOnly && "cursor-move")} onPointerDown={onPointerDown}>
           {pic}
+          {handles}
         </div>
         {controls}
       </div>
