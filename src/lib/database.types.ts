@@ -2112,8 +2112,8 @@ export type Database = {
         Returns: void;
       };
       teaching_doc_save: {
-        Args: { p_lesson_id: string; p_topic_id: string | null; p_version: number; p_pages: { template_id: string; blocks: Record<string, string> }[] };
-        Returns: unknown;
+        Args: { p_lesson_id: string; p_topic_id: string | null; p_version: number; p_body: string };
+        Returns: { id: string; version: number };
       };
       teaching_doc_set_visible: {
         Args: { p_doc_id: string; p_visible: boolean };

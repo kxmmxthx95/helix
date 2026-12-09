@@ -1,5 +1,5 @@
 /** Client-side resize + re-encode before upload — keeps avatar uploads small without a server pipeline. */
-export function compressImage(file: File, maxDimension = 512, quality = 0.82): Promise<Blob> {
+export function compressImage(file: Blob, maxDimension = 512, quality = 0.82): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     const url = URL.createObjectURL(file);

@@ -1,38 +1,36 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Value } from "platejs";
-import { lazy, Suspense, useRef, useState } from "react";
+import type { TElement, Value } from "platejs";
+import type { PlateEditor } from "platejs/react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
-import { DocPageFrame, parseBody, SlotContent, slotStyle, type DocFrameInfo } from "@/components/DocPage";
-import { TemplateThumb } from "@/components/DocSlotGrid";
-import { PrintIcon, TrashIcon } from "@/components/icons";
-import { ImportDocSheet } from "@/components/ImportDocSheet";
-import { Sheet } from "@/components/Sheet";
+import type { DocFrame } from "@/components/editor/DocEditor";
+import { ChevronBack, PrintIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
-import { Button, EmptyState, PageSpinner, Select, Switch } from "@/components/ui";
-import { useCreateTemplate, useDocStyle, useDocTemplates } from "@/hooks/useDocTemplates";
+import { Button, EmptyState, PageSpinner, Switch } from "@/components/ui";
+import { useDocStyle } from "@/hooks/useDocTemplates";
 import { useSchoolSettings } from "@/hooks/useSettings";
-import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type DocPageDraft, type TemplateWithSlots, type TeachingDoc } from "@/hooks/useTeachingDoc";
-import type { DocSlotKind } from "@/lib/database.types";
-import { GALLERY_TEMPLATES, MATH_TEMPLATES, starterBlocks } from "@/lib/docTemplates";
+import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type TeachingDoc as Doc } from "@/hooks/useTeachingDoc";
+import { ICON } from "@/lib/iconButton";
 import { canManageAcademic } from "@/lib/roles";
 import { supabase } from "@/lib/supabase";
-import { cn } from "@/lib/utils";
 
-// The rich-text engine is ~800 KB: load it only when a teacher opens a text slot.
-const QuestionEditor = lazy(() => import("@/components/editor/QuestionEditor").then((m) => ({ default: m.QuestionEditor })));
+// The editor (Plate + tables + docx paste) is large: loaded only on this page.
+const DocEditor = lazy(() => import("@/components/editor/DocEditor").then((m) => ({ default: m.DocEditor })));
+const DocView = lazy(() => import("@/components/editor/DocEditor").then((m) => ({ default: m.DocView })));
+
 const err = (e: unknown) => (e instanceof Error ? e.message : "บันทึกไม่สำเร็จ");
-const EMPTY: Value = [{ type: "p", children: [{ text: "" }] }];
+const AUTOSAVE_MS = 2000;
 
 function useNames(lessonId: string, topicId: string | null) {
   return useQuery({
     queryKey: ["teaching_doc", "names", lessonId],
     queryFn: async () => {
-      const { data, error } = await supabase.from("plan_lessons").select("name, plan_topics(id, name)").eq("id", lessonId).maybeSingle();
+      const { data, error } = await supabase.from("plan_lessons").select("name, plan_subjects(name), plan_topics(id, name)").eq("id", lessonId).maybeSingle();
       if (error) throw error;
-      const l = data as unknown as { name: string; plan_topics: { id: string; name: string }[] } | null;
-      return l ? { lesson: l.name, topic: l.plan_topics.find((t) => t.id === topicId)?.name ?? null } : null;
+      const l = data as unknown as { name: string; plan_subjects: { name: string } | null; plan_topics: { id: string; name: string }[] } | null;
+      return l ? { subject: l.plan_subjects?.name ?? null, lesson: l.name, topic: l.plan_topics.find((t) => t.id === topicId)?.name ?? null } : null;
     },
   });
 }
@@ -43,182 +41,180 @@ export function TeachingDoc() {
   const { profile } = useAuth();
   const { data: names, isLoading: n } = useNames(lessonId, topicId);
   const { data: doc, isLoading: d } = useTeachingDoc(lessonId, topicId);
-  const { data: templates = [], isLoading: t } = useDocTemplates();
   const { data: style } = useDocStyle();
   const { data: school } = useSchoolSettings();
+  const [reload, setReload] = useState(0);
   if (!profile) return null;
-  if (n || d || t) return <PageSpinner />;
+  if (n || d) return <PageSpinner />;
   if (!names) return <EmptyState title="ไม่พบบทเรียนนี้" />;
-  if (!doc && profile.roles.includes("student")) return <EmptyState title="ครูยังไม่เปิดเอกสารนี้" />;
-  const frame: DocFrameInfo = { style: style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" }, schoolName: school?.name_en || school?.name_th || "" };
   const canEdit = profile.roles.some((r) => r === "teacher") || canManageAcademic(profile.roles);
-  return <Editor key={doc?.version ?? 0} lessonId={lessonId} topicId={topicId} title={[names.lesson, names.topic].filter(Boolean).join(" › ")} doc={doc ?? null} templates={templates} frame={frame} canEdit={canEdit} />;
+  if (!doc && !canEdit) return <EmptyState title="ครูยังไม่เปิดเอกสารนี้" />;
+  const s = style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" };
+  const frame: DocFrame = { font: s.font, accent: s.accent, note: s.header_note, school: school?.name_en || school?.name_th || "", title: [names.subject, names.lesson, names.topic].filter(Boolean).join(" › ") };
+  return <Editor key={`${lessonId}:${topicId}:${reload}`} lessonId={lessonId} topicId={topicId} doc={doc ?? null} frame={frame} canEdit={canEdit} onReload={() => setReload((r) => r + 1)} />;
 }
 
-function Editor({ lessonId, topicId, title, doc, templates, frame, canEdit }: { lessonId: string; topicId: string | null; title: string; doc: TeachingDoc | null; templates: TemplateWithSlots[]; frame: DocFrameInfo; canEdit: boolean }) {
+type Status = "saved" | "dirty" | "saving" | "error" | "conflict";
+const STATUS: Record<Status, string> = { saved: "บันทึกแล้ว", dirty: "ยังไม่บันทึก", saving: "กำลังบันทึก…", error: "บันทึกไม่สำเร็จ", conflict: "มีคนแก้เอกสารนี้" };
+
+const isEmpty = (v: Value) => v.length === 0 || (v.length === 1 && (v[0] as { type?: string }).type === "p" && JSON.stringify(v[0]!.children) === '[{"text":""}]');
+
+/** Pictures pasted from Word arrive as data: URLs inside the document; they go to the bucket before a save (the server refuses them). */
+async function uploadPastedImages(editor: PlateEditor, lessonId: string) {
+  const found = editor.api.nodes<TElement & { url?: string }>({ at: [], match: (n) => (n as { type?: string }).type === "img" && ((n as { url?: string }).url ?? "").startsWith("data:") });
+  for (const [node, path] of Array.from(found)) {
+    const url = await uploadDocImage(await (await fetch(node.url!)).blob(), lessonId);
+    editor.tf.setNodes({ url } as never, { at: path });
+  }
+}
+
+function Editor({ lessonId, topicId, doc, frame, canEdit, onReload }: { lessonId: string; topicId: string | null; doc: Doc | null; frame: DocFrame; canEdit: boolean; onReload: () => void }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const save = useSaveTeachingDoc(lessonId, topicId);
   const setVisible = useSetDocVisible(lessonId, topicId);
-  const [pages, setPages] = useState<DocPageDraft[]>(() => doc?.pages ?? []);
-  const [dirty, setDirty] = useState(false);
-  const [sel, setSel] = useState(0);
-  const [editing, setEditing] = useState<{ slotId: string; kind: DocSlotKind } | null>(null);
-  const [over, setOver] = useState<Record<string, boolean>>({});
+  const editor = useRef<PlateEditor | null>(null);
+  const version = useRef(doc?.version ?? 0);
+  const [status, setStatus] = useState<Status>("saved");
+  const dirty = useRef(false);
+  const busy = useRef(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [printing, setPrinting] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const qc = useQueryClient();
-  const createTemplate = useCreateTemplate();
-  const canCreate = canManageAcademic(useAuth().profile?.roles ?? []);
-  const taken = new Set(templates.map((t) => t.name));
-  const layouts = canCreate ? [...MATH_TEMPLATES, ...GALLERY_TEMPLATES].filter((l) => !taken.has(l.name)) : [];
-  // A gallery layout becomes a school template first (same as the template page), then the page is added from the refetched copy so starter text lands.
-  const pickLayout = async (l: (typeof layouts)[number]) => {
+  const [studentVisible, setStudentVisible] = useState(doc?.studentVisible ?? true);
+  const [hasDoc, setHasDoc] = useState(!!doc);
+
+  const flush = useCallback(async () => {
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    const ed = editor.current;
+    if (!ed || !dirty.current || busy.current || status === "conflict") return;
+    busy.current = true;
+    dirty.current = false;
+    setStatus("saving");
     try {
-      const id = await createTemplate.mutateAsync({ name: l.name, sortOrder: templates.reduce((m, t) => Math.max(m, t.sort_order), -1) + 1, slots: l.slots });
-      await qc.refetchQueries({ queryKey: ["doc_templates"] });
-      const t = qc.getQueryData<TemplateWithSlots[]>(["doc_templates"])?.find((x) => x.id === id);
-      change([...pages, { key: crypto.randomUUID(), template_id: id, blocks: starterBlocks(t?.slots ?? []) }]);
-      setSel(pages.length);
-      setPicking(false);
+      await uploadPastedImages(ed, lessonId);
+      const body = ed.children as Value;
+      if (version.current === 0 && isEmpty(body)) { setStatus("saved"); return; } // nothing typed yet: do not create a document
+      const r = await save.mutateAsync({ version: version.current, body: isEmpty(body) ? [] : body });
+      version.current = r.version;
+      setHasDoc(true);
+      setStatus(dirty.current ? "dirty" : "saved");
+      if (dirty.current && !timer.current) timer.current = setTimeout(() => void flushRef.current(), AUTOSAVE_MS); // typed while saving
+    } catch (e) {
+      const conflict = err(e).includes("แก้ไขโดยคนอื่น");
+      dirty.current = true;
+      setStatus(conflict ? "conflict" : "error");
+      if (!conflict) toast(err(e), "error");
+    } finally {
+      busy.current = false;
+    }
+  }, [lessonId, save, status, toast]);
+
+  const flushRef = useRef(flush);
+  flushRef.current = flush;
+  const onChange = useCallback(() => {
+    dirty.current = true;
+    setStatus((s) => (s === "conflict" ? s : "dirty"));
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { timer.current = undefined; void flushRef.current(); }, AUTOSAVE_MS);
+  }, []);
+
+  // Leaving the page: save what is pending; closing the tab with unsaved work: the browser asks first.
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => { if (dirty.current || busy.current) e.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => { window.removeEventListener("beforeunload", warn); void flushRef.current(); };
+  }, []);
+
+  const copyMine = async () => {
+    const el = document.querySelector<HTMLElement>(".doc-content [data-slate-editor]");
+    if (!el) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ "text/html": new Blob([el.innerHTML], { type: "text/html" }), "text/plain": new Blob([el.innerText], { type: "text/plain" }) })]);
+      toast("คัดลอกงานของคุณแล้ว วางในเอกสารหลังโหลดใหม่ได้", "success");
     } catch (e) { toast(err(e), "error"); }
   };
-  const change = (next: DocPageDraft[]) => { setPages(next); setDirty(true); };
-  const tpl = (id: string) => templates.find((x) => x.id === id);
-  const page = pages[sel];
-  const overCount = Object.values(over).filter(Boolean).length;
+  const reload = async () => {
+    dirty.current = false;
+    await qc.refetchQueries({ queryKey: ["teaching_doc", lessonId, topicId] });
+    onReload();
+  };
 
-  const addPage = (templateId: string) => { change([...pages, { key: crypto.randomUUID(), template_id: templateId, blocks: starterBlocks(tpl(templateId)?.slots ?? []) }]); setSel(pages.length); };
-  const move = (i: number, d: number) => { const j = i + d; if (j < 0 || j >= pages.length) return; const next = [...pages]; [next[i], next[j]] = [next[j]!, next[i]!]; change(next); setSel(j); };
-  const patch = (i: number, p: Partial<DocPageDraft>) => change(pages.map((x, k) => (k === i ? { ...x, ...p } : x)));
-  const setBlock = (slotId: string, body: string) => page && patch(sel, { blocks: { ...page.blocks, [slotId]: body } });
-
-  const render = (p: DocPageDraft, i: number, interactive: boolean) => (
-    <DocPageFrame frame={frame} pageNo={i + 1} total={pages.length}>
-      <div className="relative h-full w-full">
-        {tpl(p.template_id)?.slots.map((s) => (
-          <div key={s.id} style={slotStyle(s)}>
-            <SlotContent
-              kind={s.kind}
-              body={p.blocks[s.id]}
-              overflow={interactive && over[`${p.key}:${s.id}`]}
-              onOverflow={interactive ? (o) => setOver((m) => (m[`${p.key}:${s.id}`] === o ? m : { ...m, [`${p.key}:${s.id}`]: o })) : undefined}
-              onClick={interactive && canEdit ? () => setEditing({ slotId: s.id, kind: s.kind }) : undefined}
-            />
-          </div>
-        ))}
-      </div>
-    </DocPageFrame>
+  const statusChip = canEdit && (
+    <span role="status" className={status === "error" || status === "conflict" ? "text-[12px] font-medium text-destructive" : "text-[12px] text-muted-foreground"}>{STATUS[status]}</span>
+  );
+  const actions = (
+    <div className="flex items-center gap-2">
+      {statusChip}
+      {canEdit && hasDoc && doc && (
+        <label className="flex items-center gap-1.5 text-[13px]">นักเรียนเห็น <Switch size="sm" label="ให้นักเรียนเห็นเอกสารนี้" checked={studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onSuccess: () => setStudentVisible(v), onError: (e) => toast(err(e), "error") })} /></label>
+      )}
+      <Button variant="outline" size="sm" className="h-8" onClick={() => { void flush(); setPrinting(true); }}><PrintIcon className="h-4 w-4" /> พิมพ์</Button>
+    </div>
   );
 
   return (
-    <div className="space-y-3">
-      <div className="toolbar items-center gap-2">
-        <button type="button" onClick={() => navigate(-1)} className="text-[13px] text-muted-foreground hover:text-foreground">← กลับ</button>
-        <h1 className="min-w-0 flex-1 truncate text-base font-bold">เอกสารการสอน · {title}</h1>
-        {overCount > 0 && <span className="rounded bg-red-100 px-2 py-1 text-xs font-medium text-red-700">เนื้อหาล้นช่อง {overCount} ช่อง</span>}
-        {canEdit && doc && (
-          <label className="flex items-center gap-2 text-[13px]">นักเรียนเห็น <Switch size="sm" label="ให้นักเรียนเห็นเอกสารนี้" checked={doc.studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onError: (e) => toast(err(e), "error") })} /></label>
-        )}
-        <Button variant="outline" disabled={!pages.length} onClick={() => setPrinting(true)}><PrintIcon className="h-4 w-4" /> พิมพ์</Button>
-        {canEdit && <Button disabled={!dirty || save.isPending} onClick={() => save.mutate({ version: doc?.version ?? 0, pages }, { onSuccess: () => { setDirty(false); toast("บันทึกแล้ว", "success"); }, onError: (e) => toast(err(e), "error") })}>บันทึก</Button>}
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" onClick={() => { void flush(); navigate(-1); }} aria-label="กลับ"><ChevronBack className={ICON} /></Button>
+        <h1 className="min-w-0 flex-1 truncate text-[15px] font-semibold">{frame.title}</h1>
+        {!canEdit && actions}
       </div>
-
-      {templates.length === 0 && <EmptyState title="ยังไม่มีเทมเพลต" description="ให้หัวหน้าสร้างที่เมนู “เทมเพลตเอกสาร” ก่อน" />}
-      {templates.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-[15rem_1fr]">
-          <div className="space-y-2">
-            {pages.map((p, i) => (
-              <div key={p.key} onClick={() => setSel(i)} className={cn("space-y-1 rounded-md border border-input p-2 text-[13px]", i === sel && "border-accent bg-accent-soft")}>
-                <div className="flex items-center gap-1">
-                  <b className="flex-1">หน้า {i + 1}</b>
-                  {canEdit && <>
-                    <button aria-label="เลื่อนขึ้น" disabled={i === 0} onClick={(e) => { e.stopPropagation(); move(i, -1); }} className="px-1 disabled:opacity-30">▲</button>
-                    <button aria-label="เลื่อนลง" disabled={i === pages.length - 1} onClick={(e) => { e.stopPropagation(); move(i, 1); }} className="px-1 disabled:opacity-30">▼</button>
-                    <button aria-label="ลบหน้า" onClick={(e) => { e.stopPropagation(); change(pages.filter((_, k) => k !== i)); setSel(Math.max(0, Math.min(sel, pages.length - 2))); }} className="px-1 text-destructive"><TrashIcon className="h-3.5 w-3.5" /></button>
-                  </>}
-                </div>
-                {canEdit && <Select value={p.template_id} onChange={(e) => patch(i, { template_id: e.target.value })} aria-label="เทมเพลตของหน้า">{templates.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>}
-              </div>
-            ))}
-            {canEdit && (
-              <>
-                <Button variant="outline" className="w-full" onClick={() => setPicking(true)}>+ เพิ่มหน้า (เลือกเทมเพลต)</Button>
-                <Button variant="outline" className="w-full" onClick={() => setImporting(true)}>นำเข้าจากไฟล์ CSV</Button>
-              </>
-            )}
-          </div>
-          <div className="max-w-xl">
-            {page ? <div className="shadow-sm ring-1 ring-input">{render(page, sel, true)}</div> : <EmptyState title="ยังไม่มีหน้า" description={canEdit ? "เลือกเทมเพลตเพื่อเพิ่มหน้าแรก" : undefined} />}
-          </div>
+      {status === "conflict" && (
+        <div role="alert" className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px]">
+          <span className="flex-1">มีคนแก้เอกสารนี้หลังจากที่คุณเปิด การบันทึกอัตโนมัติหยุดไว้ คัดลอกงานของคุณเก็บไว้ก่อน แล้วโหลดฉบับล่าสุด</span>
+          <Button size="sm" variant="outline" onClick={() => void copyMine()}>คัดลอกงานของฉัน</Button>
+          <Button size="sm" onClick={() => void reload()}>โหลดฉบับล่าสุด</Button>
         </div>
       )}
-
-      {canEdit && <ImportDocSheet open={importing} onOpenChange={setImporting} templates={templates} room={60 - pages.length} onImport={(added) => { change([...pages, ...added.map((p) => ({ ...p, key: crypto.randomUUID() }))]); setSel(pages.length); }} />}
-      <Sheet open={picking} onOpenChange={setPicking} title="เลือกเทมเพลต" wide closable>
-        <div className="space-y-4">
-          {([["เทมเพลตของโรงเรียน", templates.map((x) => ({ key: x.id, name: x.name, slots: x.slots, pick: () => { addPage(x.id); setPicking(false); } }))],
-            ["คลังเทมเพลต (เพิ่มเป็นเทมเพลตของโรงเรียนเมื่อเลือก)", layouts.map((l) => ({ key: l.name, name: l.name, slots: l.slots, pick: () => void pickLayout(l) }))]] as const).filter(([, items]) => items.length).map(([label, items]) => (
-            <section key={label} aria-label={label} className="space-y-2">
-              <h3 className="text-[13px] font-semibold">{label}</h3>
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {items.map((x) => (
-                  <button key={x.key} type="button" disabled={createTemplate.isPending} onClick={x.pick} className="tappable flex flex-col items-center gap-2 rounded-xl border border-border p-3 text-center text-[13px] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60">
-                    <TemplateThumb slots={x.slots} className="w-full max-w-28 ring-1 ring-slate-400" sketch />
-                    <span>{x.name}</span>
-                  </button>
-                ))}
-              </div>
-            </section>
-          ))}
-        </div>
-      </Sheet>
-
-      {page && editing && (
-        <SlotSheet key={`${page.key}:${editing.slotId}`} kind={editing.kind} body={page.blocks[editing.slotId] ?? ""} lessonId={lessonId} onChange={(b) => setBlock(editing.slotId, b)} onClose={() => setEditing(null)} />
-      )}
-      {printing && createPortal(
-        <div className="print-sheet answer-sheets">
-          <div className="print-toolbar">
-            <Button size="sm" variant="outline" onClick={() => setPrinting(false)}>ปิด</Button>
-            <Button size="sm" onClick={() => window.print()}><PrintIcon className="mr-1 h-4 w-4" />พิมพ์</Button>
-          </div>
-          {pages.map((p, i) => <div className="paper" key={p.key}>{render(p, i, false)}</div>)}
-        </div>,
-        document.body,
-      )}
+      <Suspense fallback={<PageSpinner />}>
+        {canEdit ? (
+          <DocEditor
+            initial={doc?.body ?? [{ type: "p", children: [{ text: "" }] }]}
+            frame={frame}
+            editorRef={editor}
+            uploadImage={async (dataUrl) => {
+              try { return await uploadDocImage(await (await fetch(dataUrl)).blob(), lessonId); }
+              catch (e) { toast(err(e), "error"); throw e; }
+            }}
+            onChange={onChange}
+            onSaveNow={() => void flush()}
+            trailing={actions}
+          />
+        ) : (
+          doc && <div className="overflow-x-auto pb-6"><DocView value={doc.body} frame={frame} /></div>
+        )}
+      </Suspense>
+      {printing && createPortal(<PrintDoc value={(editor.current?.children as Value | undefined) ?? doc?.body ?? []} frame={frame} onClose={() => setPrinting(false)} />, document.body)}
     </div>
   );
 }
 
-function SlotSheet({ kind, body, lessonId, onChange, onClose }: { kind: DocSlotKind; body: string; lessonId: string; onChange: (body: string) => void; onClose: () => void }) {
-  const toast = useToast();
-  const file = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  const noUpload = () => Promise.reject(new Error("ใส่รูปด้วยช่องรูป ไม่ใส่ในข้อความ"));
+/** A CSS string literal: quotes and backslashes escaped, no line breaks, no "<" (this text sits inside a <style> element). */
+const cssText = (s: string) => `"${s.replace(/[\\"]/g, "\\$&").replace(/[\r\n]+/g, " ").replace(/</g, "\\3c ")}"`;
+
+/** Print: the browser paginates; @page margin boxes repeat the school header and "หน้า X / Y" on every sheet. */
+function PrintDoc({ value, frame, onClose }: { value: Value; frame: DocFrame; onClose: () => void }) {
+  const font = `9pt "${frame.font.replace(/[^\w ]/g, "")}", sans-serif`;
+  const accent = /^#[0-9a-f]{6}$/i.test(frame.accent) ? frame.accent : "#000";
+  const edge = `border-bottom: 2px solid ${accent}; vertical-align: bottom; padding-bottom: 1mm; margin-bottom: 4mm;`;
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={kind === "image" ? "รูปภาพ" : "เนื้อหา"} wide footer={<Button className="w-full" onClick={onClose}>เสร็จ</Button>}>
-      {kind === "content" ? (
-        <Suspense fallback={<PageSpinner inline />}>
-          <QuestionEditor value={parseBody(body) ?? EMPTY} onChange={(v) => onChange(JSON.stringify(v))} ensureQuestionId={noUpload} noImages headings placeholder="พิมพ์เนื้อหา…" />
-        </Suspense>
-      ) : (
-        <div className="space-y-3">
-          {body && <img src={body} alt="" className="max-h-80 rounded-md border border-input" />}
-          <input ref={file} type="file" accept="image/*" className="hidden" onChange={(e) => {
-            const f = e.target.files?.[0];
-            e.target.value = "";
-            if (!f) return;
-            setBusy(true);
-            uploadDocImage(f, lessonId).then(onChange).catch((x) => toast(err(x), "error")).finally(() => setBusy(false));
-          }} />
-          <div className="flex gap-2">
-            <Button variant="outline" disabled={busy} onClick={() => file.current?.click()}>{busy ? "กำลังอัปโหลด…" : body ? "เปลี่ยนรูป" : "เลือกรูป"}</Button>
-            {body && <Button variant="destructive" onClick={() => onChange("")}>เอารูปออก</Button>}
-          </div>
-        </div>
-      )}
-    </Sheet>
+    <div className="print-sheet teaching-doc">
+      <style>{`@page teachdoc {
+        @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: ${accent}; ${edge} }
+        @top-center { content: ""; ${edge} }
+        @top-right { content: ${cssText(frame.title)}; font: ${font}; ${edge} }
+        @bottom-left { content: ${cssText(frame.note)}; font: ${font}; color: #555; }
+        @bottom-right { content: "หน้า " counter(page) " / " counter(pages); font: ${font}; color: #555; }
+      }`}</style>
+      <div className="print-toolbar">
+        <Button size="sm" variant="outline" onClick={onClose}>ปิด</Button>
+        <Button size="sm" onClick={() => window.print()}><PrintIcon className="mr-1 h-4 w-4" />พิมพ์</Button>
+      </div>
+      <Suspense fallback={<PageSpinner />}>
+        <DocView value={value} frame={frame} />
+      </Suspense>
+    </div>
   );
 }

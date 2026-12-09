@@ -747,6 +747,33 @@
   .print-sheet.answer-sheets .paper { margin: 0; width: 210mm; height: 296mm; }
 }
 
+/* Teaching document (src/components/editor/DocEditor.tsx): an A4 sheet in mm/pt so the screen breaks pages where paper does.
+   Margins match @page teachdoc below (PAGE_MM). Phones (and the print preview's narrow screens) reflow instead: --doc-paged: 0. */
+.doc-sheet { --doc-paged: 1; position: relative; box-sizing: border-box; width: 210mm; margin: 0 auto; padding: 25mm 20mm 20mm; background: #fff; color: #000; font-size: 16pt; line-height: 1.5; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18); }
+.doc-sheet-head { position: absolute; left: 20mm; right: 20mm; top: 12mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 1em; border-bottom: 2px solid; padding-bottom: 1mm; font-size: 10pt; line-height: 1.3; }
+.doc-sheet-head > span { opacity: 0.7; text-align: right; }
+.doc-content { position: relative; }
+.doc-content [data-slate-placeholder] { opacity: 0.4 !important; }
+.doc-page-line { position: absolute; left: -20mm; right: -20mm; border-top: 1px dashed #94a3b8; pointer-events: none; }
+.doc-page-line > span { position: absolute; right: 2mm; top: -1.4em; font: 9pt system-ui, sans-serif; color: #94a3b8; }
+.doc-content .doc-table td > *, .doc-content .doc-table th > * { margin: 0; }
+@media screen and (max-width: 860px) {
+  .doc-sheet { --doc-paged: 0; width: auto; padding: 3.5rem 1rem 1.5rem; font-size: 15px; }
+  .doc-sheet-head { left: 1rem; right: 1rem; top: 1rem; }
+  .doc-page-line { display: none; }
+  .doc-content [data-page-break] { height: 1.5em !important; }
+}
+.print-sheet.teaching-doc .doc-sheet { margin: 12px auto; } /* not .paper: that forces black text, a document keeps its colours */
+@media print {
+  @page teachdoc { size: A4 portrait; margin: 25mm 20mm 20mm; }
+  .print-sheet.teaching-doc { page: teachdoc; }
+  .print-sheet.teaching-doc .doc-sheet { width: auto; margin: 0; padding: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-sheet.teaching-doc .doc-sheet-head, .print-sheet.teaching-doc .doc-page-line { display: none; }
+  .print-sheet.teaching-doc [data-page-break] { height: 0 !important; }
+  .print-sheet.teaching-doc .doc-page-break { break-after: page; }
+  .print-sheet.teaching-doc .doc-table tr, .print-sheet.teaching-doc img { break-inside: avoid; }
+}
+
 /* A-Math table (src/routes/AMath.tsx): a dark felt game scene in both themes. Sizes are in em so a tile's edge scales with its font size. */
 @layer components {
   .amath {
