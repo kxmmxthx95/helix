@@ -7,6 +7,7 @@ import { Plate, PlateContent, useEditorRef, useEditorSelector, usePlateEditor, t
 import { useLayoutEffect, useRef, useState } from "react";
 import { BoldIcon, FormulaIcon, HighlightIcon, ImageIcon, ItalicIcon, ListIcon, UnderlineIcon } from "@/components/icons";
 import { Button, Select } from "@/components/ui";
+import { docHeading } from "@/lib/docHeading";
 import { cn } from "@/lib/utils";
 import { docPlugins, pageBreakNode } from "./docPlugins";
 import { FormulaDrawer } from "./FormulaDrawer";
@@ -51,12 +52,13 @@ function DocSheet({ frame, value, children }: { frame: DocFrame; value: unknown;
 
   return (
     <div className="doc-sheet" style={{ fontFamily: `"${frame.font}", system-ui, sans-serif`, "--doc-accent": frame.accent } as React.CSSProperties}>
-      <div className="doc-sheet-head" style={{ borderColor: "#000" }}>
-        <b className="flex items-center gap-2" style={{ color: "#000" }}>
-          {frame.logo && <img src={frame.logo} alt="" className="h-[10mm] w-auto object-contain" />}
-          {frame.school}
-        </b>
-      </div>
+      <header className="doc-sheet-head">
+        <div className="doc-sheet-brand">
+          {frame.logo && <img src={frame.logo} alt="" />}
+          <span className="doc-sheet-name">{frame.school}</span>
+        </div>
+        {frame.title && <span className="doc-sheet-title">{docHeading(frame.title)}</span>}
+      </header>
       <div ref={box} className="doc-content" style={{ minHeight: `${CONTENT_H_MM}mm` }}>
         {children}
         {Array.from({ length: pages - 1 }, (_, i) => (
