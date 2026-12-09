@@ -51,8 +51,8 @@ function DocSheet({ frame, value, children }: { frame: DocFrame; value: unknown;
 
   return (
     <div className="doc-sheet" style={{ fontFamily: `"${frame.font}", system-ui, sans-serif`, "--doc-accent": frame.accent } as React.CSSProperties}>
-      <div className="doc-sheet-head" style={{ borderColor: frame.accent }}>
-        <b style={{ color: frame.accent }}>{frame.school}</b>
+      <div className="doc-sheet-head" style={{ borderColor: "#000" }}>
+        <b style={{ color: "#000" }}>{frame.school}</b>
       </div>
       <div ref={box} className="doc-content" style={{ minHeight: `${CONTENT_H_MM}mm` }}>
         {children}
