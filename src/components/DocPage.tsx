@@ -1,7 +1,4 @@
-import type { Value } from "platejs";
-import { useEffect, useRef } from "react";
-import { QuestionPromptView } from "@/components/editor/LazyQuestionPromptView";
-import type { DocSlotKind, DocStyle } from "@/lib/database.types";
+import type { DocStyle } from "@/lib/database.types";
 import { GRID_COLS, GRID_ROWS } from "@/lib/docTemplates";
 import { cn } from "@/lib/utils";
 
@@ -34,40 +31,3 @@ export const slotStyle = (s: { col: number; row: number; w: number; h: number })
   width: `${(s.w / GRID_COLS) * 100}%`,
   height: `${(s.h / GRID_ROWS) * 100}%`,
 });
-
-export const parseBody = (body: string | undefined): Value | null => {
-  if (!body) return null;
-  try {
-    const v = JSON.parse(body);
-    return Array.isArray(v) ? (v as Value) : null;
-  } catch {
-    return null;
-  }
-};
-
-/** One slot's content, clipped to its box. `onOverflow` reports whether the content is taller than the box (shown red on screen, never on paper). */
-export function SlotContent({ kind, body, overflow, onOverflow, onClick }: { kind: DocSlotKind; body: string | undefined; overflow?: boolean; onOverflow?: (over: boolean) => void; onClick?: () => void }) {
-  const box = useRef<HTMLDivElement>(null);
-  const inner = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!onOverflow || kind !== "content" || !box.current || !inner.current) return;
-    const check = () => onOverflow(inner.current!.offsetHeight > box.current!.clientHeight + 1);
-    const ro = new ResizeObserver(check);
-    ro.observe(inner.current);
-    ro.observe(box.current);
-    check();
-    return () => ro.disconnect();
-  }, [onOverflow, kind, body]);
-  const value = kind === "content" ? parseBody(body) : null;
-  return (
-    <div ref={box} onClick={onClick} className={cn("h-full w-full overflow-hidden", onClick && "cursor-pointer hover:bg-sky-50/60", overflow && "outline outline-2 outline-red-500 print:outline-none")} style={{ fontSize: "1.9cqw", lineHeight: 1.45 }}>
-      {kind === "image" ? (
-        body ? <img src={body} alt="" className="h-full w-full object-cover" /> : <Empty label="รูป" onClick={onClick} />
-      ) : (
-        <div ref={inner}>{value ? <QuestionPromptView value={value} /> : <Empty label="เนื้อหา" onClick={onClick} />}</div>
-      )}
-    </div>
-  );
-}
-
-const Empty = ({ label, onClick }: { label: string; onClick?: () => void }) => (onClick ? <span className="block p-1 text-[0.8em] text-neutral-400 print:hidden">คลิกเพื่อใส่{label}</span> : null);

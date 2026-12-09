@@ -4871,6 +4871,11 @@
    "col": "student_visible",
    "kind": "int",
    "default": "1"
+  },
+  {
+   "col": "body",
+   "kind": "text",
+   "default": "'[]'"
   }
  ],
  "teaching_doc_pages": [

@@ -17,7 +17,8 @@ async function save(as: string, args: object, name = "teaching_doc_save") {
     return { ok: false as const, message: e.message as string };
   }
 }
-const base = { p_lesson_id: "L", p_topic_id: null, p_version: 0, p_pages: [{ template_id: "tpl", blocks: { s1: '[{"type":"p","children":[{"text":"hi"}]}]', s2: "" } }] };
+const HI = '[{"type":"p","children":[{"text":"hi"}]}]';
+const base = { p_lesson_id: "L", p_topic_id: null, p_version: 0, p_body: HI };
 
 beforeEach(() => {
   const t = schemaDb();
@@ -36,31 +37,38 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("teaching_doc_save", () => {
-  it("creates version 1, drops empty blocks, and a department teacher / the director may write while others may not", async () => {
+  it("creates version 1 with the body, and a department teacher / the director may write while others may not", async () => {
     expect((await save("stu", base)).ok).toBe(false);
     expect((await save("far", base)).ok).toBe(false); // teacher of another department
     const r = await save("t1", base);
     expect(r).toMatchObject({ ok: true, data: { version: 1 } });
-    expect(rows("SELECT slot_id FROM teaching_doc_blocks")).toEqual([{ slot_id: "s1" }]);
+    expect(rows("SELECT body, version FROM teaching_docs")).toEqual([{ body: HI, version: 1 }]);
     expect((await save("dir", { ...base, p_version: 1 })).ok).toBe(true); // org-wide role, other department
   });
 
   it("a stale version is refused, the document is left as the first saver wrote it", async () => {
     await save("t1", base);
-    expect(await save("t2", { ...base, p_pages: [{ template_id: "tpl2", blocks: { s1: "other" } }] })).toMatchObject({ ok: false, message: expect.stringContaining("แก้ไขโดยคนอื่น") });
-    expect(rows("SELECT template_id FROM teaching_doc_pages")).toEqual([{ template_id: "tpl" }]);
-    const again = await save("t2", { ...base, p_version: 1, p_pages: [{ template_id: "tpl2", blocks: { s1: "other" } }, { template_id: "tpl", blocks: {} }] });
+    expect(await save("t2", { ...base, p_body: "[]" })).toMatchObject({ ok: false, message: expect.stringContaining("แก้ไขโดยคนอื่น") });
+    expect(rows("SELECT body FROM teaching_docs")).toEqual([{ body: HI }]);
+    const again = await save("t2", { ...base, p_version: 1, p_body: "[]" });
     expect(again.data.version).toBe(2);
-    expect(rows("SELECT template_id t FROM teaching_doc_pages ORDER BY sort_order")).toEqual([{ t: "tpl2" }, { t: "tpl" }]);
-    expect(rows("SELECT body FROM teaching_doc_blocks")).toEqual([{ body: "other" }]);
+    expect(rows("SELECT body FROM teaching_docs")).toEqual([{ body: "[]" }]);
   });
 
-  it("lesson and topic have their own documents; a topic must belong to the lesson; unknown templates are refused", async () => {
+  it("lesson and topic have their own documents; a topic must belong to the lesson", async () => {
     await save("t1", base);
     expect((await save("t1", { ...base, p_topic_id: "T" })).ok).toBe(true);
     expect(rows("SELECT count(*) n FROM teaching_docs")[0]!.n).toBe(2);
     expect((await save("t1", { ...base, p_lesson_id: "L2", p_topic_id: "T" })).message).toContain("ไม่อยู่ในบทนี้");
-    expect((await save("t1", { ...base, p_version: 1, p_pages: [{ template_id: "nope", blocks: {} }] })).message).toContain("เทมเพลต");
+  });
+
+  it("refuses a body that is not a JSON array, carries an un-uploaded picture, or is over 1 MB in UTF-8", async () => {
+    expect((await save("t1", { ...base, p_body: "{}" })).message).toContain("ไม่ถูกต้อง");
+    expect((await save("t1", { ...base, p_body: "nope" })).message).toContain("ไม่ถูกต้อง");
+    expect((await save("t1", { ...base, p_body: '[{"type":"img","url":"data:image/png;base64,AAA","children":[{"text":""}]}]' })).message).toContain("รูป");
+    const thai = JSON.stringify([{ type: "p", children: [{ text: "ก".repeat(340_000) }] }]); // ~1.02 MB in UTF-8, ~340k characters
+    expect((await save("t1", { ...base, p_body: thai })).message).toContain("1 MB");
+    expect(rows("SELECT count(*) n FROM teaching_docs")[0]!.n).toBe(0);
   });
 
   it("a teacher of the department hides and shows a document for students; a student or another department cannot", async () => {

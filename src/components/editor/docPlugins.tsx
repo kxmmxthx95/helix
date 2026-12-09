@@ -1,0 +1,115 @@
+import { BoldPlugin, H1Plugin, H2Plugin, H3Plugin, HighlightPlugin, ItalicPlugin, UnderlinePlugin } from "@platejs/basic-nodes/react";
+import { FontColorPlugin, FontSizePlugin, TextAlignPlugin } from "@platejs/basic-styles/react";
+import { DocxPlugin } from "@platejs/docx";
+import { IndentPlugin } from "@platejs/indent/react";
+import { ListPlugin } from "@platejs/list/react";
+import { EquationPlugin, InlineEquationPlugin } from "@platejs/math/react";
+import { ImagePlugin } from "@platejs/media/react";
+import { TableCellHeaderPlugin, TableCellPlugin, TablePlugin, TableRowPlugin } from "@platejs/table/react";
+import type { TElement, TImageElement } from "platejs";
+import { createPlatePlugin, ParagraphPlugin, PlateElement, useEditorRef, useReadOnly, useSelected, type PlateElementProps } from "platejs/react";
+import { cn } from "@/lib/utils";
+import { EquationElement } from "./EquationElement";
+import { headingElement } from "./HeadingElement";
+import { BoldLeaf, HighlightLeaf, ItalicLeaf, UnderlineLeaf } from "./marks";
+
+/**
+ * The teaching-document editor's node set (Word-like): shared by the editor and the read-only view so a document renders the same in both.
+ * Separate from the exam editor's plugins (plateConfig) on purpose: tables, alignment, sizes and page breaks must not reach exam questions.
+ * uploadImage turns a pasted / dropped picture (a data URL) into a bucket URL; the read-only view never uploads.
+ */
+export const PAGE_BREAK = "page_break";
+const BLOCKS = ["p", "h1", "h2", "h3"];
+
+export function docPlugins(uploadImage: (dataUrl: string) => Promise<string> = () => Promise.reject(new Error("อ่านอย่างเดียว"))) {
+  return [
+    ParagraphPlugin.withComponent(DocParagraph),
+    H1Plugin.withComponent(headingElement("h1")),
+    H2Plugin.withComponent(headingElement("h2")),
+    H3Plugin.withComponent(headingElement("h3")),
+    BoldPlugin.withComponent(BoldLeaf),
+    ItalicPlugin.withComponent(ItalicLeaf),
+    UnderlinePlugin.withComponent(UnderlineLeaf),
+    HighlightPlugin.withComponent(HighlightLeaf),
+    FontSizePlugin,
+    FontColorPlugin,
+    TextAlignPlugin.configure({ inject: { targetPlugins: [...BLOCKS, "img"] } }),
+    IndentPlugin.configure({ inject: { targetPlugins: BLOCKS }, options: { offset: 1.5, unit: "em" } }),
+    ListPlugin.configure({ inject: { targetPlugins: BLOCKS } }), // draws native <ol>/<ul> markers (numbering via listStart)
+    TablePlugin.withComponent(TableElement),
+    TableRowPlugin.withComponent(TableRowElement),
+    TableCellPlugin.withComponent(TableCellElement),
+    TableCellHeaderPlugin.withComponent(TableCellElement),
+    EquationPlugin.withComponent(EquationElement),
+    InlineEquationPlugin.withComponent(EquationElement),
+    ImagePlugin.configure({ options: { uploadImage: (d) => uploadImage(d as string) } }).withComponent(DocImage),
+    PageBreakPlugin,
+    DocxPlugin,
+  ];
+}
+
+/** A div, not a p: ListPlugin renders a list item's <ol>/<ul> marker wrapper inside the block, and a <p> cannot hold a list. IndentPlugin adds the left margin. */
+function DocParagraph(props: PlateElementProps) {
+  return <PlateElement {...props} as="div" className="min-h-[1lh]" />;
+}
+
+function TableElement(props: PlateElementProps) {
+  return (
+    <PlateElement {...props} as="div" className="doc-table my-2 overflow-x-auto">
+      <table className="w-full border-collapse"><tbody>{props.children}</tbody></table>
+    </PlateElement>
+  );
+}
+
+function TableRowElement(props: PlateElementProps) {
+  return <PlateElement {...props} as="tr" />;
+}
+
+function TableCellElement(props: PlateElementProps<TElement & { colSpan?: number; rowSpan?: number }>) {
+  const header = props.element.type === "th";
+  return (
+    <PlateElement {...props} as={header ? "th" : "td"} attributes={{ ...props.attributes, colSpan: props.element.colSpan, rowSpan: props.element.rowSpan } as never} className={cn("border border-neutral-500 px-[0.4em] py-[0.2em] align-top", header && "bg-neutral-100 font-bold")} />
+  );
+}
+
+const SIZES = [25, 50, 75, 100];
+
+/** A picture inside the text: alignment comes from the block (TextAlignPlugin), width in percent of the line. Selected while editing: a size picker. */
+function DocImage(props: PlateElementProps<TImageElement & { width?: number }>) {
+  const editor = useEditorRef();
+  const selected = useSelected();
+  const readOnly = useReadOnly();
+  const width = props.element.width ?? 100;
+  return (
+    <PlateElement {...props} as="div" className="my-1">
+      <div contentEditable={false} className="relative inline-block max-w-full" style={{ width: `${width}%` }}>
+        <img src={props.element.url} alt="" draggable={false} className={cn("block w-full", selected && !readOnly && "outline outline-2 outline-sky-500")} />
+        {selected && !readOnly && (
+          <div className="absolute left-1 top-1 flex gap-0.5 rounded bg-white/95 p-0.5 text-[12px] shadow print:hidden">
+            {SIZES.map((s) => (
+              <button key={s} type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.tf.setNodes({ width: s } as never, { at: editor.api.findPath(props.element) })} className={cn("rounded px-1.5", s === width ? "bg-sky-600 text-white" : "hover:bg-neutral-100")}>{s}%</button>
+            ))}
+          </div>
+        )}
+      </div>
+      {props.children}
+    </PlateElement>
+  );
+}
+
+/** Hard page break (Ctrl+Enter). On screen it fills up to the next page line (DocSheet sizes it), on paper it starts a new page. */
+function PageBreak(props: PlateElementProps) {
+  const selected = useSelected();
+  return (
+    <PlateElement {...props} as="div" className="doc-page-break">
+      <div contentEditable={false} data-page-break className={cn("relative select-none print:hidden", selected && "bg-sky-50")}>
+        <span className="absolute inset-x-0 top-1 border-t border-dashed border-neutral-400 text-center text-[11px] leading-none text-neutral-400"><span className="relative -top-2 bg-white px-1">ตัวแบ่งหน้า</span></span>
+      </div>
+      {props.children}
+    </PlateElement>
+  );
+}
+
+const PageBreakPlugin = createPlatePlugin({ key: PAGE_BREAK, node: { isElement: true, isVoid: true, component: PageBreak } });
+
+export const pageBreakNode = () => ({ type: PAGE_BREAK, children: [{ text: "" }] });

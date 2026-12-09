@@ -108,6 +108,7 @@ CREATE TABLE teaching_docs (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   student_visible INTEGER NOT NULL DEFAULT 1 CHECK (student_visible IN (0, 1)),
+  body TEXT NOT NULL DEFAULT '[]',
   PRIMARY KEY (id),
   FOREIGN KEY (lesson_id) REFERENCES plan_lessons(id) ON DELETE CASCADE,
   FOREIGN KEY (topic_id) REFERENCES plan_topics(id) ON DELETE CASCADE,
