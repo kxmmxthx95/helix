@@ -749,20 +749,23 @@
 
 /* Teaching document (src/components/editor/DocEditor.tsx): an A4 sheet in mm/pt so the screen breaks pages where paper does.
    Margins match @page teachdoc below (PAGE_MM). Phones (and the print preview's narrow screens) reflow instead: --doc-paged: 0. */
-.doc-sheet { --doc-paged: 1; position: relative; box-sizing: border-box; width: 210mm; margin: 0 auto; padding: 25mm 20mm 20mm; background: #fff; color: #000; font-size: 16pt; line-height: 1.5; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18); }
+.doc-sheet { --doc-paged: 1; position: relative; box-sizing: border-box; width: 210mm; margin: 0 auto; padding: 20mm 20mm 20mm; background: #fff; color: #000; font-size: 16pt; line-height: 1.5; box-shadow: 0 1px 6px rgb(0 0 0 / 0.18); }
 /* Letterhead: school name on the left, the document's subject › lesson on the right, closed by a single rule. Black on purpose (the accent colour belongs to headings). */
-.doc-sheet-head { position: absolute; left: 20mm; right: 20mm; top: 8mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 1.6mm; border-bottom: 1px solid #000; line-height: 1.25; }
+.doc-sheet-head { position: absolute; left: 20mm; right: 20mm; top: 6.5mm; height: 7.5mm; box-sizing: border-box; display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 1.6mm; border-bottom: 1px solid #000; line-height: 1.25; }
+.doc-sheet-foot { position: absolute; left: 20mm; right: 20mm; bottom: 12.5mm; height: 7.5mm; box-sizing: border-box; display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; padding-top: 1.6mm; border-top: 1px solid #000; line-height: 1.25; } /* mirror of the header: same width, same rule */
+.doc-sheet-page { font-size: 8.5pt; color: #525252; }
 .doc-sheet-brand { display: flex; align-items: center; min-width: 0; }
-.doc-sheet-name { font-size: 10.5pt; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+.doc-sheet-name { font-size: 9pt; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
 .doc-sheet-title { max-width: 45%; font-size: 8.5pt; color: #525252; text-align: right; overflow-wrap: anywhere; }
 .doc-content { position: relative; }
-.doc-content::before { content: ""; position: absolute; inset: 0 -1px; border-inline: 1px dashed #b6c2d4; pointer-events: none; } /* text-area (safe zone) edges, like Word's "show text boundaries"; screen only */
+.doc-content::before { content: ""; position: absolute; inset: -6mm -1px 0; /* ends on the header rule (14mm from top) and the footer rule / page line (content bottom) */ border-inline: 1px dashed #b6c2d4; pointer-events: none; } /* text-area (safe zone) edges, like Word's "show text boundaries"; screen only */
 .doc-content [data-slate-placeholder] { opacity: 0.4 !important; }
 .doc-page-line { position: absolute; left: -20mm; right: -20mm; border-top: 1px dashed #94a3b8; pointer-events: none; }
 .doc-page-line > span { position: absolute; right: 2mm; top: -1.4em; font: 9pt system-ui, sans-serif; color: #94a3b8; }
 .doc-content .doc-table td > *, .doc-content .doc-table th > * { margin: 0; }
 @media screen and (max-width: 860px) {
-  .doc-sheet { --doc-paged: 0; width: auto; padding: 3.5rem 1rem 1.5rem; font-size: 15px; }
+  .doc-sheet { --doc-paged: 0; width: auto; padding: 3.5rem 1rem 3.5rem; font-size: 15px; }
+  .doc-sheet-foot { left: 1rem; right: 1rem; bottom: 0.75rem; gap: 0.75rem; }
   .doc-sheet-head { left: 1rem; right: 1rem; top: 0.75rem; gap: 0.75rem; }
   .doc-sheet-name { font-size: 9pt; letter-spacing: 0.08em; }
   .doc-sheet-title { font-size: 8pt; }
@@ -771,10 +774,12 @@
 }
 .print-sheet.teaching-doc .doc-sheet { margin: 12px auto; } /* not .paper: that forces black text, a document keeps its colours */
 @media print {
-  @page teachdoc { size: A4 portrait; margin: 25mm 20mm 20mm; }
+  @page teachdoc { size: A4 portrait; margin: 20mm 20mm 20mm; @bottom-left { content: "หน้า " counter(page) " / " counter(pages); font: 8.5pt system-ui, sans-serif; color: #525252; vertical-align: bottom; padding-bottom: 13.5mm; } }
   .print-sheet.teaching-doc { page: teachdoc; }
   .print-sheet.teaching-doc .doc-sheet { width: auto; margin: 0; padding: 0; box-shadow: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-sheet.teaching-doc .doc-sheet-head, .print-sheet.teaching-doc .doc-page-line, .print-sheet.teaching-doc .doc-content::before { display: none; }
+  .print-sheet.teaching-doc .doc-sheet-foot { position: fixed; left: 0; right: 0; bottom: -7.5mm; } /* fixed = repeats on every printed page; page number comes from @page */
+  .print-sheet.teaching-doc .doc-sheet-page { display: none; }
   .print-sheet.teaching-doc [data-page-break] { height: 0 !important; }
   .print-sheet.teaching-doc .doc-page-break { break-after: page; }
   .print-sheet.teaching-doc .doc-table tr, .print-sheet.teaching-doc img { break-inside: avoid; }

@@ -1,5 +1,5 @@
 import { BoldPlugin, H1Plugin, H2Plugin, H3Plugin, HighlightPlugin, ItalicPlugin, UnderlinePlugin } from "@platejs/basic-nodes/react";
-import { FontColorPlugin, FontSizePlugin, TextAlignPlugin } from "@platejs/basic-styles/react";
+import { FontBackgroundColorPlugin, FontColorPlugin, FontSizePlugin, LineHeightPlugin, TextAlignPlugin } from "@platejs/basic-styles/react";
 import { DocxPlugin } from "@platejs/docx";
 import { IndentPlugin } from "@platejs/indent/react";
 import { ListPlugin } from "@platejs/list/react";
@@ -20,6 +20,7 @@ import { BoldLeaf, HighlightLeaf, ItalicLeaf, UnderlineLeaf } from "./marks";
  * uploadImage turns a pasted / dropped picture (a data URL) into a bucket URL; the read-only view never uploads.
  */
 export const PAGE_BREAK = "page_break";
+export const TEXT_BOX = "textbox";
 const BLOCKS = ["p", "h1", "h2", "h3"];
 
 export function docPlugins(uploadImage: (dataUrl: string) => Promise<string> = () => Promise.reject(new Error("อ่านอย่างเดียว"))) {
@@ -34,7 +35,9 @@ export function docPlugins(uploadImage: (dataUrl: string) => Promise<string> = (
     HighlightPlugin.withComponent(HighlightLeaf),
     FontSizePlugin,
     FontColorPlugin,
-    TextAlignPlugin.configure({ inject: { targetPlugins: [...BLOCKS, "img"] } }),
+    FontBackgroundColorPlugin,
+    TextAlignPlugin.configure({ inject: { targetPlugins: [...BLOCKS, "img", TEXT_BOX] } }),
+    LineHeightPlugin.configure({ inject: { targetPlugins: BLOCKS } }),
     IndentPlugin.configure({ inject: { targetPlugins: BLOCKS }, options: { offset: 1.5, unit: "em" } }),
     ListPlugin.configure({ inject: { targetPlugins: BLOCKS } }), // draws native <ol>/<ul> markers (numbering via listStart)
     TablePlugin.withComponent(TableElement),
@@ -45,6 +48,7 @@ export function docPlugins(uploadImage: (dataUrl: string) => Promise<string> = (
     InlineEquationPlugin.withComponent(EquationElement),
     ImagePlugin.configure({ options: { uploadImage: (d) => uploadImage(d as string) } }).withComponent(DocImage),
     PageBreakPlugin,
+    TextBoxPlugin,
     DocxPlugin,
   ];
 }
@@ -54,10 +58,64 @@ function DocParagraph(props: PlateElementProps) {
   return <PlateElement {...props} as="div" className="min-h-[1lh]" />;
 }
 
-function TableElement(props: PlateElementProps) {
+type FloatProps = { float?: boolean; dx?: number; dy?: number };
+
+/**
+ * A table. Inline (default): a block in the text flow. Floating (like a floating picture): zero-height anchor in the flow,
+ * the table sits on top of the text and is moved by its grip (`dx`/`dy` px from the anchor), so the text never reflows.
+ * The toggle and the grip show while the cursor is in the table (editor only).
+ */
+function TableElement(props: PlateElementProps<TElement & FloatProps>) {
+  const editor = useEditorRef();
+  const selected = useSelected();
+  const readOnly = useReadOnly();
+  const el = props.element;
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const set = (patch: FloatProps) => editor.tf.setNodes(patch as never, { at: editor.api.findPath(el) });
+  const x = drag?.x ?? el.dx ?? 0;
+  const y = drag?.y ?? el.dy ?? 0;
+  const edit = selected && !readOnly;
+  const toggle = edit && (
+    <button type="button" contentEditable={false} onMouseDown={(e) => e.preventDefault()} onClick={() => set(el.float ? { float: false, dx: 0, dy: 0 } : { float: true, dx: 0, dy: 0 })} className="absolute right-1 top-1 z-20 rounded bg-white/95 px-1.5 text-[12px] shadow hover:bg-neutral-100 print:hidden">{el.float ? "ปกติ" : "ลอย"}</button>
+  );
+  const table = <table className="w-full border-collapse"><tbody>{props.children}</tbody></table>;
+
+  if (!el.float) {
+    return (
+      <PlateElement {...props} as="div" className="doc-table relative my-2 overflow-x-auto">
+        {table}
+        {toggle}
+      </PlateElement>
+    );
+  }
+
+  const onGrip = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const sx = e.clientX - x;
+    const sy = e.clientY - y;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    let cur = { x, y };
+    const move = (ev: PointerEvent) => { cur = { x: ev.clientX - sx, y: ev.clientY - sy }; setDrag(cur); };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      setDrag(null);
+      set({ dx: Math.round(cur.x), dy: Math.round(cur.y) });
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+  };
   return (
-    <PlateElement {...props} as="div" className="doc-table my-2 overflow-x-auto">
-      <table className="w-full border-collapse"><tbody>{props.children}</tbody></table>
+    <PlateElement {...props} as="div" className="doc-table relative h-0">
+      <div className="absolute left-0 top-0 z-10 w-full bg-white" style={{ transform: `translate(${x}px, ${y}px)` }}>
+        {table}
+        {toggle}
+        {edit && (
+          <div role="presentation" contentEditable={false} onPointerDown={onGrip} style={{ touchAction: "none" }} className="absolute -top-5 left-0 flex h-5 w-10 cursor-move select-none items-center justify-center rounded-t bg-sky-500 text-[11px] leading-none text-white print:hidden">⠿</div>
+        )}
+      </div>
     </PlateElement>
   );
 }
@@ -215,3 +273,53 @@ function PageBreak(props: PlateElementProps) {
 const PageBreakPlugin = createPlatePlugin({ key: PAGE_BREAK, node: { isElement: true, isVoid: true, component: PageBreak } });
 
 export const pageBreakNode = () => ({ type: PAGE_BREAK, children: [{ text: "" }] });
+
+/**
+ * A text box: a bordered box of text that floats over the page like a floating picture (zero-height anchor in the flow,
+ * `dx`/`dy` px from it, text never reflows). Moved by the grip while the cursor is in it. Enter adds a line inside the box
+ * (DocEditor), so one box stays one node.
+ */
+function TextBox(props: PlateElementProps<TElement & FloatProps>) {
+  const editor = useEditorRef();
+  const selected = useSelected();
+  const readOnly = useReadOnly();
+  const el = props.element;
+  const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
+  const x = drag?.x ?? el.dx ?? 0;
+  const y = drag?.y ?? el.dy ?? 0;
+  const edit = selected && !readOnly;
+  const onGrip = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const sx = e.clientX - x;
+    const sy = e.clientY - y;
+    const target = e.currentTarget;
+    target.setPointerCapture(e.pointerId);
+    let cur = { x, y };
+    const move = (ev: PointerEvent) => { cur = { x: ev.clientX - sx, y: ev.clientY - sy }; setDrag(cur); };
+    const up = () => {
+      target.removeEventListener("pointermove", move);
+      target.removeEventListener("pointerup", up);
+      setDrag(null);
+      editor.tf.setNodes({ dx: Math.round(cur.x), dy: Math.round(cur.y) } as never, { at: editor.api.findPath(el) });
+    };
+    target.addEventListener("pointermove", move);
+    target.addEventListener("pointerup", up);
+  };
+  return (
+    <PlateElement {...props} as="div" className="relative h-0">
+      <div className={cn("absolute left-0 top-0 z-10 w-1/2 min-w-[8em] whitespace-pre-wrap break-words border border-neutral-500 bg-white px-[0.5em] py-[0.25em]", edit && "outline outline-2 outline-sky-500")} style={{ transform: `translate(${x}px, ${y}px)` }}>
+        {props.children}
+        {edit && (
+          <div contentEditable={false} className="absolute -top-5 left-0 flex h-5 select-none items-center rounded-t bg-sky-500 text-[11px] leading-none text-white print:hidden">
+            <div role="presentation" onPointerDown={onGrip} style={{ touchAction: "none" }} className="flex h-5 w-10 cursor-move items-center justify-center">⠿</div>
+            <button type="button" aria-label="ลบกล่องข้อความ" onMouseDown={(e) => e.preventDefault()} onClick={() => editor.tf.removeNodes({ at: editor.api.findPath(el) })} className="h-5 px-1.5 hover:bg-sky-700">✕</button>
+          </div>
+        )}
+      </div>
+    </PlateElement>
+  );
+}
+
+const TextBoxPlugin = createPlatePlugin({ key: TEXT_BOX, node: { isElement: true, component: TextBox } });
+export const textBoxNode = () => ({ type: TEXT_BOX, children: [{ text: "" }] });
