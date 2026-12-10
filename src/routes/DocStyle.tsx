@@ -4,7 +4,7 @@ import { useAuth } from "@/auth/AuthProvider";
 import { useToast } from "@/components/Toast";
 import { Button, Card, EmptyState, Field, Input, PageSpinner } from "@/components/ui";
 import { useDocStyle, useSaveDocStyle } from "@/hooks/useDocStyle";
-import { schoolLogoUrl, useSchoolSettings } from "@/hooks/useSettings";
+import { useSchoolSettings } from "@/hooks/useSettings";
 import type { DocStyle as Style } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
 
@@ -30,11 +30,10 @@ export function DocStyle() {
   if (!profile.roles.some((r) => r === "super_admin" || r === "director")) return <EmptyState title="หน้านี้สำหรับผู้บริหารเท่านั้น" />;
   if (!style) return <PageSpinner />;
   const schoolName = school?.name_en || school?.name_th || "ชื่อโรงเรียน";
-  const logo = school ? schoolLogoUrl(school) : null;
-  return <StyleForm key={style.updated_at} style={style} schoolName={schoolName} logo={logo} pending={save.isPending} onSave={(p) => save.mutate(p, { onSuccess: () => toast("บันทึกแล้ว", "success"), onError: (e) => toast(err(e), "error") })} />;
+  return <StyleForm key={style.updated_at} style={style} schoolName={schoolName} pending={save.isPending} onSave={(p) => save.mutate(p, { onSuccess: () => toast("บันทึกแล้ว", "success"), onError: (e) => toast(err(e), "error") })} />;
 }
 
-function StyleForm({ style, schoolName, logo, pending, onSave }: { style: Style; schoolName: string; logo: string | null; pending: boolean; onSave: (p: Pick<Style, "font" | "accent" | "header_note">) => void }) {
+function StyleForm({ style, schoolName, pending, onSave }: { style: Style; schoolName: string; pending: boolean; onSave: (p: Pick<Style, "font" | "accent" | "header_note">) => void }) {
   const [font, setFont] = useState(style.font);
   const [accent, setAccent] = useState(style.accent);
   const [note, setNote] = useState(style.header_note);
@@ -77,7 +76,7 @@ function StyleForm({ style, schoolName, logo, pending, onSave }: { style: Style;
         <div className="h-[24rem] w-[calc(210mm*0.5)] overflow-hidden">
           <div className="origin-top-left scale-50">
             <Suspense fallback={<PageSpinner inline />}>
-              <DocView value={SAMPLE} frame={{ font, accent, school: schoolName, logo, title: "วิชา › บทที่ 1", note }} />
+              <DocView value={SAMPLE} frame={{ font, accent, school: schoolName, title: "วิชา › บทที่ 1", note }} />
             </Suspense>
           </div>
         </div>

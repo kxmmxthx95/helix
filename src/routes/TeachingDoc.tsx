@@ -11,7 +11,7 @@ import { ChevronBack, PrintIcon } from "@/components/icons";
 import { useToast } from "@/components/Toast";
 import { Button, EmptyState, PageSpinner, Switch } from "@/components/ui";
 import { useDocStyle } from "@/hooks/useDocStyle";
-import { schoolLogoUrl, useSchoolSettings } from "@/hooks/useSettings";
+import { useSchoolSettings } from "@/hooks/useSettings";
 import { uploadDocImage, useSaveTeachingDoc, useSetDocVisible, useTeachingDoc, type TeachingDoc as Doc } from "@/hooks/useTeachingDoc";
 import { ICON } from "@/lib/iconButton";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ export function TeachingDoc() {
   const canEdit = profile.roles.some((r) => r === "teacher") || canManageAcademic(profile.roles);
   if (!doc && !canEdit) return <EmptyState title="ครูยังไม่เปิดเอกสารนี้" />;
   const s = style ?? { font: "Sarabun", accent: "#1d4ed8", header_note: "" };
-  const frame: DocFrame = { font: s.font, accent: s.accent, note: s.header_note, school: school?.name_en || school?.name_th || "", logo: school ? schoolLogoUrl(school) : null, title: [names.subject, names.lesson, names.topic].filter(Boolean).join(" › ") };
+  const frame: DocFrame = { font: s.font, accent: s.accent, note: s.header_note, school: school?.name_en || school?.name_th || "", title: [names.subject, names.lesson, names.topic].filter(Boolean).join(" › ") };
   return <Editor key={`${lessonId}:${topicId}:${reload}`} lessonId={lessonId} topicId={topicId} doc={doc ?? null} frame={frame} canEdit={canEdit} onReload={() => setReload((r) => r + 1)} />;
 }
 
@@ -207,11 +207,11 @@ const cssText = (s: string) => `"${s.replace(/[\\"]/g, "\\$&").replace(/[\r\n]+/
 /** Print: the browser paginates; @page margin boxes repeat the school header and "หน้า X / Y" on every sheet. */
 function PrintDoc({ value, frame, onClose }: { value: Value; frame: DocFrame; onClose: () => void }) {
   const font = `9pt "${frame.font.replace(/[^\w ]/g, "")}", sans-serif`;
-  const edge = `border-bottom: 3px double #000; vertical-align: bottom; padding-bottom: 1mm; margin-bottom: 4mm;`;
+  const edge = `border-bottom: 1px solid #000; vertical-align: bottom; padding-bottom: 1mm; margin-bottom: 4mm;`;
   return (
     <div className="print-sheet teaching-doc">
       <style>{`@page teachdoc {
-        @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: #000; text-transform: uppercase; letter-spacing: 0.12em; ${edge} }
+        @top-left { content: ${cssText(frame.school)}; font: 500 ${font}; color: #000; text-transform: uppercase; letter-spacing: 0.12em; ${edge} }
         @top-center { content: ""; ${edge} }
         @top-right { content: ${cssText(docHeading(frame.title))}; font: ${font}; font-size: 8pt; color: #525252; text-align: right; ${edge} }
         @bottom-left { content: ${cssText(frame.note)}; font: ${font}; color: #555; }
