@@ -211,7 +211,7 @@ function PrintDoc({ value, frame, onClose }: { value: Value; frame: DocFrame; on
   return (
     <div className="print-sheet teaching-doc">
       <style>{`@page teachdoc {
-        @top-left { content: ${cssText(frame.school)}; font: bold ${font}; color: #000; text-transform: uppercase; letter-spacing: 0.12em; ${edge} }
+        @top-left { content: ${cssText(frame.school)}; font: 500 ${font}; color: #000; text-transform: uppercase; letter-spacing: 0.12em; ${edge} }
         @top-center { content: ""; ${edge} }
         @top-right { content: ${cssText(docHeading(frame.title))}; font: ${font}; font-size: 8pt; color: #525252; text-align: right; ${edge} }
         @bottom-left { content: ${cssText(frame.note)}; font: ${font}; color: #555; }

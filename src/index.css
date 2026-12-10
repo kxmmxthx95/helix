@@ -754,8 +754,8 @@
 .doc-sheet-head { position: absolute; left: 20mm; right: 20mm; top: 8mm; display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 1.6mm; border-bottom: 3px double #000; line-height: 1.25; }
 .doc-sheet-brand { display: flex; align-items: center; min-width: 0; }
 .doc-sheet-brand img { height: 11mm; width: auto; max-width: 22mm; object-fit: contain; flex: none; }
-.doc-sheet-name { font-size: 10.5pt; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
-.doc-sheet-brand img + .doc-sheet-name { margin-left: 3.5mm; padding-left: 3.5mm; border-left: 1px solid #000; }
+.doc-sheet-name { font-size: 10.5pt; font-weight: 500; letter-spacing: 0.12em; text-transform: uppercase; }
+.doc-sheet-brand img + .doc-sheet-name { margin-left: 3.5mm; }
 .doc-sheet-title { max-width: 45%; font-size: 8.5pt; color: #525252; text-align: right; overflow-wrap: anywhere; }
 .doc-content { position: relative; }
 .doc-content::before { content: ""; position: absolute; inset: 0 -1px; border-inline: 1px dashed #b6c2d4; pointer-events: none; } /* text-area (safe zone) edges, like Word's "show text boundaries"; screen only */
