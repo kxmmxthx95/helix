@@ -18,7 +18,7 @@ import { FormulaDrawer } from "./FormulaDrawer";
  */
 
 /** School-wide frame: font, accent colour, header texts (doc_style + school name + the lesson's path). */
-export type DocFrame = { font: string; accent: string; school: string; title: string; note: string; logo?: string | null };
+export type DocFrame = { font: string; accent: string; school: string; title: string; note: string };
 
 // A4 with the print margins of @page teachdoc (index.css): what is left for the text.
 export const PAGE_MM = { top: 25, bottom: 20, side: 20 };
@@ -54,7 +54,6 @@ function DocSheet({ frame, value, children }: { frame: DocFrame; value: unknown;
     <div className="doc-sheet" style={{ fontFamily: `"${frame.font}", system-ui, sans-serif`, "--doc-accent": frame.accent } as React.CSSProperties}>
       <header className="doc-sheet-head">
         <div className="doc-sheet-brand">
-          {frame.logo && <img src={frame.logo} alt="" />}
           <span className="doc-sheet-name">{frame.school}</span>
         </div>
         {frame.title && <span className="doc-sheet-title">{docHeading(frame.title)}</span>}
