@@ -61,6 +61,7 @@ import {
   useStartPracticeAttempt,
   useSubmitPracticeAttempt,
 } from "@/hooks/usePractice";
+import type { PracticeSubject } from "@/lib/practiceHome";
 import { useDepartments } from "@/hooks/useProfiles";
 import { useDocStatus } from "@/hooks/useTeachingDoc";
 import { scoreWindow, useMyHiddenLessons, useMyHiddenTopics, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
@@ -76,7 +77,6 @@ import type {
   PracticeScoreMine,
   PracticeSet,
   Student,
-  Subject,
 } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
 
@@ -1025,7 +1025,7 @@ function StudentPractice() {
 }
 
 /** Cover strip heading an opened subject: the same cover as its card, with the code and how many topics have sets. */
-function SubjectBanner({ subject, code, name, count, unit = "ชุด" }: { subject?: Subject; code?: string; name: string; count: number; unit?: string }) {
+function SubjectBanner({ subject, code, name, count, unit = "ชุด" }: { subject?: PracticeSubject; code?: string; name: string; count: number; unit?: string }) {
   const url = subject ? subjectCoverUrl(subject) : null;
   return (
     <div className="relative h-28 overflow-hidden rounded-lg bg-secondary ring-1 ring-border">
@@ -1207,7 +1207,7 @@ function PracticeHome({
   }
   // Subjects linked by รวมแผน collapse into one card: the lowest code stands for the group and shows every member's sets.
   const byCode = [...subjects].sort((a, b) => a.code.localeCompare(b.code, "th", { numeric: true }));
-  const members = new Map<string, Subject[]>(); // representative id -> its subjects
+  const members = new Map<string, PracticeSubject[]>(); // representative id -> its subjects
   const repOf = new Map<string, string>();
   const repOfGroup = new Map<string, string>();
   for (const s of byCode) {

@@ -63,6 +63,7 @@ describe("fetchPracticeHome (room, sets with topics and counts, tried sets: one 
     expect(r.classroom).toEqual({ classroomId: "c", academicYear: 2569 });
     expect(r.subjects.map((s) => s.id)).toEqual(["sb"]); // not last year's sb3, not the other room's sb2
     expect([...r.links]).toEqual([["sb", "grp"]]);
+    expect(Object.keys(r.subjects[0]!).sort()).toEqual(["cover_focus_x", "cover_focus_y", "cover_path", "code", "id", "learning_area_id", "name_th", "updated_at"].sort()); // only what the page uses
   });
   it("a student with no enrollment gets an empty room", async () => {
     run("DELETE FROM student_classroom_enrollments WHERE student_id = 's1'");

@@ -316,6 +316,8 @@ export function usePracticeHome(studentId: string | null) {
   return useQuery({
     queryKey: ["practice_sets", "home", studentId],
     enabled: !!studentId,
+    // Teachers change this data, not the student, and the student's own submits refresh it: opening the page again within 5 minutes costs no request.
+    staleTime: 5 * 60_000,
     queryFn: () => fetchPracticeHome({ from: (t) => supabase.from(t as never), batch: selectBatch }, studentId!),
   });
 }

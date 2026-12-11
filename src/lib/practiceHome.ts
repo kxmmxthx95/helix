@@ -27,9 +27,13 @@ export const toTopicInfo = (t: TopicRow): PracticeTopicInfo => ({
   taggedSubjectIds: t.plan_lessons?.plan_lesson_subjects.map((x) => x.subject_id) ?? [],
 });
 
+/** The subject columns the page uses (card, banner, cover URL, grouping): about half the bytes of `subjects(*)` in the room response. */
+export type PracticeSubject = Pick<Subject, "id" | "code" | "name_th" | "learning_area_id" | "cover_path" | "cover_focus_x" | "cover_focus_y" | "updated_at">;
+const SUBJECT_COLUMNS = "id, code, name_th, learning_area_id, cover_path, cover_focus_x, cover_focus_y, updated_at";
+
 export type PracticeHome = {
   classroom: { classroomId: string; academicYear: number } | null;
-  subjects: Subject[];
+  subjects: PracticeSubject[];
   /** subject_id -> รวมแผน group (plan_group_id) among the room's subjects */
   links: Map<string, string>;
   sets: PracticeSet[];
@@ -52,7 +56,7 @@ export type PracticeHome = {
 export async function fetchPracticeHome(client: HomeClient, studentId: string): Promise<PracticeHome> {
   const [room, sets, tried] = await client.batch([
     client.from("student_classroom_enrollments")
-      .select("classroom_id, academic_year, classrooms(teaching_assignments(academic_year, subject_id, plan_group_id, subjects(*)))")
+      .select(`classroom_id, academic_year, classrooms(teaching_assignments(academic_year, subject_id, plan_group_id, subjects(${SUBJECT_COLUMNS})))`)
       .eq("student_id", studentId)
       .order("created_at", { ascending: false })
       .limit(1),
@@ -64,7 +68,7 @@ export async function fetchPracticeHome(client: HomeClient, studentId: string): 
   ]);
   for (const r of [room!, sets!, tried!]) if (r.error) throw new Error(r.error.message);
 
-  type RoomRow = { classroom_id: string; academic_year: number; classrooms: { teaching_assignments: { academic_year: number; subject_id: string; plan_group_id: string | null; subjects: Subject | null }[] } | null };
+  type RoomRow = { classroom_id: string; academic_year: number; classrooms: { teaching_assignments: { academic_year: number; subject_id: string; plan_group_id: string | null; subjects: PracticeSubject | null }[] } | null };
   const row = (room!.data as RoomRow[])[0];
   const mine = (row?.classrooms?.teaching_assignments ?? []).filter((a) => a.academic_year === row!.academic_year);
 
