@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Load test of the student แบบฝึกหัด page (PracticeHome in src/routes/Practice.tsx) against an API worker bound to the SHADOW D1.
-//   API_URL=https://<worker bound to helix-shadow> node scripts/practice-load.mjs [students=500]
+//   API_URL=https://<worker bound to helix-shadow> [FLOW=old|new] node scripts/practice-load.mjs [students=500]
+// FLOW=old is the page's former request waterfall (4 chained levels); FLOW=new (default) is what PracticeHome does now (everything in parallel).
 // Takes N real shadow students (they have no password hashes), gives them a temporary hash, logs them all in at once, then every student
 // loads the page in the same request waterfall the browser uses. Reports p50/p95/max per step and for the whole page, plus status codes.
 // Afterwards the hashes, last_sign_in_at and sessions of those users are restored. Shadow only: refuses to run against D1_NAME=helix.
@@ -25,9 +26,9 @@ const lit = (s) => (s == null ? "NULL" : `'${String(s).replace(/'/g, "''")}'`);
 const pct = (a, p) => a[Math.min(a.length - 1, Math.floor((p / 100) * a.length))];
 const stats = (ms) => { const a = [...ms].sort((x, y) => x - y); return a.length ? `p50 ${pct(a, 50)}  p95 ${pct(a, 95)}  max ${a.at(-1)} ms` : "-"; };
 
-// Students with an enrollment and no password yet (so restoring NULL is exact).
+// Students in a room that has subjects this year (the others load an empty page, which is not the load worth measuring) and no password yet (so restoring NULL is exact).
 const rows = q(`SELECT u.id AS uid, u.email, u.last_sign_in_at AS lsi, s.id AS sid FROM students s JOIN users u ON u.id = s.profile_id
-  WHERE u.password_hash IS NULL AND EXISTS (SELECT 1 FROM student_classroom_enrollments e WHERE e.student_id = s.id) GROUP BY s.id LIMIT ${Math.max(1, Math.floor(want))}`);
+  WHERE u.password_hash IS NULL AND EXISTS (SELECT 1 FROM student_classroom_enrollments e JOIN teaching_assignments a ON a.classroom_id = e.classroom_id AND a.academic_year = e.academic_year WHERE e.student_id = s.id) GROUP BY s.id LIMIT ${Math.max(1, Math.floor(want))}`);
 if (rows.length === 0) throw new Error("no usable students in " + DB_NAME);
 if (rows.length < want) console.log(`only ${rows.length} usable students (asked ${want})`);
 const password = "load-" + Math.random().toString(36).slice(2, 10);
@@ -92,6 +93,22 @@ async function page(token, studentId) {
   return done.every(ok) ? Math.round(performance.now() - t0) : null;
 }
 
+/** What PracticeHome does now: three selects (room, sets with topics+counts, tried) and the three rpcs, all at once. Total = the slowest of the selects. */
+async function pageNew(token, studentId) {
+  const ok = (r) => r.status === 200 && !r.err;
+  const lessons = { alias: "plan_lessons", table: "plan_lessons", columns: ["id", "name", "sort_order", "subject_id"], embeds: [{ alias: "plan_subjects", table: "plan_subjects", columns: ["name"] }, { alias: "plan_lesson_subjects", table: "plan_lesson_subjects", columns: ["subject_id"] }] };
+  const t0 = performance.now();
+  const [room, sets, tried] = await Promise.all([
+    sel(token, { table: "student_classroom_enrollments", columns: ["classroom_id", "academic_year"], filters: [{ col: "student_id", op: "eq", val: studentId }], order: [{ col: "created_at", asc: false }], limit: 1, embeds: [{ alias: "classrooms", table: "classrooms", columns: [], embeds: [{ alias: "teaching_assignments", table: "teaching_assignments", columns: ["academic_year", "subject_id", "plan_group_id"], embeds: [{ alias: "subjects", table: "subjects", columns: "*" }] }] }] }).then((r) => note("A room (1 request)", r)),
+    sel(token, { table: "practice_sets", columns: "*", filters: [{ col: "is_teacher_curated", op: "eq", val: true }], order: [{ col: "created_at", asc: false }], embeds: [{ alias: "practice_set_questions", table: "practice_set_questions", columns: "count" }, { alias: "topic", table: "plan_topics", columns: ["id", "name", "sort_order"], embeds: [lessons] }] }).then((r) => note("A sets+topics+counts", r)),
+    sel(token, { table: "practice_attempts", columns: ["set_id"], filters: [{ col: "student_id", op: "eq", val: studentId }, { col: "status", op: "eq", val: "submitted" }] }).then((r) => note("A tried sets", r)),
+    rpc(token, "practice_score_mine").then((r) => note("A rpc score_mine", r)),
+    rpc(token, "practice_lesson_hidden_mine").then((r) => note("A rpc lesson_hidden", r)),
+    rpc(token, "practice_topic_hidden_mine").then((r) => note("A rpc topic_hidden", r)),
+  ]);
+  return [room, sets, tried].every(ok) ? Math.round(performance.now() - t0) : null;
+}
+
 const dir = mkdtempSync(join(tmpdir(), "practiceload-"));
 const sqlFile = (name, text) => { const f = join(dir, name); writeFileSync(f, text); return f; };
 const uidList = rows.map((r) => lit(r.uid)).join(",");
@@ -108,10 +125,10 @@ try {
   if (live.length === 0) throw new Error("no login succeeded: is API_URL a worker bound to " + DB_NAME + "?");
 
   const t1 = performance.now();
-  const totals = await Promise.all(live.map((r) => page(r.token, r.sid)));
+  const totals = await Promise.all(live.map((r) => (process.env.FLOW === "old" ? page : pageNew)(r.token, r.sid)));
   const wall = Math.round(performance.now() - t1);
   const okTotals = totals.filter((x) => x != null);
-  console.log(`\npage load x${live.length} at once: ${wall} ms wall | ${okTotals.length} completed, ${totals.length - okTotals.length} failed`);
+  console.log(`\npage load (${process.env.FLOW === "old" ? "old" : "new"} flow) x${live.length} at once: ${wall} ms wall | ${okTotals.length} completed, ${totals.length - okTotals.length} failed`);
   console.log(`whole page (waterfall)      ${stats(okTotals)}`);
   for (const step of Object.keys(samples).sort()) {
     const s = samples[step], codes = {};
