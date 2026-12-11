@@ -47,9 +47,7 @@ import {
   useTopicPracticeSet,
   useExamQuestionsByIds,
   useMyPracticeAttempts,
-  useMyTriedSetIds,
-  useMyPracticeRoom,
-  usePracticeHomeSets,
+  usePracticeHome,
   usePracticeAttemptAnswers,
   usePracticeSetProgress,
   usePracticeSetQuestions,
@@ -1167,12 +1165,10 @@ function PracticeHome({
   student: Student;
   onOpen: (s: PracticeSet, mode: "practice" | "scored") => void;
 }) {
-  // Everything the page needs loads at once (no request waits for another): the room, the sets with their topics/counts, the tried sets, the score configs and hidden lists.
-  const { data: room, isLoading: roomLoading } = useMyPracticeRoom(student.id);
-  const { data: home, isLoading: setsLoading } = usePracticeHomeSets();
-  const isLoading = roomLoading || setsLoading;
-  const subjects = room?.subjects ?? [];
-  const links = room?.links;
+  // The page's data is one request (room, sets with topics and counts, tried sets); the score configs and hidden lists load beside it.
+  const { data: home, isLoading } = usePracticeHome(student.id);
+  const subjects = home?.subjects ?? [];
+  const links = home?.links;
   const subjectIds = subjects.map((s) => s.id);
   // A parent also reads the sets of their other children's subjects (RLS lets them): keep the chosen child's, plus topic-only sets.
   const mine = new Set(subjectIds);
@@ -1183,7 +1179,7 @@ function PracticeHome({
   const qCounts = home?.qCounts ?? new Map<string, { setId: string; count: number }>();
   const { data: hiddenLessons } = useMyHiddenLessons();
   const { data: hiddenTopics } = useMyHiddenTopics();
-  const { data: tried } = useMyTriedSetIds(student.id);
+  const tried = home?.tried;
   const topicById = new Map(topics.map((t) => [t.id, t]));
   const setName = (s: PracticeSet) =>
     s.topic_id ? (topicById.get(s.topic_id)?.name ?? "—") : (s.title ?? "—");

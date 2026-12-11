@@ -7,8 +7,8 @@ import type {
   PracticeAttemptAnswer,
   PracticeSet,
 } from "@/lib/database.types";
-import { TOPIC_COLUMNS, fetchPracticeHomeSets, fetchPracticeRoom, toTopicInfo, type PracticeTopicInfo, type TopicRow } from "@/lib/practiceHome";
-import { supabase } from "@/lib/supabase";
+import { TOPIC_COLUMNS, fetchPracticeHome, toTopicInfo, type PracticeTopicInfo, type TopicRow } from "@/lib/practiceHome";
+import { selectBatch, supabase } from "@/lib/supabase";
 
 export type { PracticeTopicInfo } from "@/lib/practiceHome";
 
@@ -311,26 +311,12 @@ export function useMyPracticeAttempts(setId: string | null, studentId: string | 
   });
 }
 
-/** The student's current room (+ its subjects and รวมแผน links) in one request. See fetchPracticeRoom. */
-export function useMyPracticeRoom(studentId: string | null) {
-  return useQuery({ queryKey: ["student_classroom_enrollments", "practice_room", studentId], enabled: !!studentId, queryFn: () => fetchPracticeRoom(supabase, studentId!) });
-}
-
-/** Every readable teacher-curated set with its topic and question count, in one request. See fetchPracticeHomeSets. */
-export function usePracticeHomeSets() {
-  return useQuery({ queryKey: ["practice_sets", "home"], queryFn: () => fetchPracticeHomeSets(supabase) });
-}
-
-/** Every set the student has finished at least once (any mode) — drives the "ฝึกแล้ว" state on the topic map. Not scoped to a set list so it can load alongside it. */
-export function useMyTriedSetIds(studentId: string | null) {
+/** All the data of the student แบบฝึกหัด page in one request. See fetchPracticeHome. Key under practice_sets so teacher edits refresh it; submitting a try refreshes it too. */
+export function usePracticeHome(studentId: string | null) {
   return useQuery({
-    queryKey: ["practice_attempts", "tried", studentId],
+    queryKey: ["practice_sets", "home", studentId],
     enabled: !!studentId,
-    queryFn: async (): Promise<Set<string>> => {
-      const { data, error } = await supabase.from("practice_attempts").select("set_id").eq("student_id", studentId!).eq("status", "submitted");
-      if (error) throw error;
-      return new Set(data.map((r) => r.set_id));
-    },
+    queryFn: () => fetchPracticeHome({ from: (t) => supabase.from(t as never), batch: selectBatch }, studentId!),
   });
 }
 
@@ -412,7 +398,10 @@ export function useSubmitPracticeAttempt() {
       const { error } = await supabase.rpc("submit_practice_attempt", { p_attempt_id: attemptId });
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["practice_attempts"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["practice_attempts"] });
+      void qc.invalidateQueries({ queryKey: ["practice_sets", "home"] }); // the page's "ฝึกแล้ว" state
+    },
   });
 }
 

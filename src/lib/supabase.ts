@@ -45,6 +45,8 @@ function viaWorker(client: SupabaseClient<Database>, authApi: Pick<SupabaseClien
         };
       }
       if (key === "auth") return authApi === client.auth ? target.auth : authApi; // VITE_AUTH_BACKEND=worker: the worker's own login (src/lib/workerAuth.ts)
+      // not supabase-js: several selects in one request (see db.batch); anything not served by the worker is awaited one by one
+      if (key === "batch") return (qs: { request?: unknown }[]) => (qs.every((q) => typeof q.request === "function") ? db.batch(qs as never) : Promise.all(qs));
       if (key === "rpc") return (name: string, ...a: unknown[]) => (rpc.has(name) ? db.rpc(name, a[0] as Record<string, unknown>) : (target.rpc as (...x: unknown[]) => unknown)(name, ...a));
       if (key === "functions") {
         const real = target.functions;
@@ -73,3 +75,7 @@ const apiUrl = import.meta.env.VITE_API_URL as string | undefined;
 if (workerLogin && !apiUrl) throw new Error("VITE_AUTH_BACKEND=worker needs VITE_API_URL.");
 
 export const supabase = workerData ? viaWorker(real, workerLogin ? (createWorkerAuth({ baseUrl: apiUrl! }) as never) : real.auth) : real;
+
+/** Several selects in one request when the data comes from the worker, otherwise just awaited together. Pass un-awaited `supabase.from(t).select(...)` builders. */
+export const selectBatch = (qs: PromiseLike<unknown>[]): Promise<{ data: unknown; error: { message: string } | null }[]> =>
+  workerData ? (supabase as unknown as { batch: typeof selectBatch }).batch(qs) : (Promise.all(qs) as never);

@@ -1,6 +1,6 @@
 import { authenticate } from "./api/identity";
 import { ApiFailure } from "./api/manifest";
-import { errorBody, handleSelect } from "./api/query";
+import { errorBody, handleSelect, handleSelectBatch } from "./api/query";
 import { handleWrite } from "./api/write";
 import { changePassword, login, logout, refresh } from "./auth/routes";
 import { runScheduled } from "./cron";
@@ -247,9 +247,9 @@ export default {
       else if (req.method === "POST" && url.pathname === "/line-webhook") res = await lineWebhook(req, env);
       else if (req.method === "POST" && url.pathname.startsWith("/fn/")) res = await handleFn(req, env, url.pathname.slice(4));
       else if (req.method === "POST" && url.pathname.startsWith("/rpc/")) res = Response.json(await handleRpc(req, env, url.pathname.slice(5)));
-      else if (req.method === "POST" && url.pathname === "/q") {
+      else if (req.method === "POST" && (url.pathname === "/q" || url.pathname === "/qb")) {
         const timing: Record<string, number> = {};
-        res = Response.json(await handleSelect(req, env, timing));
+        res = Response.json(await (url.pathname === "/q" ? handleSelect : handleSelectBatch)(req, env, timing));
         res.headers.set("server-timing", Object.entries(timing).map(([k, v]) => `${k};dur=${v}`).join(", "));
         cors.set("access-control-expose-headers", "server-timing");
       }
