@@ -40,6 +40,11 @@ export interface SelectRequest {
   single?: "one" | "maybe";
 }
 
+/** POST /qb: several SELECTs in one D1 call; the answer is one ApiResponse per query, in order. */
+export interface BatchSelectRequest {
+  queries: SelectRequest[];
+}
+
 export interface ApiError {
   message: string;
   code: string;

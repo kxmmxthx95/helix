@@ -153,6 +153,8 @@ class Select<T extends TableName, D> extends Query<T, D> {
   single(): Select<T, D extends (infer R)[] ? R : D> { this.req.single = "one"; return this as never; }
   maybeSingle(): Select<T, (D extends (infer R)[] ? R : D) | null> { this.req.single = "maybe"; return this as never; }
   protected run() { return call<D>(this.opts, "/q", this.req); }
+  /** The wire request, for db.batch. */
+  request(): SelectRequest { return this.req; }
 }
 
 /**
@@ -202,6 +204,15 @@ export function createDb(opts: DbOptions) {
     }),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     rpc: (name: string, args: Record<string, unknown> = {}) => new Rpc<any>(opts, name, args),
+    /**
+     * Several selects in ONE request and one D1 call (the worker's /qb), each still under its own row-level security. Results come back in order, one
+     * DbResult each; a failure of the request itself is every entry's error. Only selects: pass them un-awaited, as built by `.from(t).select(...)...`.
+     */
+    batch: async (queries: { request(): SelectRequest }[]): Promise<DbResult<unknown>[]> => {
+      const res = await call<ApiResponse[]>(opts, "/qb", { queries: queries.map((q) => q.request()) });
+      if (res.error) return queries.map(() => ({ data: null, count: null, error: res.error }));
+      return res.data.map((r): DbResult<unknown> => (r.error ? { data: null, count: null, error: r.error } : { data: r.data, count: r.count, error: null }));
+    },
   };
 }
 
