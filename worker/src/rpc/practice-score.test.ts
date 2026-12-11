@@ -384,3 +384,19 @@ describe("practice score configs in linked classes", () => {
     expect(cfgs().map((x) => x.ta)).toEqual(["ta", "ta2", "ta3"]);
   });
 });
+
+describe("D1 round trips of the student page's rpcs", () => {
+  // D1 runs one call at a time per database, so under a burst the page's time is its number of calls: each of these must cost one when nothing has expired.
+  const callsOf = async (name: string, as: As) => {
+    const real = env.DB! as unknown as { prepare: (s: string) => Record<string, (...a: unknown[]) => unknown>; batch: (l: unknown[]) => unknown };
+    let n = 0;
+    const wrap = (st: Record<string, (...a: unknown[]) => unknown>): unknown => ({ bind: (...a: unknown[]) => wrap(st.bind!(...a) as never), all: () => (n++, st.all!()), first: () => (n++, st.first!()), run: () => (n++, st.run!()), __st: st });
+    env = { ...env, DB: { prepare: (s: string) => wrap(real.prepare(s)), batch: (l: { __st: never }[]) => (n++, real.batch(l.map((x) => x.__st))) } as never };
+    await rpc(name, as);
+    return n;
+  };
+  it.each(["practice_score_mine", "practice_lesson_hidden_mine", "practice_topic_hidden_mine"])("%s is one call, for a student and for someone who is not one", async (name) => {
+    expect(await callsOf(name, stu)).toBe(1);
+    expect(await callsOf(name, teacher)).toBe(1);
+  });
+});
