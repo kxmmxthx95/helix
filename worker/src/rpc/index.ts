@@ -32,6 +32,8 @@ export interface Ctx {
   /** rows of a SELECT */
   all<T = Record<string, unknown>>(sql: string, ...p: unknown[]): Promise<T[]>;
   one<T = Record<string, unknown>>(sql: string, ...p: unknown[]): Promise<T | null>;
+  /** Several SELECTs in ONE D1 call (D1 serves one call at a time per database, so under load fewer calls is faster). Returns each statement's rows. */
+  read(stmts: Sql[]): Promise<Record<string, unknown>[][]>;
   /** ONE transaction: the audit/trigger context (who is acting) is set around the statements. Returns each statement's rows. */
   write(stmts: Sql[]): Promise<Record<string, unknown>[][]>;
   /** SQL for a Postgres SQL helper (can_write_exam_session …), already bound to the caller; `args` are its arguments. */
@@ -69,6 +71,7 @@ export async function handleRpc(req: Request, env: ApiEnv, name: string): Promis
     headers: req.headers,
     all: async (sql, ...p) => ((await db.prepare(sql).bind(...p).all()).results ?? []) as never,
     one: async (sql, ...p) => ((await db.prepare(sql).bind(...p).first()) ?? null) as never,
+    read: async (stmts) => (await db.batch(stmts.map((s) => db.prepare(s.sql).bind(...s.params)))).map((r) => (r.results ?? []) as Record<string, unknown>[]),
     write: async (stmts) => {
       const all: Sql[] = [{ sql: "UPDATE _ctx SET uid = ?, sid = ?", params: [who.uid, who.sid] }, ...stmts, { sql: "UPDATE _ctx SET uid = NULL, sid = NULL", params: [] }];
       try {
