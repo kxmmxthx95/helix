@@ -69,8 +69,10 @@ export const misc: Record<string, Rpc> = {
     const attempt = s(c, "p_attempt_id"), question = s(c, "p_question_id");
     await finalizeExpired(c, { attemptId: attempt }); // answers after the deadline are refused: the try is closed with what it had
     if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`, attempt, c.who.uid))) fail("attempt not found, not yours, or already submitted");
+    // a scored try only takes answers to its drawn questions (extra answers would add points)
+    if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND (config_id IS NULL OR EXISTS (SELECT 1 FROM json_each(question_order) WHERE value = ?))`, attempt, question))) fail("ข้อนี้ไม่อยู่ในรอบนี้");
     const right = `CASE WHEN q.question_type = 'short_answer' THEN paa.short_answer IS NOT NULL AND lower(trim(paa.short_answer)) = lower(trim(q.correct_answer))
-                        ELSE EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = paa.choice_id AND c.is_correct) END`;
+                        ELSE EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = paa.choice_id AND c.question_id = paa.question_id AND c.is_correct) END`;
     const [, , , rows] = await c.write([
       { sql: `INSERT INTO practice_attempt_answers (attempt_id, question_id, choice_id, short_answer, answered_at) VALUES (?, ?, ?, ?, ${NOW})
               ON CONFLICT (attempt_id, question_id) DO UPDATE SET choice_id = excluded.choice_id, short_answer = excluded.short_answer, answered_at = excluded.answered_at`,

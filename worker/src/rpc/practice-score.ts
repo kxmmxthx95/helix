@@ -34,19 +34,19 @@ const BKK_DAY = (col: string) => `date(${col}, '+7 hours')`;
 const optInt = (c: Ctx, k: string, min: number, max: number, msg: string) => (c.args[k] == null || c.args[k] === "" ? null : int(c, k, min, max, msg));
 
 /**
- * Submits every timed scored attempt past its deadline (the answers saved so far count) and refreshes the gradebook. Lazy: there is no cron, so it runs
+ * Submits every scored attempt past its deadline (its timer, else the window close) (the answers saved so far count) and refreshes the gradebook. Lazy: there is no cron, so it runs
  * whenever someone looks (the student's list, a start, the teacher's list/sheet, an answer being saved). Narrow it with one of the options.
  */
 export async function finalizeExpired(c: Ctx, o: { configId?: string; assignmentId?: string; studentId?: string; attemptId?: string }): Promise<void> {
   const due = await c.all<{ id: string; config_id: string; student_id: string }>(
-    `SELECT a.id, a.config_id, a.student_id FROM practice_attempts a
-      WHERE a.status = 'in_progress' AND a.config_id IS NOT NULL AND a.expires_at IS NOT NULL AND a.expires_at <= ${NOW}
+    `SELECT a.id, a.config_id, a.student_id FROM practice_attempts a JOIN practice_score_configs cfg ON cfg.id = a.config_id
+      WHERE a.status = 'in_progress' AND COALESCE(a.expires_at, cfg.closes_at) <= ${NOW}
         AND (?1 IS NULL OR a.config_id = ?1) AND (?2 IS NULL OR a.student_id = ?2) AND (?3 IS NULL OR a.id = ?3)
         AND (?4 IS NULL OR a.config_id IN (SELECT id FROM practice_score_configs WHERE teaching_assignment_id = ?4))`,
     o.configId ?? null, o.studentId ?? null, o.attemptId ?? null, o.assignmentId ?? null);
   for (const a of due) {
     await c.write([
-      { sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = expires_at, updated_at = ${NOW} WHERE id = ? AND status = 'in_progress'`, params: [a.id] },
+      { sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = COALESCE(expires_at, (SELECT closes_at FROM practice_score_configs WHERE id = config_id)), updated_at = ${NOW} WHERE id = ? AND status = 'in_progress'`, params: [a.id] },
       ...(await syncStatements(c, a.config_id, a.student_id)),
     ]);
   }
@@ -101,8 +101,8 @@ async function saveConfig(c: Ctx, o: { id: string | null; assignment: string; se
   if (o.count > set!.pool) fail(`ชุดนี้มีโจทย์ ${set!.pool} ข้อ ตั้งสุ่มเกินไม่ได้`);
   const label = `แบบฝึกหัด: ${set!.label ?? "ไม่มีชื่อ"}`;
   const existing = await c.one<{ id: string; score_item_id: string }>(
-    o.id ? `SELECT id, score_item_id FROM practice_score_configs WHERE id = ?` : `SELECT id, score_item_id FROM practice_score_configs WHERE teaching_assignment_id = ? AND set_id = ?`,
-    ...(o.id ? [o.id] : [o.assignment, o.set]));
+    // the id must belong to the assignment the rights were checked on
+    `SELECT id, score_item_id FROM practice_score_configs WHERE teaching_assignment_id = ? AND ${o.id ? "id = ?" : "set_id = ?"}`, o.assignment, o.id ?? o.set);
   if (o.id && !existing) fail("ไม่พบการตั้งค่า");
   const body = [o.count, o.opens, o.closes, o.perDay, o.passPct, o.duration];
   // the gradebook column is the pairing key across linked classes (score_items.mirror_key, see triggers-score-link.sql)

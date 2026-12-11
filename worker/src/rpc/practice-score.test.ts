@@ -90,6 +90,13 @@ describe("practice score configs (teacher)", () => {
     expect((await rpc("practice_score_copy", teacher, { p_id: id, p_assignment_ids: ["ta2"] })).data).toBe(1);
     expect(rows("SELECT teaching_assignment_id a FROM practice_score_configs ORDER BY a").map((r) => r.a)).toEqual(["ta", "ta2"]);
   });
+
+  it("an edit by id only reaches a config of the assignment the rights were checked on", async () => {
+    ins("teaching_assignments", { id: "ta-out", classroom_id: "c3", academic_year: 2569, teacher_id: "u-out", term: 1, subject_id: "sb" });
+    const id = (await rpc("practice_score_save", teacher, SAVE)).data as string;
+    expect((await rpc("practice_score_save", outsider, { ...SAVE, p_id: id, p_assignment_id: "ta-out", p_max_score: 999 })).ok).toBe(false);
+    expect(rows("SELECT max_score FROM score_items")[0]!.max_score).toBe(10);
+  });
 });
 
 describe("practice score presets (teacher)", () => {
@@ -222,6 +229,26 @@ describe("scored attempts (student)", () => {
     // yesterday's tries do not count today
     run("UPDATE practice_attempts SET started_at = ?", day(-30));
     expect((await rpc("practice_score_start", stu, { p_config_id: cfg })).ok).toBe(true);
+  });
+
+  it("takes answers only to the drawn questions, and a choice counts only for its own question", async () => {
+    const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    const [q, other] = [a.question_order[0] as string, ["q1", "q2", "q3"].find((x) => !a.question_order.includes(x))!];
+    ins("exam_question_choices", { id: "ok-other", question_id: other, is_correct: 1 });
+    expect((await rpc("save_practice_answer", stu, { p_attempt_id: a.id, p_question_id: other, p_choice_id: "ok-other", p_short_answer: null })).ok).toBe(false);
+    await rpc("save_practice_answer", stu, { p_attempt_id: a.id, p_question_id: q, p_choice_id: "ok-other", p_short_answer: null });
+    expect(rows("SELECT score FROM practice_attempts")[0]!.score).toBe(0);
+  });
+
+  it("an untimed try still open when the window closes is submitted with what it had", async () => {
+    const a = (await rpc("practice_score_start", stu, { p_config_id: cfg })).data;
+    const q = a.question_order[0] as string;
+    ins("exam_question_choices", { id: "ok", question_id: q, is_correct: 1 });
+    await rpc("save_practice_answer", stu, { p_attempt_id: a.id, p_question_id: q, p_choice_id: "ok", p_short_answer: null });
+    run("UPDATE practice_score_configs SET closes_at = ?", new Date(Date.now() - 1000).toISOString());
+    await rpc("practice_score_mine", stu);
+    expect(rows("SELECT status, submitted_at IS NOT NULL s FROM practice_attempts")[0]).toEqual({ status: "submitted", s: 1 });
+    expect(rows("SELECT score FROM student_item_scores")[0]!.score).toBeGreaterThan(0);
   });
 
   it("gives no per-question verdict, and the gradebook gets the best attempt as a share of the column max", async () => {
