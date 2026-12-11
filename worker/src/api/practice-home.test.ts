@@ -1,0 +1,78 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDb } from "../../../src/lib/db";
+import { fetchPracticeHomeSets, fetchPracticeRoom } from "../../../src/lib/practiceHome";
+import worker, { type Env } from "../index";
+import { schemaDb } from "./testdb";
+
+// The student แบบฝึกหัด page loads through two embedded selects (src/lib/practiceHome.ts). Run them through the real client and the API engine.
+let raw: ReturnType<typeof schemaDb>["raw"];
+const run = (sql: string, ...p: unknown[]) => raw.prepare(sql).run(...(p as never[]));
+function ins(table: string, v: Record<string, unknown>) {
+  const cols = raw.prepare(`SELECT name, type, "notnull" nn, dflt_value d, pk FROM pragma_table_info('${table}')`).all() as { name: string; type: string; nn: number; d: unknown; pk: number }[];
+  const row: Record<string, unknown> = { ...v };
+  for (const c of cols) if (!(c.name in row) && c.nn && c.d === null && !c.pk) row[c.name] = /INT|REAL|NUM/i.test(c.type) ? 1 : "x";
+  run(`INSERT INTO ${table} (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map(() => "?").join(",")})`, ...Object.values(row));
+}
+const as = (token: string) => createDb({ baseUrl: "https://w.test", getToken: async () => token }) as never;
+
+beforeEach(() => {
+  const t = schemaDb();
+  raw = t.raw;
+  const env = { DB: t.d1, SUPABASE_URL: "x", SUPABASE_ANON_KEY: "x" } as unknown as Env;
+  // calls to the API go to the worker; everything else is the worker's own auth lookup (the bearer token is the user id)
+  vi.stubGlobal("fetch", async (u: string | Request, init: RequestInit) =>
+    String(typeof u === "string" ? u : u.url).startsWith("https://w.test") ? worker.fetch(new Request(u, init), env) : Response.json({ id: ((init.headers as Record<string, string>).authorization ?? "").replace("Bearer ", "") }));
+  run("PRAGMA foreign_keys = OFF");
+  run("INSERT INTO departments(id,code,name) VALUES ('d1','A','A')");
+  for (const id of ["stu", "stu2"]) run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES (?,?,'L','d1')", id, id);
+  run("INSERT INTO profile_roles(profile_id,role) VALUES ('stu','student'),('stu2','student')");
+  ins("grade_levels", { id: "g", department_id: "d1", code: "G1" });
+  ins("grade_levels", { id: "g2", department_id: "d1", code: "G2" });
+  ins("classrooms", { id: "c", grade_level_id: "g", name: "c" });
+  ins("classrooms", { id: "c2", grade_level_id: "g2", name: "c2" });
+  for (const [sid, p, c] of [["s1", "stu", "c"], ["s2", "stu2", "c2"]]) {
+    run("INSERT INTO students(id,student_code,first_name,last_name,department_id,profile_id) VALUES (?,?,'F','L','d1',?)", sid, sid, p);
+    ins("student_classroom_enrollments", { student_id: sid, classroom_id: c, academic_year: 2569 });
+  }
+  ins("student_classroom_enrollments", { student_id: "s1", classroom_id: "c", academic_year: 2568, created_at: "2000-01-01" }); // an older enrollment must not win
+  for (const [id, code] of [["sb", "S1"], ["sb2", "S2"], ["sb3", "S3"]]) ins("subjects", { id, code, name_th: code, subject_type: "basic", department_id: "d1" });
+  ins("teaching_assignments", { id: "ta", classroom_id: "c", subject_id: "sb", academic_year: 2569, plan_group_id: "grp" });
+  ins("teaching_assignments", { id: "ta-old", classroom_id: "c", subject_id: "sb3", academic_year: 2568 }); // last year's subject
+  ins("teaching_assignments", { id: "ta2", classroom_id: "c2", subject_id: "sb2", academic_year: 2569 });
+  run("INSERT INTO plan_subjects(id,department_id,name) VALUES ('ps','d1','plan')");
+  run("INSERT INTO plan_lessons(id,subject_id,grade_level_id,name) VALUES ('L','ps','g','lesson')");
+  run("INSERT INTO plan_topics(id,lesson_id,name,sort_order) VALUES ('T','L','topic',3)");
+  run("INSERT INTO plan_lesson_subjects(lesson_id,subject_id) VALUES ('L','sb')");
+  ins("practice_sets", { id: "set", subject_id: "sb", topic_id: "T", is_teacher_curated: 1 });
+  ins("practice_sets", { id: "set2", subject_id: "sb2", topic_id: null, title: "other grade", is_teacher_curated: 1 });
+  for (const q of ["q1", "q2"]) ins("practice_set_questions", { set_id: "set", question_id: q, position: q === "q1" ? 0 : 1 });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("fetchPracticeRoom (one request for classroom, subjects taught and links)", () => {
+  it("returns the newest enrollment's room with this year's subjects and รวมแผน links only", async () => {
+    const r = await fetchPracticeRoom(as("stu"), "s1");
+    expect(r.classroom).toEqual({ classroomId: "c", academicYear: 2569 });
+    expect(r.subjects.map((s) => s.id)).toEqual(["sb"]); // not last year's sb3, not the other room's sb2
+    expect([...r.links]).toEqual([["sb", "grp"]]);
+  });
+  it("a student with no enrollment gets an empty room", async () => {
+    run("DELETE FROM student_classroom_enrollments WHERE student_id = 's1'");
+    expect(await fetchPracticeRoom(as("stu"), "s1")).toEqual({ classroom: null, subjects: [], links: new Map() });
+  });
+});
+
+describe("fetchPracticeHomeSets (sets with topic and question count in one request)", () => {
+  it("a student gets their room's set with its topic, lesson tags and question count, and none of another room's", async () => {
+    const r = await fetchPracticeHomeSets(as("stu"));
+    expect(r.sets.map((s) => s.id)).toEqual(["set"]);
+    expect("practice_set_questions" in r.sets[0]!).toBe(false); // embeds are stripped from the set
+    // plan_subjects is teachers-only, so a student reads its name as null: same as the by-id lookup this replaces
+    expect(r.topics).toEqual([{ id: "T", name: "topic", lessonId: "L", lessonName: "lesson", planSubjectId: "ps", planSubjectName: "—", order: [0, 3], taggedSubjectIds: ["sb"] }]);
+    expect([...r.qCounts]).toEqual([["T", { setId: "set", count: 2 }]]);
+  });
+  it("a student of another room does not see it", async () => {
+    expect((await fetchPracticeHomeSets(as("stu2"))).sets.map((s) => s.id)).toEqual(["set2"]);
+  });
+});

@@ -7,7 +7,10 @@ import type {
   PracticeAttemptAnswer,
   PracticeSet,
 } from "@/lib/database.types";
+import { TOPIC_COLUMNS, fetchPracticeHomeSets, fetchPracticeRoom, toTopicInfo, type PracticeTopicInfo, type TopicRow } from "@/lib/practiceHome";
 import { supabase } from "@/lib/supabase";
+
+export type { PracticeTopicInfo } from "@/lib/practiceHome";
 
 // แบบฝึกหัด — ungraded, retry-anytime practice against the exam_questions
 // bank. Separate from สอบออนไลน์ (useExams.ts). See migration 0053.
@@ -51,30 +54,16 @@ export function useTopicPracticeCounts(topicIds: string[]) {
   });
 }
 
-/** Topics by id — resolves a practice_set's displayed name (its topic's name) and its ผังการเรียน subject (for grouping topic-only sets) without a per-set query. */
-export type PracticeTopicInfo = { id: string; name: string; planSubjectId: string; planSubjectName: string; taggedSubjectIds: string[]; order: [number, number]; lessonId: string; lessonName: string };
 
+/** Topics by id — resolves a practice_set's displayed name (its topic's name) and its ผังการเรียน subject (for grouping topic-only sets) without a per-set query. */
 export function usePracticeTopicsByIds(topicIds: string[]) {
   return useQuery({
     queryKey: ["plan", "topics_by_ids", topicIds],
     enabled: topicIds.length > 0,
     queryFn: async (): Promise<PracticeTopicInfo[]> => {
-      const { data, error } = await supabase
-        .from("plan_topics")
-        .select("id,name,sort_order,plan_lessons(id,name,sort_order,subject_id,plan_subjects(name),plan_lesson_subjects(subject_id))")
-        .in("id", topicIds);
+      const { data, error } = await supabase.from("plan_topics").select(TOPIC_COLUMNS).in("id", topicIds);
       if (error) throw error;
-      type Row = { id: string; name: string; sort_order: number; plan_lessons: { id: string; name: string; sort_order: number; subject_id: string; plan_subjects: { name: string } | null; plan_lesson_subjects: { subject_id: string }[] } | null };
-      return (data as unknown as Row[]).map((t) => ({
-        id: t.id,
-        name: t.name,
-        lessonId: t.plan_lessons?.id ?? "",
-        lessonName: t.plan_lessons?.name ?? "",
-        planSubjectId: t.plan_lessons?.subject_id ?? "",
-        planSubjectName: t.plan_lessons?.plan_subjects?.name ?? "—",
-        order: [t.plan_lessons?.sort_order ?? 0, t.sort_order],
-        taggedSubjectIds: t.plan_lessons?.plan_lesson_subjects.map((x) => x.subject_id) ?? [],
-      }));
+      return (data as unknown as TopicRow[]).map(toTopicInfo);
     },
   });
 }
@@ -110,24 +99,6 @@ export function useMySubjects(classroomId: string | null, academicYear: number |
         .eq("academic_year", academicYear!);
       if (error) throw error;
       return [...new Set(data.map((r) => r.subject_id))];
-    },
-  });
-}
-
-/** subject_id -> รวมแผน group (plan_group_id) among the room's subjects; subjects without a link are absent. Linked subjects show as one แบบฝึกหัด card. */
-export function useMySubjectLinks(classroomId: string | null, academicYear: number | null) {
-  return useQuery({
-    queryKey: ["teaching_assignments", "subject_links_for_classroom", classroomId, academicYear],
-    enabled: !!classroomId && !!academicYear,
-    queryFn: async (): Promise<Map<string, string>> => {
-      const { data, error } = await supabase
-        .from("teaching_assignments")
-        .select("subject_id, plan_group_id")
-        .eq("classroom_id", classroomId!)
-        .eq("academic_year", academicYear!)
-        .not("plan_group_id", "is", null);
-      if (error) throw error;
-      return new Map(data.map((r) => [r.subject_id, r.plan_group_id!]));
     },
   });
 }
@@ -322,25 +293,6 @@ export function usePracticeSetProgress(setId: string | null) {
 
 // --------------------------------------------------------------- student side
 
-/** Teacher-curated sets open to the student's currently-enrolled subjects (any classroom studying it — no per-set targets, see migration 0053). */
-export function useAvailablePracticeSets(subjectIds: string[]) {
-  return useQuery({
-    queryKey: ["practice_sets", "available", subjectIds],
-    enabled: subjectIds.length > 0,
-    queryFn: async (): Promise<PracticeSet[]> => {
-      // subject_id null = topic-only set (0174); RLS narrows those to the student's grade.
-      const { data, error } = await supabase
-        .from("practice_sets")
-        .select("*")
-        .or(`subject_id.in.(${subjectIds.join(",")}),subject_id.is.null`)
-        .eq("is_teacher_curated", true)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
-  });
-}
-
 /** The student's own attempts on one set, most recent first — for a "history" list and to compute retry count. */
 export function useMyPracticeAttempts(setId: string | null, studentId: string | null) {
   return useQuery({
@@ -359,18 +311,23 @@ export function useMyPracticeAttempts(setId: string | null, studentId: string | 
   });
 }
 
-/** Which of these sets the student has finished at least once (any mode) — drives the "ฝึกแล้ว" state on the topic map. */
-export function useMyTriedSetIds(setIds: string[], studentId: string | null) {
+/** The student's current room (+ its subjects and รวมแผน links) in one request. See fetchPracticeRoom. */
+export function useMyPracticeRoom(studentId: string | null) {
+  return useQuery({ queryKey: ["student_classroom_enrollments", "practice_room", studentId], enabled: !!studentId, queryFn: () => fetchPracticeRoom(supabase, studentId!) });
+}
+
+/** Every readable teacher-curated set with its topic and question count, in one request. See fetchPracticeHomeSets. */
+export function usePracticeHomeSets() {
+  return useQuery({ queryKey: ["practice_sets", "home"], queryFn: () => fetchPracticeHomeSets(supabase) });
+}
+
+/** Every set the student has finished at least once (any mode) — drives the "ฝึกแล้ว" state on the topic map. Not scoped to a set list so it can load alongside it. */
+export function useMyTriedSetIds(studentId: string | null) {
   return useQuery({
-    queryKey: ["practice_attempts", "tried", studentId, setIds],
-    enabled: !!studentId && setIds.length > 0,
+    queryKey: ["practice_attempts", "tried", studentId],
+    enabled: !!studentId,
     queryFn: async (): Promise<Set<string>> => {
-      const { data, error } = await supabase
-        .from("practice_attempts")
-        .select("set_id")
-        .eq("student_id", studentId!)
-        .eq("status", "submitted")
-        .in("set_id", setIds);
+      const { data, error } = await supabase.from("practice_attempts").select("set_id").eq("student_id", studentId!).eq("status", "submitted");
       if (error) throw error;
       return new Set(data.map((r) => r.set_id));
     },

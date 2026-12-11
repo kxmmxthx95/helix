@@ -39,19 +39,17 @@ import {
   useSubjectsByIds,
   type ExamQuestionWithChoices,
 } from "@/hooks/useExamBank";
-import { useMyCurrentClassroom } from "@/hooks/useExams";
 import { GlyphTile } from "@/components/IconTile";
 import { useRoomLabel } from "@/routes/Exams";
 import { levelTone } from "@/lib/gradeLevels";
 import {
-  useAvailablePracticeSets,
   useCreatePracticeSet,
   useTopicPracticeSet,
   useExamQuestionsByIds,
   useMyPracticeAttempts,
-  useMySubjectLinks,
   useMyTriedSetIds,
-  useMySubjects,
+  useMyPracticeRoom,
+  usePracticeHomeSets,
   usePracticeAttemptAnswers,
   usePracticeSetProgress,
   usePracticeSetQuestions,
@@ -1169,27 +1167,23 @@ function PracticeHome({
   student: Student;
   onOpen: (s: PracticeSet, mode: "practice" | "scored") => void;
 }) {
-  const { data: classroom } = useMyCurrentClassroom(student.id);
-  const { data: subjectIds = [] } = useMySubjects(
-    classroom?.classroomId ?? null,
-    classroom?.academicYear ?? null,
-  );
-  const { data: links } = useMySubjectLinks(
-    classroom?.classroomId ?? null,
-    classroom?.academicYear ?? null,
-  );
-  const { data: subjects = [] } = useSubjectsByIds(subjectIds);
-  const { data: sets = [], isLoading } = useAvailablePracticeSets(subjectIds);
-  const topicIds = [
-    ...new Set(sets.map((s) => s.topic_id).filter((id): id is string => !!id)),
-  ];
-  const { data: topics = [] } = usePracticeTopicsByIds(topicIds);
+  // Everything the page needs loads at once (no request waits for another): the room, the sets with their topics/counts, the tried sets, the score configs and hidden lists.
+  const { data: room, isLoading: roomLoading } = useMyPracticeRoom(student.id);
+  const { data: home, isLoading: setsLoading } = usePracticeHomeSets();
+  const isLoading = roomLoading || setsLoading;
+  const subjects = room?.subjects ?? [];
+  const links = room?.links;
+  const subjectIds = subjects.map((s) => s.id);
+  // A parent also reads the sets of their other children's subjects (RLS lets them): keep the chosen child's, plus topic-only sets.
+  const mine = new Set(subjectIds);
+  const sets = (home?.sets ?? []).filter((s) => !s.subject_id || mine.has(s.subject_id));
+  const topics = home?.topics ?? [];
   const { data: scoreCfgs = [] } = useMyPracticeScoreConfigs();
   const scoreBySet = new Map(scoreCfgs.map((c) => [c.set_id, c]));
-  const { data: qCounts = new Map<string, { setId: string; count: number }>() } = useTopicPracticeCounts(topicIds);
+  const qCounts = home?.qCounts ?? new Map<string, { setId: string; count: number }>();
   const { data: hiddenLessons } = useMyHiddenLessons();
   const { data: hiddenTopics } = useMyHiddenTopics();
-  const { data: tried } = useMyTriedSetIds(sets.map((x) => x.id), student.id);
+  const { data: tried } = useMyTriedSetIds(student.id);
   const topicById = new Map(topics.map((t) => [t.id, t]));
   const setName = (s: PracticeSet) =>
     s.topic_id ? (topicById.get(s.topic_id)?.name ?? "—") : (s.title ?? "—");
@@ -1209,7 +1203,6 @@ function PracticeHome({
 
   // A set belongs to a catalog subject directly, or — topic-only sets (0174) — to every subject its lesson is tagged with that this student studies.
   // A lesson tagged with subjects of several grades therefore lands only on the student's own subject cards.
-  const mine = new Set(subjectIds);
   const setsBySubject = new Map<string, PracticeSet[]>();
   const addSet = (id: string, s: PracticeSet) => setsBySubject.set(id, [...(setsBySubject.get(id) ?? []), s]);
   for (const s of sets) {
