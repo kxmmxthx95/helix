@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Load test of the student แบบฝึกหัด page (PracticeHome in src/routes/Practice.tsx) against an API worker bound to the SHADOW D1.
-//   API_URL=https://<worker bound to helix-shadow> [FLOW=old|new] node scripts/practice-load.mjs [students=500]
-// FLOW=old is the page's former request waterfall (4 chained levels); FLOW=new (default) is what PracticeHome does now (everything in parallel).
+//   API_URL=https://<worker bound to helix-shadow> [FLOW=old|new|batch] node scripts/practice-load.mjs [students=500]
+// FLOW=old is the page's former request waterfall (4 chained levels); FLOW=new (default) is three parallel selects + the three rpcs; FLOW=batch is the same selects in ONE /qb call.
 // Takes N real shadow students (they have no password hashes), gives them a temporary hash, logs them all in at once, then every student
 // loads the page in the same request waterfall the browser uses. Reports p50/p95/max per step and for the whole page, plus status codes.
 // Afterwards the hashes, last_sign_in_at and sessions of those users are restored. Shadow only: refuses to run against D1_NAME=helix.
@@ -110,6 +110,25 @@ async function pageNew(token, studentId) {
   return [room, sets, tried].every(ok) ? Math.round(performance.now() - t0) : null;
 }
 
+/** What PracticeHome does with /qb: the three selects in one request (one D1 call) and the three rpcs. */
+async function pageBatch(token, studentId) {
+  const lessons = { alias: "plan_lessons", table: "plan_lessons", columns: ["id", "name", "sort_order", "subject_id"], embeds: [{ alias: "plan_subjects", table: "plan_subjects", columns: ["name"] }, { alias: "plan_lesson_subjects", table: "plan_lesson_subjects", columns: ["subject_id"] }] };
+  const queries = [
+    { table: "student_classroom_enrollments", columns: ["classroom_id", "academic_year"], filters: [{ col: "student_id", op: "eq", val: studentId }], ors: [], order: [{ col: "created_at", asc: false }], limit: 1, embeds: [{ alias: "classrooms", table: "classrooms", columns: [], embeds: [{ alias: "teaching_assignments", table: "teaching_assignments", columns: ["academic_year", "subject_id", "plan_group_id"], embeds: [{ alias: "subjects", table: "subjects", columns: "*" }] }] }] },
+    { table: "practice_sets", columns: "*", filters: [{ col: "is_teacher_curated", op: "eq", val: true }], ors: [], order: [{ col: "created_at", asc: false }], embeds: [{ alias: "practice_set_questions", table: "practice_set_questions", columns: "count" }, { alias: "topic", table: "plan_topics", columns: ["id", "name", "sort_order"], embeds: [lessons] }] },
+    { table: "practice_attempts", columns: ["set_id"], filters: [{ col: "student_id", op: "eq", val: studentId }, { col: "status", op: "eq", val: "submitted" }], ors: [], order: [] },
+  ];
+  const t0 = performance.now();
+  const [sels] = await Promise.all([
+    post("/qb", token, { queries }).then((r) => note("B /qb (3 selects, 1 call)", r)),
+    rpc(token, "practice_score_mine").then((r) => note("B rpc score_mine", r)),
+    rpc(token, "practice_lesson_hidden_mine").then((r) => note("B rpc lesson_hidden", r)),
+    rpc(token, "practice_topic_hidden_mine").then((r) => note("B rpc topic_hidden", r)),
+  ]);
+  return sels.status === 200 && !sels.err ? Math.round(performance.now() - t0) : null;
+}
+
+
 const dir = mkdtempSync(join(tmpdir(), "practiceload-"));
 const sqlFile = (name, text) => { const f = join(dir, name); writeFileSync(f, text); return f; };
 const uidList = rows.map((r) => lit(r.uid)).join(",");
@@ -126,10 +145,10 @@ try {
   if (live.length === 0) throw new Error("no login succeeded: is API_URL a worker bound to " + DB_NAME + "?");
 
   const t1 = performance.now();
-  const totals = await Promise.all(live.map((r) => (process.env.FLOW === "old" ? page : pageNew)(r.token, r.sid)));
+  const totals = await Promise.all(live.map((r) => ({ old: page, batch: pageBatch }[process.env.FLOW] ?? pageNew)(r.token, r.sid)));
   const wall = Math.round(performance.now() - t1);
   const okTotals = totals.filter((x) => x != null);
-  console.log(`\npage load (${process.env.FLOW === "old" ? "old" : "new"} flow) x${live.length} at once: ${wall} ms wall | ${okTotals.length} completed, ${totals.length - okTotals.length} failed`);
+  console.log(`\npage load (${process.env.FLOW ?? "new"} flow) x${live.length} at once: ${wall} ms wall | ${okTotals.length} completed, ${totals.length - okTotals.length} failed`);
   console.log(`whole page (waterfall)      ${stats(okTotals)}`);
   for (const step of Object.keys(samples).sort()) {
     const s = samples[step], codes = {};
