@@ -43,7 +43,8 @@ async function post(path, token, body) {
     const r = await fetch(API + path, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => null);
     const err = j?.error ?? (r.ok ? null : { message: "http " + r.status });
-    return { ms: Math.round(performance.now() - t), status: r.status, data: j?.data ?? null, err: err ? String(err.message ?? err.code ?? "error").slice(0, 80) : null };
+    const q = /query;dur=(\d+)/.exec(r.headers.get("server-timing") ?? "")?.[1]; // time the worker spent waiting for D1 (only /q reports it)
+    return { ms: Math.round(performance.now() - t), q: q == null ? null : Number(q), status: r.status, data: j?.data ?? null, err: err ? String(err.message ?? err.code ?? "error").slice(0, 80) : null };
   } catch (e) { return { ms: Math.round(performance.now() - t), status: 0, data: null, err: String(e.cause?.code ?? e.message) }; }
 }
 
@@ -133,8 +134,11 @@ try {
   for (const step of Object.keys(samples).sort()) {
     const s = samples[step], codes = {};
     for (const r of s) { const k = `${r.status}${r.err ? " " + r.err : ""}`; codes[k] = (codes[k] ?? 0) + 1; }
-    console.log(`${step.padEnd(27)} ${stats(s.map((r) => r.ms))} | ${JSON.stringify(codes)}`);
+    const dq = s.filter((r) => r.q != null).map((r) => r.q);
+    console.log(`${step.padEnd(27)} ${stats(s.map((r) => r.ms))} | ${JSON.stringify(codes)}${dq.length ? " | in D1: " + stats(dq) : ""}`);
   }
+  const allQ = Object.values(samples).flat().filter((r) => r.q != null).map((r) => r.q);
+  console.log(`D1 wait over all ${allQ.length} /q requests: ${stats(allQ)}`);
 } finally {
   try {
     d1(["--file", sqlFile("restore.sql", [
