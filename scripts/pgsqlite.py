@@ -35,11 +35,11 @@ def pre(text: str) -> str:
     """Text-level swaps for things the parser would treat as ordinary names."""
     text = re.sub(r"auth\.jwt\(\)\s*->>\s*'session_id'", "__SID__", text)
     text = re.sub(r"auth\.uid\(\)", "__UID__", text)
-    # JOIN LATERAL (a student's newest classroom enrollment) has no SQLite form: same rows via a ROW_NUMBER() derived table.
+    # JOIN LATERAL (a student's newest classroom enrollment) has no SQLite form: same row via a correlated LIMIT 1 on the (student_id, ..., created_at DESC) index.
+    # Not a ROW_NUMBER() derived table: SQLite re-runs that over every enrollment for every policy row it checks.
     text = re.sub(
         r"join\s+lateral\s*\(\s*select\s+classroom_id(?:\s*,\s*academic_year)?\s+from\s+student_classroom_enrollments\s+sce\s+where\s+sce\.student_id\s*=\s*(\w+)\.id\s+order\s+by\s+sce\.created_at\s+desc\s+limit\s+1\s*\)\s*cur\s+on\s+true",
-        r"join (select student_id, classroom_id, academic_year from (select sce.student_id, sce.classroom_id, sce.academic_year, "
-        r"row_number() over (partition by sce.student_id order by sce.created_at desc) as rn from student_classroom_enrollments sce) where rn = 1) cur on cur.student_id = \1.id",
+        r"join student_classroom_enrollments cur on cur.id = (select sce.id from student_classroom_enrollments sce where sce.student_id = \1.id order by sce.created_at desc limit 1)",
         text,
         flags=re.I,
     )
