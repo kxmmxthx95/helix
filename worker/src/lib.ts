@@ -4,6 +4,8 @@ export interface BucketRule {
   upsert?: boolean;
   maxBytes?: number;
   mimes?: string[];
+  /** Public objects whose path is never reused for different bytes (UUID names): cacheable for a year. */
+  immutable?: boolean;
 }
 
 const MB = 1024 * 1024;
@@ -16,11 +18,11 @@ export const BUCKETS: Record<string, BucketRule> = {
   banners: { public: true, upsert: true, maxBytes: 5 * MB, mimes: IMG },
   "card-slips": { public: false, maxBytes: 5 * MB, mimes: IMG },
   "employee-documents": { public: false },
-  "exam-question-images": { public: true },
+  "exam-question-images": { public: true, immutable: true, maxBytes: 5 * MB, mimes: [...IMG, "image/gif"] },
   "leave-attachments": { public: false },
   "pos-products": { public: true, upsert: true, maxBytes: 2 * MB, mimes: IMG },
   "school-assets": { public: true, upsert: true },
-  "teaching-doc-images": { public: true, maxBytes: 3 * MB, mimes: IMG },
+  "teaching-doc-images": { public: true, immutable: true, maxBytes: 3 * MB, mimes: IMG },
   "tuition-invoices": { public: false, maxBytes: 10 * MB, mimes: ["application/pdf"] },
   // Never goes to R2 (SUPABASE_BUCKETS): the worker is only its gateway.
   "subject-covers": { public: true, upsert: true, maxBytes: 10 * MB, mimes: IMG },

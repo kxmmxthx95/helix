@@ -57,7 +57,7 @@ export async function uploadDocImage(file: Blob, lessonId: string): Promise<stri
   if (file.size > 10 * 1024 * 1024) throw new Error("รูปใหญ่เกิน 10 MB");
   const blob = await compressImage(file, 1600, 0.85);
   const path = `${lessonId}/${crypto.randomUUID()}.jpg`;
-  const { error } = await storage.from(BUCKET).upload(path, blob);
+  const { error } = await storage.from(BUCKET).upload(path, blob, { cacheControl: "31536000" });
   if (error) throw error;
   return storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }

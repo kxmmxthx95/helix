@@ -142,7 +142,7 @@ async function readObject(req: Request, env: Env, url: URL): Promise<Response> {
   if (type) h.set("content-type", type);
   if (found.meta.size !== null) h.set("content-length", String(found.meta.size));
   if (found.meta.etag) h.set("etag", found.meta.etag);
-  h.set("cache-control", rule.public ? "public, max-age=3600" : "private, no-store");
+  h.set("cache-control", rule.immutable ? "public, max-age=31536000, immutable" : rule.public ? "public, max-age=3600" : "private, no-store");
   h.set("x-content-type-options", "nosniff");
   // Anything a browser could run as a page is served as a download, never inline.
   if (download || /^(text\/html|image\/svg)/.test(type)) {

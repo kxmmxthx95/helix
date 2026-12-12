@@ -20,7 +20,7 @@ type Err = { message: string };
 /** Discriminated like supabase-js, so `if (error) throw error` narrows `data`. */
 type Result<T> = { data: T; error: null } | { data: null; error: Err };
 export interface BucketApi {
-  upload(path: string, body: Blob | File, opts?: { upsert?: boolean; contentType?: string }): Promise<Result<{ path: string }>>;
+  upload(path: string, body: Blob | File, opts?: { upsert?: boolean; contentType?: string; cacheControl?: string }): Promise<Result<{ path: string }>>;
   remove(paths: string[]): Promise<Result<unknown>>;
   getPublicUrl(path: string): { data: { publicUrl: string } };
   createSignedUrl(path: string, expiresIn: number, opts?: { download?: string | boolean }): Promise<Result<{ signedUrl: string }>>;
