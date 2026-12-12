@@ -138,14 +138,14 @@ describe("hiding a lesson card from students", () => {
     ins("plan_lessons", { id: "les", subject_id: "psub", grade_level_id: "g" });
     const hide = { p_assignment_id: "ta", p_lesson_id: "les", p_hidden: true };
     expect((await rpc("practice_lesson_set_hidden", outsider, hide)).ok).toBe(false);
-    expect((await rpc("practice_lesson_hidden_mine", stu)).data).toEqual([]);
+    expect((await rpc("practice_home", stu)).data.hiddenLessons).toEqual([]);
     expect((await rpc("practice_lesson_set_hidden", teacher, hide)).ok).toBe(true);
     await rpc("practice_lesson_set_hidden", teacher, hide); // idempotent
     expect((await rpc("practice_lesson_hidden_list", teacher, { p_assignment_id: "ta" })).data).toEqual([{ lesson_id: "les" }]);
-    expect((await rpc("practice_lesson_hidden_mine", stu)).data).toEqual([{ lesson_id: "les" }]);
-    expect((await rpc("practice_lesson_hidden_mine", other)).data).toEqual([]); // another room
+    expect((await rpc("practice_home", stu)).data.hiddenLessons).toEqual(["les"]);
+    expect((await rpc("practice_home", other)).data.hiddenLessons).toEqual([]); // another room
     await rpc("practice_lesson_set_hidden", teacher, { ...hide, p_hidden: false });
-    expect((await rpc("practice_lesson_hidden_mine", stu)).data).toEqual([]);
+    expect((await rpc("practice_home", stu)).data.hiddenLessons).toEqual([]);
   });
 });
 
@@ -184,14 +184,14 @@ describe("hiding a topic card from students", () => {
     ins("plan_topics", { id: "top", lesson_id: "les" });
     const hide = { p_assignment_id: "ta", p_topic_id: "top", p_hidden: true };
     expect((await rpc("practice_topic_set_hidden", outsider, hide)).ok).toBe(false);
-    expect((await rpc("practice_topic_hidden_mine", stu)).data).toEqual([]);
+    expect((await rpc("practice_home", stu)).data.hiddenTopics).toEqual([]);
     expect((await rpc("practice_topic_set_hidden", teacher, hide)).ok).toBe(true);
     await rpc("practice_topic_set_hidden", teacher, hide); // idempotent
     expect((await rpc("practice_topic_hidden_list", teacher, { p_assignment_id: "ta" })).data).toEqual([{ topic_id: "top" }]);
-    expect((await rpc("practice_topic_hidden_mine", stu)).data).toEqual([{ topic_id: "top" }]);
-    expect((await rpc("practice_topic_hidden_mine", other)).data).toEqual([]); // another room
+    expect((await rpc("practice_home", stu)).data.hiddenTopics).toEqual(["top"]);
+    expect((await rpc("practice_home", other)).data.hiddenTopics).toEqual([]); // another room
     await rpc("practice_topic_set_hidden", teacher, { ...hide, p_hidden: false });
-    expect((await rpc("practice_topic_hidden_mine", stu)).data).toEqual([]);
+    expect((await rpc("practice_home", stu)).data.hiddenTopics).toEqual([]);
   });
 });
 
@@ -385,7 +385,7 @@ describe("practice score configs in linked classes", () => {
   });
 });
 
-describe("D1 round trips of the student page's rpcs", () => {
+describe("D1 round trips of practice_score_mine", () => {
   // D1 runs one call at a time per database, so under a burst the page's time is its number of calls: each of these must cost one when nothing has expired.
   const callsOf = async (name: string, as: As) => {
     const real = env.DB! as unknown as { prepare: (s: string) => Record<string, (...a: unknown[]) => unknown>; batch: (l: unknown[]) => unknown };
@@ -395,8 +395,8 @@ describe("D1 round trips of the student page's rpcs", () => {
     await rpc(name, as);
     return n;
   };
-  it.each(["practice_score_mine", "practice_lesson_hidden_mine", "practice_topic_hidden_mine"])("%s is one call, for a student and for someone who is not one", async (name) => {
-    expect(await callsOf(name, stu)).toBe(1);
-    expect(await callsOf(name, teacher)).toBe(1);
+  it("practice_score_mine is one call, for a student and for someone who is not one", async () => {
+    expect(await callsOf("practice_score_mine", stu)).toBe(1);
+    expect(await callsOf("practice_score_mine", teacher)).toBe(1);
   });
 });

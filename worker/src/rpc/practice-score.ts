@@ -198,7 +198,7 @@ export const scoreMineSql = (uid: string): Sql => {
   return { sql: `WITH me AS (SELECT id FROM students WHERE profile_id = ?1) ${body.replaceAll("?1", "(SELECT id FROM me)")}`, params: [uid] };
 };
 
-/** Lesson / topic ids hidden in the room of the student behind profile `uid` (none for anyone who is not a student). */
+/** Lesson / topic ids hidden in the room of the student behind profile `uid` (none for anyone who is not a student). Served by practice_home. */
 const hiddenIn = (table: string, col: string) => (uid: string): Sql => ({
   sql: `SELECT h.${col} FROM ${table} h
          WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = (SELECT id FROM students WHERE profile_id = ?) ORDER BY created_at DESC LIMIT 1)`,
@@ -348,12 +348,6 @@ export const practiceScore: Record<string, Rpc> = {
     return null;
   },
 
-  /** Lesson ids hidden in the student's current room. */
-  async practice_lesson_hidden_mine(c) {
-    const q = hiddenLessonsSql(c.who.uid);
-    return c.all(q.sql, ...q.params);
-  },
-
   /**
    * Sets (or, with null, clears) the practice budget: how many of the collect share's points แบบฝึกหัด fills. The shown topics are averaged into it on read.
    * Refused when budget + the other collect items (ใบงาน…) would pass the collect share. Linked classes get the same budget (one whose own items would not fit keeps its value).
@@ -401,12 +395,6 @@ export const practiceScore: Record<string, Rpc> = {
       ? { sql: `INSERT OR IGNORE INTO practice_topic_hidden (classroom_id, topic_id, hidden_by) VALUES (?, ?, ?)`, params: [room!.classroom_id, topic, c.who.uid] }
       : { sql: `DELETE FROM practice_topic_hidden WHERE classroom_id = ? AND topic_id = ?`, params: [room!.classroom_id, topic] }]);
     return null;
-  },
-
-  /** Topic ids hidden in the student's current room. */
-  async practice_topic_hidden_mine(c) {
-    const q = hiddenTopicsSql(c.who.uid);
-    return c.all(q.sql, ...q.params);
   },
 
   /** Starts a scored attempt (or resumes the open one): checks the window and the daily limit, draws the questions. */

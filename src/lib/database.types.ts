@@ -2238,10 +2238,8 @@ export type Database = {
       practice_score_list: { Args: { p_assignment_id: string }; Returns: PracticeScoreConfigRow[] };
       practice_budget_set: { Args: { p_assignment_id: string; p_budget: number | null }; Returns: void };
       practice_topic_hidden_list: { Args: { p_assignment_id: string }; Returns: { topic_id: string }[] };
-      practice_topic_hidden_mine: { Args: Record<string, never>; Returns: { topic_id: string }[] };
       practice_topic_set_hidden: { Args: { p_assignment_id: string; p_topic_id: string; p_hidden: boolean }; Returns: void };
       practice_lesson_hidden_list: { Args: { p_assignment_id: string }; Returns: { lesson_id: string }[] };
-      practice_lesson_hidden_mine: { Args: Record<string, never>; Returns: { lesson_id: string }[] };
       practice_lesson_set_hidden: { Args: { p_assignment_id: string; p_lesson_id: string; p_hidden: boolean }; Returns: void };
       practice_score_mine: { Args: Record<string, never>; Returns: PracticeScoreMine[] };
       practice_score_preset_list: { Args: Record<string, never>; Returns: PracticeScorePreset[] };
