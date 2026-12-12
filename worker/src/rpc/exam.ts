@@ -160,27 +160,32 @@ const TTL_HELD = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 minutes')";
 export const exam: Record<string, Rpc> = {
   /** The paper of the caller's in-progress attempt, without the answer key. */
   async exam_attempt_paper(c) {
-    const a = await c.one<{ session_id: string; question_order: string | null }>(
-      `SELECT session_id, question_order FROM exam_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`,
-      uuid(c, "p_attempt_id"), c.who.uid);
-    if (!a) fail("ไม่พบการสอบที่กำลังทำ");
-    const order = a!.question_order ?? "[]";
-    const qs = await c.all(
-      `SELECT q.* FROM exam_session_questions esq JOIN exam_questions q ON q.id = esq.question_id
-       WHERE esq.session_id = ? AND q.id IN (SELECT value FROM json_each(?)) ORDER BY esq.position`, a!.session_id, order);
-    const ch = await c.all(
-      `SELECT c.* FROM exam_question_choices c WHERE c.question_id IN (SELECT value FROM json_each(?))
-         AND EXISTS (SELECT 1 FROM exam_session_questions esq WHERE esq.session_id = ? AND esq.question_id = c.question_id)
-       ORDER BY c.question_id, c.position`, order, a!.session_id);
+    // ONE D1 call (the whole room opens the paper at once): the ownership check, questions, choices and the answers already saved.
+    const id = uuid(c, "p_attempt_id");
+    const mine = `(SELECT id FROM exam_attempts WHERE id = ?1 AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?2))`;
+    const order = `json_each((SELECT question_order FROM exam_attempts WHERE id = ${mine}))`;
+    const session = `(SELECT session_id FROM exam_attempts WHERE id = ${mine})`;
+    const [own, qs, ch, ans] = await c.read([
+      { sql: `SELECT 1 AS v FROM exam_attempts WHERE id = ${mine}`, params: [id, c.who.uid] },
+      { sql: `SELECT q.* FROM exam_session_questions esq JOIN exam_questions q ON q.id = esq.question_id
+              WHERE esq.session_id = ${session} AND q.id IN (SELECT value FROM ${order}) ORDER BY esq.position`, params: [id, c.who.uid] },
+      { sql: `SELECT c.* FROM exam_question_choices c WHERE c.question_id IN (SELECT value FROM ${order})
+                AND EXISTS (SELECT 1 FROM exam_session_questions esq WHERE esq.session_id = ${session} AND esq.question_id = c.question_id)
+              ORDER BY c.question_id, c.position`, params: [id, c.who.uid] },
+      { sql: `SELECT question_id, choice_id, short_answer FROM exam_attempt_answers WHERE attempt_id = ${mine}`, params: [id, c.who.uid] },
+    ]);
+    if (!own![0]) fail("ไม่พบการสอบที่กำลังทำ");
     const pick = (table: string, row: Record<string, unknown>, cols: string[]) => {
       const r = toApiRow(table, row);
       return Object.fromEntries(cols.map((k) => [k, r[k]]));
     };
     return {
-      questions: qs.map((r) => pick("exam_questions", r, ["id", "subject_id", "question_type", "prompt", "points", "prompt_json"])),
-      choices: ch.map((r) => pick("exam_question_choices", r, ["id", "question_id", "label", "position", "label_json"])),
+      questions: qs!.map((r) => pick("exam_questions", r, ["id", "subject_id", "question_type", "prompt", "points", "prompt_json"])),
+      choices: ch!.map((r) => pick("exam_question_choices", r, ["id", "question_id", "label", "position", "label_json"])),
+      answers: ans,
     };
   },
+
 
   /**
    * Start a new attempt, or return the one already in progress (refresh / dropped connection), in ONE D1 call.
@@ -210,8 +215,15 @@ export const exam: Record<string, Rpc> = {
       },
       { sql: `SELECT * FROM exam_attempts WHERE session_id = ? AND student_id = ${ME} AND status = 'in_progress' LIMIT 1`, params: [session, c.who.uid] },
     ]);
-    if (!rows?.[0]) fail("เข้าสอบไม่ได้ (หมดเวลา ครบจำนวนครั้ง หรือยังไม่ได้กรอกรหัสสอบ)");
-    return toApiRow("exam_attempts", rows![0]);
+    if (rows?.[0]) return toApiRow("exam_attempts", rows[0]);
+    // Refused: say why (an extra call only on this path), so the page needs no reads of its own before starting.
+    const why = await c.one<Record<string, number>>(
+      `SELECT ${readable.sql} AS readable, EXISTS (SELECT 1 FROM exam_session_questions WHERE session_id = es.id) AS questions,
+              ${NOW} >= es.opens_at AND ${NOW} <= es.closes_at AS open, ${cleared.sql} AS cleared, ${slot.sql} AS slot
+       FROM exam_sessions es JOIN students s ON s.profile_id = ? WHERE es.id = ?`,
+      ...readable.params, ...cleared.params, ...slot.params, c.who.uid, session);
+    const refused = !why?.readable ? "denied" : !why.questions ? "no_questions" : !why.open ? "closed" : !why.cleared ? "need_code" : !why.slot ? "no_attempts" : "denied";
+    return { refused };
   },
 
   /** Strict mode: the 6-digit code at the door. 5 wrong tries lock the student out until a teacher unlocks. */

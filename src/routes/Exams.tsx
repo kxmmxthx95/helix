@@ -63,6 +63,7 @@ import {
   useStudentAvatars,
   useSessionSets,
   useStartOrResumeAttempt,
+  type StartRefusal,
   useStudentNames,
   useSubmitAttempt,
   isExamTimeUp,
@@ -2894,37 +2895,45 @@ function StudentTopicsSheet({ session, onClose }: { session: AvailableExam; onCl
   );
 }
 
+const REFUSED: Record<StartRefusal, string> = {
+  denied: "ไม่มีสิทธิ์เข้าสอบห้องนี้",
+  no_questions: "ข้อสอบนี้ยังไม่มีข้อสอบให้ทำ กรุณาแจ้งครู",
+  closed: "ไม่อยู่ในช่วงเวลาสอบ",
+  need_code: "",
+  no_attempts: "ใช้สิทธิ์สอบครบแล้ว",
+};
+
 function TakeExam({ student, session, onExit }: { student: Student; session: AvailableExam; onExit: () => void }) {
-  const { data: sessionQuestions = [], isLoading: questionsLoading } = useExamSessionQuestions(session.id);
-  const { data: mine, isLoading: mineLoading } = useMyAttempts(session.id, student.id);
+  // Nothing is read before starting: start_exam_attempt checks everything and says why it refuses (a whole room opens this at once).
   const startOrResume = useStartOrResumeAttempt();
   const [attempt, setAttempt] = useState<ExamAttempt | null>(null);
-  const [codeOk, setCodeOk] = useState(false);
+  const [refused, setRefused] = useState<StartRefusal | null>(null);
   const roomLabel = useRoomLabel(student.id);
   const toast = useToast();
 
-  // Resuming an unsubmitted attempt needs no code; starting a new one does (strict_mode, migration 0132).
-  const needsCode = session.strict_mode && !mineLoading && !codeOk && !mine?.some((a) => a.status === "in_progress");
-
   function start() {
+    setRefused(null);
     startOrResume.mutate(
       { sessionId: session.id },
-      { onSuccess: setAttempt, onError: () => toast("เข้าสอบไม่สำเร็จ", "error") },
+      {
+        onSuccess: (r) => ("refused" in r ? setRefused(r.refused) : setAttempt(r)),
+        onError: () => toast("เข้าสอบไม่สำเร็จ", "error"),
+      },
     );
   }
 
   useEffect(() => {
-    if (attempt || sessionQuestions.length === 0 || mineLoading || needsCode) return;
     start();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionQuestions.length, mineLoading, needsCode]);
+  }, []);
 
-  if (needsCode) return <ExamCodeForm sessionId={session.id} onPassed={() => setCodeOk(true)} onExit={onExit} />;
+  // Resuming an unsubmitted attempt needs no code; starting a new one does (strict_mode): the server answers need_code.
+  if (refused === "need_code") return <ExamCodeForm sessionId={session.id} onPassed={start} onExit={onExit} />;
 
-  if (!attempt && !questionsLoading && sessionQuestions.length === 0) {
+  if (refused) {
     return (
       <Card className="mx-auto max-w-xl space-y-3 text-sm" role="alert">
-        <p>ข้อสอบนี้ยังไม่มีข้อสอบให้ทำ กรุณาแจ้งครู</p>
+        <p>{REFUSED[refused]}</p>
         <Button variant="ghost" onClick={onExit}>
           กลับ
         </Button>
@@ -3040,8 +3049,7 @@ function AttemptRunner({
   onSubmitted: (a: ExamAttempt) => void;
   onExit: () => void;
 }) {
-  const { data } = useAttemptPaper(attempt.id, attempt.question_order);
-  const { data: answers } = useAttemptAnswers(attempt.id);
+  const { data } = useAttemptPaper(attempt.id);
   const saveAnswers = useSaveAnswers();
   const submit = useSubmitAttempt();
   const logEvent = useLogAttemptEvent();
@@ -3112,6 +3120,7 @@ function AttemptRunner({
   }, [local, backupKey]);
 
   function setAnswer(d: AnswerDraft) {
+    if (remainingMs <= 0) return; // time is up: the paper is closed while the submit goes out
     pending.current[d.question_id] = d;
     setLocal((prev) => ({ ...prev, [d.question_id]: d }));
   }
@@ -3132,18 +3141,22 @@ function AttemptRunner({
   const syncRef = useRef(sync);
   syncRef.current = sync;
   useEffect(() => {
-    const t = window.setInterval(() => void syncRef.current(), 60_000);
+    // About once a minute, at a different second on each device: a room that started together must not sync together.
+    const t = window.setInterval(() => void syncRef.current(), 45_000 + Math.random() * 30_000);
     return () => window.clearInterval(t);
   }, []);
 
   const mergedAnswers = useMemo(() => {
     const m = new Map<string, AnswerDraft>();
-    for (const [qid, a] of answers ?? []) m.set(qid, { question_id: qid, choice_id: a.choice_id, short_answer: a.short_answer });
+    for (const a of data?.saved ?? []) m.set(a.question_id, a);
     for (const d of Object.values(local)) m.set(d.question_id, d);
     return m;
-  }, [answers, local]);
+  }, [data, local]);
 
+  const sending = useRef(false); // a tap and the deadline submit must not both go out
   function doSubmit() {
+    if (sending.current) return;
+    sending.current = true;
     submit.mutate({ attemptId: attempt.id, answers: [...mergedAnswers.values()] }, {
       onSuccess: () => {
         try {
@@ -3154,6 +3167,7 @@ function AttemptRunner({
         onSubmitted({ ...attempt, status: "submitted" });
       },
       onError: (e) => {
+        sending.current = false;
         if (!isExamTimeUp(e)) return toast("ส่งคำตอบไม่สำเร็จ", "error");
         toast("หมดเวลาสอบแล้ว ระบบส่งคำตอบที่บันทึกไว้ให้อัตโนมัติ", "error");
         onExit();
@@ -3161,8 +3175,14 @@ function AttemptRunner({
     });
   }
 
+  const doSubmitRef = useRef(doSubmit);
+  doSubmitRef.current = doSubmit;
+  // The deadline is the same server instant for the whole room: each device waits a random few seconds so the submits do not all
+  // land at once (the server takes answers for a minute past the deadline; answering is closed meanwhile, see setAnswer).
   useEffect(() => {
-    if (remainingMs <= 0 && attempt.status === "in_progress" && !submit.isPending) doSubmit();
+    if (remainingMs > 0 || attempt.status !== "in_progress") return;
+    const t = window.setTimeout(() => doSubmitRef.current(), Math.random() * 15_000);
+    return () => window.clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingMs <= 0]);
 

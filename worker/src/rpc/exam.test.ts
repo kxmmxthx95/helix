@@ -123,22 +123,23 @@ describe("start_exam_attempt", () => {
     const a = await start();
     expect(a.ok && [...a.data.question_order].sort()).toEqual(["q1", "q2", "q3"]);
   });
-  it("refuses: no attempts left (until a retake is granted), code not passed, outside the window, not the room's student, no questions", async () => {
+  it("refuses with a reason: no attempts left (until a retake is granted), code not passed, outside the window, not the room's student, no questions", async () => {
+    const refused = async (as = stu) => (await start(as)).data?.refused;
     ins("exam_attempts", { id: "old", session_id: "e1", student_id: "s1", attempt_no: 1, status: "submitted" });
-    expect(await start()).toMatchObject({ ok: false, code: "P0001" });
+    expect(await refused()).toBe("no_attempts");
     ins("exam_attempt_grants", { session_id: "e1", student_id: "s1", extra: 1 });
     expect(await start()).toMatchObject({ ok: true, data: { attempt_no: 2 } });
     raw.exec("DELETE FROM exam_attempts; DELETE FROM exam_code_state");
-    expect((await start()).ok).toBe(false); // strict mode, code not passed
+    expect(await refused()).toBe("need_code");
     run("UPDATE exam_sessions SET strict_mode = 0");
-    expect((await start()).ok).toBe(true);
+    expect((await start()).data.id).toBeTruthy();
     raw.exec("DELETE FROM exam_attempts");
     run("UPDATE exam_sessions SET closes_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 minute')");
-    expect((await start()).ok).toBe(false);
+    expect(await refused()).toBe("closed");
     run("UPDATE exam_sessions SET closes_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour')");
-    expect((await start(teacher)).ok).toBe(false);
+    expect(await refused(teacher)).toBe("denied");
     raw.exec("DELETE FROM exam_session_questions");
-    expect((await start()).ok).toBe(false);
+    expect(await refused()).toBe("no_questions");
     expect(rows("SELECT count(*) n FROM exam_attempts")[0]!.n).toBe(0);
   });
 });
@@ -156,6 +157,9 @@ describe("exam_attempt_paper", () => {
     expect(JSON.stringify(r)).not.toMatch(/SECRET|is_correct/);
     expect(r.ok && r.data.choices).toMatchObject([{ id: "c1", question_id: "q1", label: "A", position: 1 }]);
     expect(r.ok && Object.keys(r.data.choices[0]).sort()).toEqual(["id", "label", "label_json", "position", "question_id"]);
+    expect(r.ok && r.data.answers).toEqual([]);
+    ins("exam_attempt_answers", { attempt_id: "a1", question_id: "q1", choice_id: "c1" });
+    expect((await rpc("exam_attempt_paper", stu, { p_attempt_id: "a1" })).data.answers).toEqual([{ question_id: "q1", choice_id: "c1", short_answer: null }]);
     expect(await rpc("exam_attempt_paper", teacher, { p_attempt_id: "a1" })).toMatchObject({ ok: false, message: "ไม่พบการสอบที่กำลังทำ" });
   });
 });
