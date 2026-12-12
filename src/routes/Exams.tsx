@@ -3164,27 +3164,32 @@ function AttemptRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingMs <= 0]);
 
+  // Built once per paper, not on every clock tick: the same elements let React skip re-rendering the prompts (each one a rich-text editor) every second.
+  const paperQuestions = useMemo((): PaperQuestion[] => {
+    if (!data) return [];
+    const byId = new Map(data.questions.map((q) => [q.id, q]));
+    return attempt.question_order.flatMap((id) => {
+      const q = byId.get(id);
+      if (!q) return [];
+      const raw = data.choicesByQuestion.get(q.id) ?? [];
+      return [{
+        id: q.id,
+        prompt: <QuestionPromptView value={q.prompt_json} />,
+        choices:
+          q.question_type === "short_answer"
+            ? undefined
+            : (session.shuffle_choices ? stableShuffle(raw, attempt.id) : raw).map((c) => ({
+                id: c.id,
+                label: <QuestionPromptView value={c.label_json} />,
+              })),
+      }];
+    });
+  }, [data, attempt.question_order, attempt.id, session.shuffle_choices]);
+
   if (!data) return <PageSpinner />;
 
-  const orderedQuestions = attempt.question_order
-    .map((id) => data.questions.find((q) => q.id === id))
-    .filter((q): q is NonNullable<typeof q> => !!q);
-  const paperQuestions: PaperQuestion[] = orderedQuestions.map((q) => {
-    const raw = data.choicesByQuestion.get(q.id) ?? [];
-    return {
-      id: q.id,
-      prompt: <QuestionPromptView value={q.prompt_json} />,
-      choices:
-        q.question_type === "short_answer"
-          ? undefined
-          : (session.shuffle_choices ? stableShuffle(raw, attempt.id) : raw).map((c) => ({
-              id: c.id,
-              label: <QuestionPromptView value={c.label_json} />,
-            })),
-    };
-  });
   const paperAnswers = Object.fromEntries(
-    orderedQuestions.map((q) => {
+    paperQuestions.map((q) => {
       const a = mergedAnswers.get(q.id);
       return [q.id, { choiceId: a?.choice_id ?? null, text: a?.short_answer ?? "" }];
     }),

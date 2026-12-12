@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApiEnv } from "../api/query";
 import { schemaDb } from "../api/testdb";
+import { autoSubmitExpiredExamAttempts } from "../cron/jobs";
 import { handleRpc } from "./index";
 
 let raw: ReturnType<typeof schemaDb>["raw"];
@@ -199,6 +200,40 @@ describe("save_exam_answers / submit_exam_attempt", () => {
     raw.exec("DELETE FROM student_item_scores; DELETE FROM score_items; UPDATE exam_session_sets SET gradebook_item_id = NULL; UPDATE exam_sessions SET gradebook_item_id = NULL; UPDATE academic_terms SET status = 'locked'; UPDATE exam_attempts SET status = 'in_progress', submitted_at = NULL");
     expect(await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1" })).toEqual({ ok: true, data: null });
     expect(rows("SELECT count(*) n FROM score_items")[0]!.n).toBe(0);
+  });
+  describe("sync_to_gradebook, one class", () => {
+    beforeEach(() => {
+      ins("grade_levels", { id: "g", department_id: "d" });
+      ins("classrooms", { id: "c", grade_level_id: "g" });
+      ins("academic_terms", { id: "t", department_id: "d", academic_year: 2569, term_type: "term1", status: "active" });
+      run("UPDATE teaching_assignments SET term = 1 WHERE id = 'ta'");
+      run("UPDATE exam_topic_sets SET teaching_assignment_id = 'ta' WHERE id = 'ts'");
+      run("UPDATE exam_sessions SET sync_to_gradebook = 1, title = 'Midterm'");
+      ins("exam_session_sets", { session_id: "e1", topic_set_id: "ts" });
+    });
+    it("students submitting at the same moment share one column (the first to write creates it)", async () => {
+      run("INSERT INTO profiles(id,first_name,last_name,department_id) VALUES ('u-stu2','x','L','d')");
+      run("INSERT INTO students(id,student_code,first_name,last_name,department_id,profile_id) VALUES ('s2','2','F','L','d','u-stu2')");
+      ins("student_classroom_enrollments", { student_id: "s2", classroom_id: "c", academic_year: 2569 });
+      ins("exam_attempts", { id: "a2", session_id: "e1", student_id: "s2", status: "in_progress", question_order: JSON.stringify(["q1"]), holder_session: "sess-2" });
+      const both = await Promise.all([
+        rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }] }),
+        rpc("submit_exam_attempt", { sub: "u-stu2", session: "sess-2" }, { p_attempt_id: "a2", p_answers: [{ question_id: "q1", choice_id: "c-wrong" }] }),
+      ]);
+      expect(both.map((r) => r.ok)).toEqual([true, true]);
+      const items = rows("SELECT id FROM score_items");
+      expect(items).toHaveLength(1);
+      expect(rows("SELECT gradebook_item_id g FROM exam_session_sets")[0]!.g).toBe(items[0]!.id);
+      expect(rows("SELECT gradebook_item_id g FROM exam_sessions")[0]!.g).toBe(items[0]!.id);
+      expect(rows("SELECT score_item_id i, student_id s, score FROM student_item_scores ORDER BY s")).toEqual([{ i: items[0]!.id, s: "s1", score: 2 }, { i: items[0]!.id, s: "s2", score: 0 }]);
+    });
+    it("the auto-submit of an abandoned attempt also reaches the gradebook", async () => {
+      run("UPDATE exam_sessions SET closes_at = '2026-11-30T05:00:00.000Z'");
+      run("UPDATE exam_attempts SET started_at = '2026-11-30T04:00:00.000Z'");
+      ins("exam_attempt_answers", { attempt_id: "a1", question_id: "q1", choice_id: "c-right" });
+      expect(await autoSubmitExpiredExamAttempts(env.DB!, { iso: "2026-11-30T05:03:00.000Z" })).toBe(1);
+      expect(rows("SELECT score FROM student_item_scores")).toEqual([{ score: 2 }]);
+    });
   });
 });
 

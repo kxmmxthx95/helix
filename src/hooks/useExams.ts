@@ -582,6 +582,7 @@ export function useAttemptAnswers(attemptId: string | null) {
   return useQuery({
     queryKey: ["exam_attempt_answers", attemptId],
     enabled: !!attemptId,
+    refetchOnWindowFocus: false, // during an attempt the device's own copy wins anyway; a refetch on every return from another app is load for nothing
     queryFn: async (): Promise<Map<string, ExamAttemptAnswer>> => {
       const { data, error } = await supabase.from("exam_attempt_answers").select("*").eq("attempt_id", attemptId!);
       if (error) throw error;
@@ -643,6 +644,9 @@ export function useLogAttemptEvent() {
 export function useSubmitAttempt() {
   const qc = useQueryClient();
   return useMutation({
+    // At the deadline a whole room submits in the same second; a failed one retries by itself (spread out) instead of waiting for a tap.
+    retry: 3,
+    retryDelay: (n) => 2000 * 2 ** n + Math.random() * 3000,
     mutationFn: async ({ attemptId, answers }: { attemptId: string; answers: AnswerDraft[] }) => {
       const { error } = await supabase.rpc("submit_exam_attempt", { p_attempt_id: attemptId, p_answers: answers });
       if (error) throw error;

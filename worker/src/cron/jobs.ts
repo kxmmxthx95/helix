@@ -1,4 +1,4 @@
-import { gradeStatements } from "../rpc/exam";
+import { gradeStatements, gradebookStatements } from "../rpc/exam";
 import type { Sql } from "../api/compile";
 
 /**
@@ -21,11 +21,16 @@ export async function autoSubmitExpiredExamAttempts(db: Db, clock: Clock = clock
         AND MIN(es.closes_at, strftime('${FMT}', ea.started_at, '+' || COALESCE(es.duration_minutes, 100000) || ' minutes')) < strftime('${FMT}', ?, '-2 minutes')`,
   ).bind(clock.iso).all<{ id: string; deadline: string }>()).results ?? [];
   let n = 0;
+  const reader = {
+    one: async (sql: string, ...p: unknown[]) => (await db.prepare(sql).bind(...p).first()) as never,
+    read: async (stmts: Sql[]) => (await run(db, stmts)).map((r) => (r.results ?? []) as Record<string, unknown>[]),
+  };
   for (const r of due) {
     try {
       await run(db, [
         { sql: `UPDATE exam_attempts SET status = 'submitted', submitted_at = ? WHERE id = ? AND status = 'in_progress'`, params: [r.deadline, r.id] },
         ...gradeStatements(r.id),
+        ...(await gradebookStatements(reader, r.id)), // grade_exam_attempt synced to the gradebook in Postgres too
       ]);
       n++;
     } catch (e) {
