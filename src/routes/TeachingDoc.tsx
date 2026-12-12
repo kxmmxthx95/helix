@@ -161,7 +161,7 @@ function Editor({ lessonId, topicId, doc, frame, canEdit, onReload }: { lessonId
           </span>
         )}
         {canEdit && hasDoc && doc && (
-          <label className="flex items-center gap-2 text-[13px]">นักเรียนเห็น <Switch size="sm" label="ให้นักเรียนเห็นเอกสารนี้" checked={studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onSuccess: () => setStudentVisible(v), onError: (e) => toast(err(e), "error") })} /></label>
+          <label className="flex items-center gap-2 text-[13px]">นักเรียนเห็น <Switch size="xs" label="ให้นักเรียนเห็นเอกสารนี้" checked={studentVisible} disabled={setVisible.isPending} onChange={(v) => setVisible.mutate({ docId: doc.id, visible: v }, { onSuccess: () => setStudentVisible(v), onError: (e) => toast(err(e), "error") })} /></label>
         )}
         <Button variant="outline" size="sm" className="h-8" onClick={() => { void flush(); setPrinting(true); }}><PrintIcon className="h-4 w-4" /> พิมพ์</Button>
       </div>
