@@ -138,6 +138,8 @@ describe("files worker", () => {
     const res = await call(env, "/o/school-assets/x.svg", { headers: { origin: "https://app.test" } });
     expect(res.headers.get("content-disposition")).toMatch(/^attachment/);
     expect(res.headers.get("access-control-allow-origin")).toBe("https://app.test");
+    expect(res.headers.get("access-control-expose-headers")).toContain("x-now");
+    expect(Math.abs(Number(res.headers.get("x-now")) - Date.now())).toBeLessThan(5000); // the app's exam clock follows it
     const evil = await call(env, "/o/school-assets/x.svg", { headers: { origin: "https://evil.test" } });
     expect(evil.headers.get("access-control-allow-origin")).toBeNull();
   });

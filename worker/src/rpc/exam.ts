@@ -23,12 +23,21 @@ export function logEvent(c: Pick<Ctx, "headers">, session: unknown, attempt: unk
 }
 
 
-/** _check_exam_attempt_writable: the caller's own, in-progress attempt, held by this browser session (strict mode). */
+/** When an attempt's time is up: the earlier of the room's closing time and start + duration (`ea` = exam_attempts, `es` = its exam_sessions row). */
+export const DEADLINE = `MIN(es.closes_at, strftime('%Y-%m-%dT%H:%M:%fZ', ea.started_at, '+' || COALESCE(es.duration_minutes, 100000) || ' minutes'))`;
+/** Answers still count this long after the deadline: the device's own deadline submit (retried under load) must land. The cron closes the rest a minute later. */
+const GRACE = "'+1 minute'";
+
+/** _check_exam_attempt_writable: the caller's own, in-progress attempt, held by this browser session (strict mode), and its time is not up. */
 async function checkWritable(c: Ctx, attempt: string) {
-  const own = await c.one(`SELECT 1 AS v FROM exam_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`, attempt, c.who.uid);
-  if (!own) fail("attempt not found, not yours, or already submitted");
   const h = c.helper("exam_attempt_held", attempt);
-  if (!(await c.one<{ v: number }>(`SELECT ${h.sql} AS v`, ...h.params))?.v) fail("การสอบนี้กำลังใช้งานในอุปกรณ์อื่น");
+  const r = await c.one<{ own: number; held: number; late: number }>(
+    `SELECT EXISTS (SELECT 1 FROM exam_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)) AS own, ${h.sql} AS held,
+            COALESCE((SELECT ${NOW} > strftime('%Y-%m-%dT%H:%M:%fZ', ${DEADLINE}, ${GRACE}) FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id WHERE ea.id = ?), 0) AS late`,
+    attempt, c.who.uid, ...h.params, attempt);
+  if (!r?.own) fail("attempt not found, not yours, or already submitted");
+  if (!r!.held) fail("การสอบนี้กำลังใช้งานในอุปกรณ์อื่น");
+  if (r!.late) fail("หมดเวลาสอบแล้ว");
 }
 
 /** _write_exam_answers: upsert [{question_id, choice_id, short_answer}] for questions of this attempt; a choice that is not of that question is stored as no choice. */
@@ -58,41 +67,57 @@ export function gradeStatements(attempt: string): Sql[] {
 }
 
 /** sync_exam_attempt_to_gradebook: the score goes into a (created on first use) gradebook item of every topic set of the session that the student's class belongs to; locked terms are skipped silently. */
-async function gradebookStatements(c: Ctx, attempt: string, who?: { session_id: string; student_id: string }): Promise<Sql[]> {
-  const a = await c.one<{ session_id: string; student_id: string; sync: number; title: string; topic_set_id: string }>(
-    who ? `SELECT es.id AS session_id, ? AS student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id FROM exam_sessions es WHERE es.id = ?`
-        : `SELECT es.id AS session_id, ea.student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id WHERE ea.id = ?`,
-    ...(who ? [who.student_id, who.session_id] : [attempt]));
+export async function gradebookStatements(c: Pick<Ctx, "one" | "read">, attempt: string, who?: { session_id: string; student_id: string }): Promise<Sql[]> {
+  // Everything it needs in ONE D1 call: under a burst (a whole room submitting at the deadline) each extra call queues behind everyone else's.
+  const session: Sql = who ? { sql: "?", params: [who.session_id] } : { sql: "(SELECT session_id FROM exam_attempts WHERE id = ?)", params: [attempt] };
+  const student: Sql = who ? { sql: "?", params: [who.student_id] } : { sql: "(SELECT student_id FROM exam_attempts WHERE id = ?)", params: [attempt] };
+  const [head, sets] = (await c.read([
+    {
+      sql: `SELECT es.id AS session_id, ${student.sql} AS student_id, es.sync_to_gradebook AS sync, es.title, es.topic_set_id,
+                   (SELECT COALESCE(SUM(points), 0) FROM exam_session_questions WHERE session_id = es.id) AS max
+            FROM exam_sessions es WHERE es.id = ${session.sql}`,
+      params: [...student.params, ...session.params],
+    },
+    {
+      // open = teaching_assignment_term_open: the term is configured and not locked/archived
+      sql: `SELECT ess.topic_set_id, ess.gradebook_item_id, ts.teaching_assignment_id AS ta_id,
+                   (SELECT COUNT(*) > 0 AND COUNT(*) FILTER (WHERE t.status IN ('locked', 'archived')) = 0 FROM teaching_assignments ta2 JOIN classrooms cl ON cl.id = ta2.classroom_id
+                      JOIN grade_levels gl ON gl.id = cl.grade_level_id JOIN academic_terms t ON t.department_id = gl.department_id AND t.academic_year = ta2.academic_year
+                       AND (ta2.term IS NULL OR t.term_type = CASE ta2.term WHEN 1 THEN 'term1' ELSE 'term2' END) WHERE ta2.id = ta.id) AS open
+            FROM exam_session_sets ess
+              JOIN exam_topic_sets ts ON ts.id = ess.topic_set_id JOIN teaching_assignments ta ON ta.id = ts.teaching_assignment_id
+              JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year
+            WHERE ess.session_id = ${session.sql} AND sce.student_id = ${student.sql}`,
+      params: [...session.params, ...student.params],
+    },
+  ])) as [Record<string, unknown>[], { topic_set_id: string; gradebook_item_id: string | null; ta_id: string; open: number }[]];
+  const a = head[0] as { session_id: string; student_id: string; sync: number; title: string; topic_set_id: string; max: number } | undefined;
   if (!a?.sync) return [];
-  const max = (await c.one<{ m: number }>(`SELECT COALESCE(SUM(points), 0) AS m FROM exam_session_questions WHERE session_id = ?`, a.session_id))!.m;
-  const sets = await c.all<{ topic_set_id: string; gradebook_item_id: string | null; ta_id: string }>(
-    `SELECT ess.topic_set_id, ess.gradebook_item_id, ts.teaching_assignment_id AS ta_id FROM exam_session_sets ess
-       JOIN exam_topic_sets ts ON ts.id = ess.topic_set_id JOIN teaching_assignments ta ON ta.id = ts.teaching_assignment_id
-       JOIN student_classroom_enrollments sce ON sce.classroom_id = ta.classroom_id AND sce.academic_year = ta.academic_year
-     WHERE ess.session_id = ? AND sce.student_id = ?`, a.session_id, a.student_id);
   const out: Sql[] = [];
+  const itemOf: Sql = { sql: `(SELECT gradebook_item_id FROM exam_session_sets WHERE session_id = ? AND topic_set_id = ?)`, params: [] };
   for (const r of sets) {
-    // teaching_assignment_term_open: the term is configured and not locked/archived
-    const open = await c.one<{ ok: number }>(
-      `SELECT COUNT(*) > 0 AND COUNT(*) FILTER (WHERE t.status IN ('locked', 'archived')) = 0 AS ok FROM teaching_assignments ta JOIN classrooms cl ON cl.id = ta.classroom_id
-         JOIN grade_levels gl ON gl.id = cl.grade_level_id JOIN academic_terms t ON t.department_id = gl.department_id AND t.academic_year = ta.academic_year
-          AND (ta.term IS NULL OR t.term_type = CASE ta.term WHEN 1 THEN 'term1' ELSE 'term2' END) WHERE ta.id = ?`, r.ta_id);
-    if (!open?.ok) continue;
-    let item = r.gradebook_item_id;
-    if (!item) {
+    if (!r.open) continue;
+    const pair = [a.session_id, r.topic_set_id];
+    if (!r.gradebook_item_id) {
       // classes linked by plan_group_id share one column: reuse the one already paired (mirror_key) with another set's column of this session, in this class
       const sib = await c.one<{ id: string | null; k: string | null }>(
         `SELECT (SELECT mi.id FROM score_items mi WHERE mi.teaching_assignment_id = ?1 AND mi.mirror_key = oi.mirror_key LIMIT 1) AS id, oi.mirror_key AS k
            FROM exam_session_sets o JOIN score_items oi ON oi.id = o.gradebook_item_id WHERE o.session_id = ?2 AND o.topic_set_id <> ?3 AND oi.mirror_key IS NOT NULL LIMIT 1`, r.ta_id, a.session_id, r.topic_set_id);
-      item = sib?.id ?? crypto.randomUUID();
-      if (!sib?.id) out.push({ sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score, mirror_key) VALUES (?, ?, 'exam', ?, ?, ?)`, params: [item, r.ta_id, a.title, Math.max(max, 0.01), sib?.k ?? null] });
-      out.push({ sql: `UPDATE exam_session_sets SET gradebook_item_id = ? WHERE session_id = ? AND topic_set_id = ?`, params: [item, a.session_id, r.topic_set_id] });
-      if (r.topic_set_id === a.topic_set_id) out.push({ sql: `UPDATE exam_sessions SET gradebook_item_id = ?, updated_at = ${NOW} WHERE id = ?`, params: [item, a.session_id] });
+      const item = sib?.id ?? crypto.randomUUID();
+      // Planned before the batch runs: students submitting at the same moment all see "no column yet". The batch is one transaction,
+      // so only the first one to run creates the column; the others find it set and their score goes into that one.
+      if (!sib?.id) out.push({
+        sql: `INSERT INTO score_items (id, teaching_assignment_id, kind, label, max_score, mirror_key) SELECT ?, ?, 'exam', ?, ?, ?
+              WHERE ${itemOf.sql} IS NULL`,
+        params: [item, r.ta_id, a.title, Math.max(a.max, 0.01), sib?.k ?? null, ...pair],
+      });
+      out.push({ sql: `UPDATE exam_session_sets SET gradebook_item_id = ? WHERE session_id = ? AND topic_set_id = ? AND gradebook_item_id IS NULL`, params: [item, ...pair] });
+      if (r.topic_set_id === a.topic_set_id) out.push({ sql: `UPDATE exam_sessions SET gradebook_item_id = ${itemOf.sql}, updated_at = ${NOW} WHERE id = ?`, params: [...pair, a.session_id] });
     }
     out.push({
-      sql: `INSERT INTO student_item_scores (score_item_id, student_id, score) VALUES (?, ?, (SELECT score FROM exam_attempts WHERE id = ?))
+      sql: `INSERT INTO student_item_scores (score_item_id, student_id, score) VALUES (${itemOf.sql}, ?, (SELECT score FROM exam_attempts WHERE id = ?))
             ON CONFLICT (score_item_id, student_id) DO UPDATE SET score = excluded.score, updated_at = ${NOW}`,
-      params: [item, a.student_id, attempt],
+      params: [...pair, a.student_id, attempt],
     });
   }
   return out;
@@ -216,9 +241,11 @@ export const exam: Record<string, Rpc> = {
 
       if (a!.holder_session === null || a!.holder_session === me) {
         // only if nobody took it in the meantime
-        await c.write([{ sql: `UPDATE exam_attempts SET holder_session = ?, holder_seen_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND (holder_session IS NULL OR holder_session IS ?)`, params: [me, a!.id, me] }]);
-        const now = await c.one<{ holder_session: string | null }>(`SELECT holder_session FROM exam_attempts WHERE id = ?`, a!.id);
-        if (now?.holder_session === me) return "ok";
+        const [, now] = await c.write([
+          { sql: `UPDATE exam_attempts SET holder_session = ?, holder_seen_at = ${NOW}, updated_at = ${NOW} WHERE id = ? AND (holder_session IS NULL OR holder_session IS ?)`, params: [me, a!.id, me] },
+          { sql: `SELECT holder_session FROM exam_attempts WHERE id = ?`, params: [a!.id] },
+        ]);
+        if (now?.[0]?.holder_session === me) return "ok";
         continue;
       }
       if (a!.recent) {
