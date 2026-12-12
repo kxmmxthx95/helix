@@ -3070,23 +3070,25 @@ function AttemptRunner({
 
   const remainingMs = deadline - now;
 
-  // Shown to the student so they know it is recorded; one switch counts once (blur + hidden fire together).
+  // Shown to the student so they know it is recorded. blur + hidden fire together for one switch: only the first is stored
+  // (the teacher's count merges events this close anyway, countLeaves), so one switch is one write.
   const [leaves, setLeaves] = useState(0);
   const lastLeave = useRef(0);
-  const noteLeave = () => {
+  const noteLeave = (eventType: "blur" | "visibility_hidden") => {
     const t = Date.now();
-    if (t - lastLeave.current > LEAVE_WINDOW_MS) setLeaves((n) => n + 1);
+    const fresh = t - lastLeave.current > LEAVE_WINDOW_MS;
     lastLeave.current = t;
+    if (!fresh) return;
+    setLeaves((n) => n + 1);
+    logEvent.mutate({ attemptId: attempt.id, eventType });
   };
   useEffect(() => {
     function onBlur() {
-      noteLeave();
-      logEvent.mutate({ attemptId: attempt.id, eventType: "blur" });
+      noteLeave("blur");
     }
     function onVisibility() {
       if (document.hidden) {
-        noteLeave();
-        logEvent.mutate({ attemptId: attempt.id, eventType: "visibility_hidden" });
+        noteLeave("visibility_hidden");
         void syncRef.current();
       }
     }

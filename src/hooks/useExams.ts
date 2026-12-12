@@ -678,22 +678,6 @@ export function useSessionAttempts(sessionId: string | null) {
   });
 }
 
-export function useAttemptEvents(attemptId: string | null) {
-  return useQuery({
-    queryKey: ["exam_attempt_events", attemptId],
-    enabled: !!attemptId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("exam_attempt_events")
-        .select("*")
-        .eq("attempt_id", attemptId!)
-        .order("at", { ascending: true });
-      if (error) throw error;
-      return data;
-    },
-  });
-}
-
 /** Teacher: how many times each student left the exam page in this room (blur / hidden events of their attempts, one switch counted once). */
 export function useSessionLeaveCounts(attempts: { id: string; student_id: string }[], enabled: boolean) {
   const ids = attempts.map((a) => a.id).sort();
