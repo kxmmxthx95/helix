@@ -8,7 +8,7 @@ import type {
   PracticeSet,
 } from "@/lib/database.types";
 import { TOPIC_COLUMNS, fetchPracticeHome, toTopicInfo, type PracticeTopicInfo, type TopicRow } from "@/lib/practiceHome";
-import { selectBatch, supabase } from "@/lib/supabase";
+import { supabase } from "@/lib/supabase";
 
 export type { PracticeTopicInfo } from "@/lib/practiceHome";
 
@@ -318,7 +318,7 @@ export function usePracticeHome(studentId: string | null) {
     enabled: !!studentId,
     // Teachers change this data, not the student, and the student's own submits refresh it: opening the page again within 5 minutes costs no request.
     staleTime: 5 * 60_000,
-    queryFn: () => fetchPracticeHome({ from: (t) => supabase.from(t as never), batch: selectBatch }, studentId!),
+    queryFn: () => fetchPracticeHome({ rpc: (name, args) => supabase.rpc(name as never, args as never) as never }, studentId!),
   });
 }
 
