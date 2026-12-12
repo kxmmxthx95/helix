@@ -1,6 +1,6 @@
 import type { Sql } from "../api/compile";
 import { toApiRow } from "../api/convert";
-import { NOW, fail } from "./common";
+import { NOW, Raw, fail } from "./common";
 import type { Ctx, Rpc } from "./index";
 
 /** The exam RPCs the student app and the teacher tools call (supabase/migrations/*exam*). One function per Postgres function, same names and arguments. */
@@ -155,6 +155,38 @@ export const exam: Record<string, Rpc> = {
       questions: qs.map((r) => pick("exam_questions", r, ["id", "subject_id", "question_type", "prompt", "points", "prompt_json"])),
       choices: ch.map((r) => pick("exam_question_choices", r, ["id", "question_id", "label", "position", "label_json"])),
     };
+  },
+
+  /**
+   * Start a new attempt, or return the one already in progress (refresh / dropped connection), in ONE D1 call.
+   * Same rule as the exam_attempts insert policy: the caller's own student row, a session they may read, the code
+   * passed (strict mode), an attempt left, inside the window. The order of the questions is drawn here (shuffled when the room says so).
+   * The batch is one transaction, so a double start cannot make two rounds.
+   */
+  async start_exam_attempt(c) {
+    const session = uuid(c, "p_session_id");
+    const readable = c.helper("can_read_exam_session", new Raw("es.id"));
+    const cleared = c.helper("exam_code_cleared", new Raw("es.id"));
+    const slot = c.helper("exam_attempt_slot_free", new Raw("es.id"), new Raw("s.id"));
+    const [, rows] = await c.write([
+      {
+        sql: `INSERT INTO exam_attempts (id, session_id, student_id, holder_session, holder_seen_at, attempt_no, question_order)
+              SELECT ?1, es.id, s.id, NULLIF(?4, ''), ${NOW},
+                     (SELECT COUNT(*) FROM exam_attempts WHERE session_id = es.id AND student_id = s.id AND NOT is_manual) + 1,
+                     (SELECT json_group_array(question_id) FROM (SELECT question_id FROM exam_session_questions WHERE session_id = ?2
+                        ORDER BY CASE WHEN (SELECT shuffle_questions FROM exam_sessions WHERE id = ?2) THEN random() ELSE position END))
+              FROM exam_sessions es JOIN students s ON s.profile_id = ?3
+              WHERE es.id = ?2
+                AND NOT EXISTS (SELECT 1 FROM exam_attempts WHERE session_id = es.id AND student_id = s.id AND status = 'in_progress')
+                AND EXISTS (SELECT 1 FROM exam_session_questions WHERE session_id = es.id)
+                AND ${readable.sql} AND ${cleared.sql} AND ${slot.sql}
+                AND ${NOW} >= es.opens_at AND ${NOW} <= es.closes_at`,
+        params: [crypto.randomUUID(), session, c.who.uid, c.who.sid ?? '', ...readable.params, ...cleared.params, ...slot.params],
+      },
+      { sql: `SELECT * FROM exam_attempts WHERE session_id = ? AND student_id = ${ME} AND status = 'in_progress' LIMIT 1`, params: [session, c.who.uid] },
+    ]);
+    if (!rows?.[0]) fail("เข้าสอบไม่ได้ (หมดเวลา ครบจำนวนครั้ง หรือยังไม่ได้กรอกรหัสสอบ)");
+    return toApiRow("exam_attempts", rows![0]);
   },
 
   /** Strict mode: the 6-digit code at the door. 5 wrong tries lock the student out until a teacher unlocks. */

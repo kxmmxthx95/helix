@@ -330,6 +330,7 @@
   "set_staff_attendance_override",
   "set_timetable_slot_room",
   "staff_attendance_status",
+  "start_exam_attempt",
   "submit_exam_attempt",
   "submit_exam_topic_set",
   "submit_no_exam_set",

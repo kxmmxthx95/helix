@@ -2906,12 +2906,7 @@ function TakeExam({ student, session, onExit }: { student: Student; session: Ava
 
   function start() {
     startOrResume.mutate(
-      {
-        sessionId: session.id,
-        studentId: student.id,
-        questionIds: sessionQuestions.map((q) => q.question_id),
-        shuffle: session.shuffle_questions,
-      },
+      { sessionId: session.id },
       { onSuccess: setAttempt, onError: () => toast("เข้าสอบไม่สำเร็จ", "error") },
     );
   }
