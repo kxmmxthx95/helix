@@ -246,7 +246,12 @@ export default {
       else if (req.method === "POST" && url.pathname === "/w") res = Response.json(await handleWrite(req, env));
       else if (req.method === "POST" && url.pathname === "/line-webhook") res = await lineWebhook(req, env);
       else if (req.method === "POST" && url.pathname.startsWith("/fn/")) res = await handleFn(req, env, url.pathname.slice(4));
-      else if (req.method === "POST" && url.pathname.startsWith("/rpc/")) res = Response.json(await handleRpc(req, env, url.pathname.slice(5)));
+      else if (req.method === "POST" && url.pathname.startsWith("/rpc/")) {
+        const t0 = Date.now();
+        res = Response.json(await handleRpc(req, env, url.pathname.slice(5)));
+        res.headers.set("server-timing", `rpc;dur=${Date.now() - t0}`); // the whole function: auth and every D1 call it makes
+        cors.set("access-control-expose-headers", "server-timing");
+      }
       else if (req.method === "POST" && (url.pathname === "/q" || url.pathname === "/qb")) {
         const timing: Record<string, number> = {};
         res = Response.json(await (url.pathname === "/q" ? handleSelect : handleSelectBatch)(req, env, timing));

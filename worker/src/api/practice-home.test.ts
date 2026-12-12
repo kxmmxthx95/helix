@@ -5,7 +5,7 @@ import { fetchPracticeHome } from "../../../src/lib/practiceHome";
 import worker, { type Env } from "../index";
 import { schemaDb } from "./testdb";
 
-// The student แบบฝึกหัด page loads through three selects in one /qb call (src/lib/practiceHome.ts). Run them through the real client and the API engine.
+// The student แบบฝึกหัด page loads through the practice_home rpc (src/lib/practiceHome.ts). Run it through the real client and the worker; the rpc's own rules are in rpc/practice-home.test.ts.
 let raw: ReturnType<typeof schemaDb>["raw"];
 let n = 0; // D1 calls since the last read of calls()
 const calls = () => { const c = n; n = 0; return c; };
@@ -57,7 +57,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe("fetchPracticeHome (room, sets with topics and counts, tried sets: one request)", () => {
+describe("fetchPracticeHome (room, sets with topics and counts, tried sets: one rpc)", () => {
   it("returns the newest enrollment's room with this year's subjects and รวมแผน links only", async () => {
     const r = await home("stu", "s1");
     expect(r.classroom).toEqual({ classroomId: "c", academicYear: 2569 });
