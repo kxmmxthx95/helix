@@ -528,7 +528,8 @@ export function useStartOrResumeAttempt() {
   });
 }
 
-type AttemptPaper = { questions: ExamQuestionForAttempt[]; choicesByQuestion: Map<string, ExamQuestionChoiceForAttempt[]> };
+/** clockOffsetMs: server time minus device time, measured when the paper was fetched (0 when unknown). */
+type AttemptPaper = { questions: ExamQuestionForAttempt[]; choicesByQuestion: Map<string, ExamQuestionChoiceForAttempt[]>; clockOffsetMs: number };
 
 function groupChoices(choices: ExamQuestionChoiceForAttempt[]): Map<string, ExamQuestionChoiceForAttempt[]> {
   const out = new Map<string, ExamQuestionChoiceForAttempt[]>();
@@ -544,7 +545,7 @@ async function fetchPaperFromViews(questionIds: string[]): Promise<AttemptPaper>
   ]);
   if (qError) throw qError;
   if (cError) throw cError;
-  return { questions: questions as unknown as ExamQuestionForAttempt[], choicesByQuestion: groupChoices(choices as unknown as ExamQuestionChoiceForAttempt[]) };
+  return { questions: questions as unknown as ExamQuestionForAttempt[], choicesByQuestion: groupChoices(choices as unknown as ExamQuestionChoiceForAttempt[]), clockOffsetMs: 0 };
 }
 
 /** Answer-safe reads while an attempt is in progress — no correct_answer/is_correct in the payload (see exam_questions_for_attempt/exam_question_choices_for_attempt views, migration 0047). */
@@ -568,12 +569,17 @@ export function useAttemptPaper(attemptId: string | null, questionIds: string[])
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     queryFn: async (): Promise<AttemptPaper> => {
+      const sent = Date.now();
       const { data, error } = await supabase.rpc("exam_attempt_paper", { p_attempt_id: attemptId! });
+      const received = Date.now();
       if (error) {
         if (error.code === "PGRST202" || error.code === "42883") return fetchPaperFromViews(questionIds); // function not deployed yet
         throw error;
       }
-      return { questions: data.questions, choicesByQuestion: groupChoices(data.choices) };
+      // A phone whose clock runs slow would keep the exam open past the server's deadline (and then lose the last answers): take the
+      // server's time, read halfway through the round trip.
+      const server = Date.parse(data.now ?? "");
+      return { questions: data.questions, choicesByQuestion: groupChoices(data.choices), clockOffsetMs: Number.isNaN(server) ? 0 : server - (sent + received) / 2 };
     },
   });
 }

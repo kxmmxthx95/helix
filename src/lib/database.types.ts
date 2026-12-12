@@ -907,7 +907,7 @@ export type ExamSessionQuestion = {
 export type ExamSessionPracticeQuestion = Omit<ExamSessionQuestion, "points">;
 
 /** exam_attempt_paper(): the answer-safe paper of one in-progress attempt, questions + choices in one call (migration 0234). */
-export type ExamAttemptPaper = { questions: ExamQuestionForAttempt[]; choices: ExamQuestionChoiceForAttempt[] };
+export type ExamAttemptPaper = { questions: ExamQuestionForAttempt[]; choices: ExamQuestionChoiceForAttempt[]; /** server time, ISO (worker only) */ now?: string };
 
 /** One row of exam_review_key(): the key of a question in a submitted attempt (migration 0216). */
 export type ExamReviewKeyRow = { question_id: string; correct_answer: string | null; correct_choice_ids: string[] };

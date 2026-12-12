@@ -3057,13 +3057,15 @@ function AttemptRunner({
     return Math.min(windowEnd, new Date(attempt.started_at).getTime() + session.duration_minutes * 60_000);
   }, [session, attempt]);
 
+  // Server time (deadline, started_at and closes_at are server times); 0 offset until the paper is in.
+  const offset = data?.clockOffsetMs ?? 0;
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(t);
   }, []);
 
-  const remainingMs = deadline - now;
+  const remainingMs = deadline - (now + offset);
 
   // Shown to the student so they know it is recorded; one switch counts once (blur + hidden fire together).
   const [leaves, setLeaves] = useState(0);

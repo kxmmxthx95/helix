@@ -179,6 +179,7 @@ export const exam: Record<string, Rpc> = {
     return {
       questions: qs.map((r) => pick("exam_questions", r, ["id", "subject_id", "question_type", "prompt", "points", "prompt_json"])),
       choices: ch.map((r) => pick("exam_question_choices", r, ["id", "question_id", "label", "position", "label_json"])),
+      now: new Date().toISOString(), // the exam clock on the device follows this, not its own clock (deadlines are server times)
     };
   },
 
