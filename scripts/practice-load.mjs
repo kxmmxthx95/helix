@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Load test of the student แบบฝึกหัด page (PracticeHome in src/routes/Practice.tsx) against an API worker bound to the SHADOW D1.
-//   API_URL=https://<worker bound to helix-shadow> [FLOW=old|new|batch] node scripts/practice-load.mjs [students=500]
-// FLOW=old is the page's former request waterfall (4 chained levels); FLOW=new (default) is three parallel selects + the three rpcs; FLOW=batch is the same selects in ONE /qb call.
+//   API_URL=https://<worker bound to helix-shadow> [FLOW=home|old|new|batch] node scripts/practice-load.mjs [students=500]
+// FLOW=home (default) is what the page does now: one practice_home request. The others are earlier shapes of the page, kept to compare: old = four chained levels of selects, new = three parallel selects, batch = those selects in one /qb call (each also calls practice_score_mine).
 // Takes N real shadow students (they have no password hashes), gives them a temporary hash, logs them all in at once, then every student
 // loads the page in the same request waterfall the browser uses. Reports p50/p95/max per step and for the whole page, plus status codes.
 // Afterwards the hashes, last_sign_in_at and sessions of those users are restored. Shadow only: refuses to run against D1_NAME=helix.
@@ -76,8 +76,6 @@ async function page(token, studentId) {
     sel(token, { table: "subjects", columns: "*", filters: [{ col: "id", op: "in", val: subjectIds }] }).then((r) => note("3 subjects", r)),
     sel(token, { table: "practice_sets", columns: "*", filters: [{ col: "is_teacher_curated", op: "eq", val: true }], ors: [[{ col: "subject_id", op: "in", val: subjectIds }, { col: "subject_id", op: "is", val: null }]], order: [{ col: "created_at", asc: false }] }).then((r) => note("3 practice_sets (RLS)", r)),
     rpc(token, "practice_score_mine").then((r) => note("3 rpc score_mine", r)),
-    rpc(token, "practice_lesson_hidden_mine").then((r) => note("3 rpc lesson_hidden", r)),
-    rpc(token, "practice_topic_hidden_mine").then((r) => note("3 rpc topic_hidden", r)),
   ]);
   if (!ok(sets)) return null;
   const topicIds = [...new Set((sets.data ?? []).map((s) => s.topic_id).filter(Boolean))];
@@ -104,8 +102,6 @@ async function pageNew(token, studentId) {
     sel(token, { table: "practice_sets", columns: "*", filters: [{ col: "is_teacher_curated", op: "eq", val: true }], order: [{ col: "created_at", asc: false }], embeds: [{ alias: "practice_set_questions", table: "practice_set_questions", columns: "count" }, { alias: "topic", table: "plan_topics", columns: ["id", "name", "sort_order"], embeds: [lessons] }] }).then((r) => note("A sets+topics+counts", r)),
     sel(token, { table: "practice_attempts", columns: ["set_id"], filters: [{ col: "student_id", op: "eq", val: studentId }, { col: "status", op: "eq", val: "submitted" }] }).then((r) => note("A tried sets", r)),
     rpc(token, "practice_score_mine").then((r) => note("A rpc score_mine", r)),
-    rpc(token, "practice_lesson_hidden_mine").then((r) => note("A rpc lesson_hidden", r)),
-    rpc(token, "practice_topic_hidden_mine").then((r) => note("A rpc topic_hidden", r)),
   ]);
   return [room, sets, tried].every(ok) ? Math.round(performance.now() - t0) : null;
 }
@@ -122,12 +118,17 @@ async function pageBatch(token, studentId) {
   const [sels] = await Promise.all([
     post("/qb", token, { queries }).then((r) => note("B /qb (3 selects, 1 call)", r)),
     rpc(token, "practice_score_mine").then((r) => note("B rpc score_mine", r)),
-    rpc(token, "practice_lesson_hidden_mine").then((r) => note("B rpc lesson_hidden", r)),
-    rpc(token, "practice_topic_hidden_mine").then((r) => note("B rpc topic_hidden", r)),
   ]);
   return sels.status === 200 && !sels.err ? Math.round(performance.now() - t0) : null;
 }
 
+
+/** The page now: one practice_home request (it carries the scores and hidden lists too). */
+async function pageHome(token, studentId) {
+  const t0 = performance.now();
+  const r = await post("/rpc/practice_home", token, { p_student_id: studentId }).then((x) => note("H practice_home (1 request)", x));
+  return r.status === 200 && !r.err ? Math.round(performance.now() - t0) : null;
+}
 
 const dir = mkdtempSync(join(tmpdir(), "practiceload-"));
 const sqlFile = (name, text) => { const f = join(dir, name); writeFileSync(f, text); return f; };
@@ -145,10 +146,10 @@ try {
   if (live.length === 0) throw new Error("no login succeeded: is API_URL a worker bound to " + DB_NAME + "?");
 
   const t1 = performance.now();
-  const totals = await Promise.all(live.map((r) => ({ old: page, batch: pageBatch }[process.env.FLOW] ?? pageNew)(r.token, r.sid)));
+  const totals = await Promise.all(live.map((r) => ({ old: page, new: pageNew, batch: pageBatch }[process.env.FLOW] ?? pageHome)(r.token, r.sid)));
   const wall = Math.round(performance.now() - t1);
   const okTotals = totals.filter((x) => x != null);
-  console.log(`\npage load (${process.env.FLOW ?? "new"} flow) x${live.length} at once: ${wall} ms wall | ${okTotals.length} completed, ${totals.length - okTotals.length} failed`);
+  console.log(`\npage load (${process.env.FLOW ?? "home"} flow) x${live.length} at once: ${wall} ms wall | ${okTotals.length} completed, ${totals.length - okTotals.length} failed`);
   console.log(`whole page (waterfall)      ${stats(okTotals)}`);
   for (const step of Object.keys(samples).sort()) {
     const s = samples[step], codes = {};

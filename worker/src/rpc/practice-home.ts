@@ -6,7 +6,7 @@ import { closeDue, dueSql, hiddenLessonsSql, hiddenTopicsSql, scoreMineSql, type
 /**
  * Everything the student แบบฝึกหัด page shows, in ONE D1 call: the room and its subjects, the sets the student's room studies with their topic
  * and question count, the sets already submitted, and the caller's เก็บคะแนน configs and the lessons / topics their room has hidden (the same
- * answers as practice_score_mine, practice_lesson_hidden_mine and practice_topic_hidden_mine; the two hidden-list rpcs are no longer called by the app).
+ * answer as practice_score_mine, which the scored-attempt screens still call by itself).
  * Sets, topics and lessons come as three flat lists (a lesson is shared by its topics, so it is sent once) with only the columns the page uses.
  *
  * The generic select engine answers the same thing through embeds, but it evaluates row-level security for every embedded row and a student
