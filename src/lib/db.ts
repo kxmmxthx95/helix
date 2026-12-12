@@ -1,4 +1,5 @@
 import type { Database } from "@/lib/database.types";
+import { noteServerTime } from "./serverClock";
 import type { ApiResponse, Embed, Filter, Op, Scalar, SelectRequest, WriteRequest } from "../../worker/src/api/protocol";
 
 /**
@@ -94,7 +95,9 @@ async function call<D>({ baseUrl, getToken }: DbOptions, path: string, body: unk
   if (!baseUrl) return { data: null, count: null, error: { message: "VITE_API_URL is not set", code: "", status: 0 } };
   try {
     const token = await getToken();
+    const sent = Date.now();
     const res = await fetch(`${baseUrl.replace(/\/$/, "")}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    noteServerTime(res.headers.get("x-now"), sent, Date.now());
     return (await res.json()) as ApiResponse as DbResult<D>;
   } catch (e) {
     return { data: null, count: null, error: { message: e instanceof Error ? e.message : String(e), code: "", status: 0 } };

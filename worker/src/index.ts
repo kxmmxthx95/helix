@@ -226,6 +226,7 @@ export default {
       cors.set("access-control-allow-methods", "GET,HEAD,PUT,POST,OPTIONS");
       cors.set("access-control-allow-headers", "authorization,content-type,x-upsert,if-none-match");
       cors.set("access-control-max-age", "86400");
+      cors.set("access-control-expose-headers", "server-timing, x-now");
     }
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
 
@@ -250,24 +251,24 @@ export default {
         const t0 = Date.now();
         res = Response.json(await handleRpc(req, env, url.pathname.slice(5)));
         res.headers.set("server-timing", `rpc;dur=${Date.now() - t0}`); // the whole function: auth and every D1 call it makes
-        cors.set("access-control-expose-headers", "server-timing");
       }
       else if (req.method === "POST" && (url.pathname === "/q" || url.pathname === "/qb")) {
         const timing: Record<string, number> = {};
         res = Response.json(await (url.pathname === "/q" ? handleSelect : handleSelectBatch)(req, env, timing));
         res.headers.set("server-timing", Object.entries(timing).map(([k, v]) => `${k};dur=${v}`).join(", "));
-        cors.set("access-control-expose-headers", "server-timing");
       }
       else throw new HttpError(404, "not found");
     } catch (e) {
       if (e instanceof ApiFailure) {
         res = Response.json(errorBody(e), { status: e.status });
+        cors.set("x-now", String(Date.now()));
         cors.forEach((v, k) => res.headers.set(k, v));
         return res;
       }
       if (!(e instanceof HttpError)) console.error(e);
       res = Response.json({ error: e instanceof HttpError ? e.message : "internal error" }, { status: e instanceof HttpError ? e.status : 500 });
     }
+    cors.set("x-now", String(Date.now())); // server time in ms: the app's exam clock follows it (src/lib/serverClock.ts)
     cors.forEach((v, k) => res.headers.set(k, v));
     return res;
   },

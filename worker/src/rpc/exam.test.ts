@@ -116,7 +116,6 @@ describe("exam_attempt_paper", () => {
     expect(JSON.stringify(r)).not.toMatch(/SECRET|is_correct/);
     expect(r.ok && r.data.choices).toMatchObject([{ id: "c1", question_id: "q1", label: "A", position: 1 }]);
     expect(r.ok && Object.keys(r.data.choices[0]).sort()).toEqual(["id", "label", "label_json", "position", "question_id"]);
-    expect(r.ok && Math.abs(Date.parse(r.data.now) - Date.now())).toBeLessThan(5000); // the device's exam clock follows this
     expect(await rpc("exam_attempt_paper", teacher, { p_attempt_id: "a1" })).toMatchObject({ ok: false, message: "ไม่พบการสอบที่กำลังทำ" });
   });
 });

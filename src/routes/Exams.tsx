@@ -92,6 +92,7 @@ import { canApproveExams } from "@/lib/roles";
 import { ICON, ICON_BTN } from "@/lib/iconButton";
 import { cn } from "@/lib/utils";
 import { ExamPaper, type PaperQuestion } from "@/components/ExamPaper";
+import { serverNow } from "@/lib/serverClock";
 import { ExamRehearsal } from "@/routes/ExamRehearsal";
 
 /** Both teacher (create/manage sessions) and student/parent (take exams) render from here — role-branched, same as Assignments.tsx/ScoreRecording.tsx. See migration 0047. */
@@ -2267,7 +2268,7 @@ function StudentExams() {
 }
 
 /** Joinable right now: inside the window and attempts left. */
-export function isExamOpen(e: AvailableExam, now = new Date()) {
+export function isExamOpen(e: AvailableExam, now = new Date(serverNow())) {
   return now >= new Date(e.opens_at) && now <= new Date(e.closes_at) && e.my_attempts < e.max_attempts;
 }
 
@@ -2308,7 +2309,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
   const roomLabel = rooms[0] && roomGrade ? `${gradeShortLabel(roomGrade.code)}/${rooms[0].name}` : null;
   const subjectId = subjects.find((s) => s.code === subjectCode)?.id;
   const status = (params.get("status") ?? "all") as ExamStatusFilter;
-  const nowF = new Date();
+  const nowF = new Date(serverNow());
   const exams = allExams.filter(
     (e) =>
       (!subjectCode || (!!subjectId && e.subject_ids.includes(subjectId))) &&
@@ -2350,7 +2351,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
     </div>
   );
 
-  const { data: mySeats, isLoading: seatsLoading } = useMyExamSeats(student.id, exams.filter((e) => new Date(e.closes_at) >= new Date()).map((e) => e.id));
+  const { data: mySeats, isLoading: seatsLoading } = useMyExamSeats(student.id, exams.filter((e) => new Date(e.closes_at) >= new Date(serverNow())).map((e) => e.id));
   const [topicFor, setTopicFor] = useState<AvailableExam | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
@@ -2375,7 +2376,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
     );
   }
 
-  const now = new Date();
+  const now = new Date(serverNow());
   return (
     <>
       {filters}
@@ -3057,15 +3058,14 @@ function AttemptRunner({
     return Math.min(windowEnd, new Date(attempt.started_at).getTime() + session.duration_minutes * 60_000);
   }, [session, attempt]);
 
-  // Server time (deadline, started_at and closes_at are server times); 0 offset until the paper is in.
-  const offset = data?.clockOffsetMs ?? 0;
-  const [now, setNow] = useState(Date.now());
+  // Server time: the deadline is a server time, and a phone's clock can be minutes off.
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    const t = window.setInterval(() => setNow(serverNow()), 1000);
     return () => window.clearInterval(t);
   }, []);
 
-  const remainingMs = deadline - (now + offset);
+  const remainingMs = deadline - now;
 
   // Shown to the student so they know it is recorded; one switch counts once (blur + hidden fire together).
   const [leaves, setLeaves] = useState(0);
