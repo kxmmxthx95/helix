@@ -103,6 +103,46 @@ describe("claim_exam_attempt / approve_exam_takeover", () => {
   });
 });
 
+describe("start_exam_attempt", () => {
+  beforeEach(() => {
+    run("UPDATE exam_sessions SET opens_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour'), closes_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour'), max_attempts = 1, shuffle_questions = 0");
+    for (const [q, pos] of [["q1", 1], ["q2", 2], ["q3", 3]] as const) ins("exam_session_questions", { session_id: "e1", question_id: q, position: pos, points: 1 });
+    run("INSERT INTO exam_code_state (session_id, student_id, passed) VALUES ('e1', 's1', 1)");
+  });
+  const start = (as = stu) => rpc("start_exam_attempt", as, { p_session_id: "e1" });
+
+  it("starts round 1 in session order, held by this device; a second start (refresh, double tap) resumes it", async () => {
+    const a = await start();
+    expect(a.ok && a.data).toMatchObject({ session_id: "e1", student_id: "s1", attempt_no: 1, status: "in_progress", question_order: ["q1", "q2", "q3"], holder_session: "sess-1" });
+    const again = await Promise.all([start(), start()]);
+    expect(again.map((r) => r.ok && r.data.id)).toEqual([a.ok && a.data.id, a.ok && a.data.id]);
+    expect(rows("SELECT count(*) n FROM exam_attempts")[0]!.n).toBe(1);
+  });
+  it("shuffles when the room says so (same questions)", async () => {
+    run("UPDATE exam_sessions SET shuffle_questions = 1");
+    const a = await start();
+    expect(a.ok && [...a.data.question_order].sort()).toEqual(["q1", "q2", "q3"]);
+  });
+  it("refuses: no attempts left (until a retake is granted), code not passed, outside the window, not the room's student, no questions", async () => {
+    ins("exam_attempts", { id: "old", session_id: "e1", student_id: "s1", attempt_no: 1, status: "submitted" });
+    expect(await start()).toMatchObject({ ok: false, code: "P0001" });
+    ins("exam_attempt_grants", { session_id: "e1", student_id: "s1", extra: 1 });
+    expect(await start()).toMatchObject({ ok: true, data: { attempt_no: 2 } });
+    raw.exec("DELETE FROM exam_attempts; DELETE FROM exam_code_state");
+    expect((await start()).ok).toBe(false); // strict mode, code not passed
+    run("UPDATE exam_sessions SET strict_mode = 0");
+    expect((await start()).ok).toBe(true);
+    raw.exec("DELETE FROM exam_attempts");
+    run("UPDATE exam_sessions SET closes_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 minute')");
+    expect((await start()).ok).toBe(false);
+    run("UPDATE exam_sessions SET closes_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour')");
+    expect((await start(teacher)).ok).toBe(false);
+    raw.exec("DELETE FROM exam_session_questions");
+    expect((await start()).ok).toBe(false);
+    expect(rows("SELECT count(*) n FROM exam_attempts")[0]!.n).toBe(0);
+  });
+});
+
 describe("exam_attempt_paper", () => {
   it("returns the questions of the attempt in session order, with choices, and no answer key", async () => {
     ins("exam_questions", { id: "q1", question_type: "multiple_choice", subject_id: "sb", prompt: "P1", points: 2 });

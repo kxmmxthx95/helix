@@ -482,47 +482,14 @@ export function useMyAttempts(sessionId: string | null, studentId: string | null
   });
 }
 
-/** Starts a fresh attempt, or resumes the existing in_progress one if a refresh/drop already created it — never double-inserts (unique session_id+student_id+attempt_no plus this read-first check). */
+/** Starts a fresh attempt, or resumes the one in progress (refresh / dropped connection): one call (start_exam_attempt), which also draws the question order. */
 export function useStartOrResumeAttempt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      sessionId,
-      studentId,
-      questionIds,
-      shuffle,
-    }: {
-      sessionId: string;
-      studentId: string;
-      questionIds: string[];
-      shuffle: boolean;
-    }): Promise<ExamAttempt> => {
-      const { data: existing, error: existingError } = await supabase
-        .from("exam_attempts")
-        .select("*")
-        .eq("session_id", sessionId)
-        .eq("student_id", studentId)
-        .eq("status", "in_progress")
-        .maybeSingle();
-      if (existingError) throw existingError;
-      if (existing) return existing;
-
-      const { count, error: countError } = await supabase
-        .from("exam_attempts")
-        .select("id", { count: "exact", head: true })
-        .eq("session_id", sessionId)
-        .eq("student_id", studentId)
-        .eq("is_manual", false); // a teacher-entered score has attempt_no 0 and is not a real attempt
-      if (countError) throw countError;
-
-      const order = shuffle ? [...questionIds].sort(() => Math.random() - 0.5) : questionIds;
-      const { data: inserted, error } = await supabase
-        .from("exam_attempts")
-        .insert({ session_id: sessionId, student_id: studentId, attempt_no: (count ?? 0) + 1, question_order: order })
-        .select()
-        .single();
+    mutationFn: async ({ sessionId }: { sessionId: string }): Promise<ExamAttempt> => {
+      const { data, error } = await supabase.rpc("start_exam_attempt" as never, { p_session_id: sessionId } as never);
       if (error) throw error;
-      return inserted;
+      return data as ExamAttempt;
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["exam_attempts"] }),
   });
