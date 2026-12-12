@@ -27,13 +27,13 @@ try {
   const studentId = me.json?.data?.[0]?.id;
   if (!studentId) throw new Error("this account is not a student: the page needs one");
 
-  // The page's requests (practice_home and the three score rpcs), as the browser sends them.
-  const steps = { "rpc practice_home": [], "rpc score_mine": [], "rpc lesson_hidden": [], "rpc topic_hidden": [] };
+  // The page's request, as the browser sends it.
+  const steps = { "rpc practice_home": [] };
   const inWorker = [], pages = [];
   let bytes = 0;
   for (let i = 0; i < rounds; i++) {
     const t0 = performance.now();
-    const rs = await Promise.all([post("/rpc/practice_home", { p_student_id: studentId }, token), post("/rpc/practice_score_mine", {}, token), post("/rpc/practice_lesson_hidden_mine", {}, token), post("/rpc/practice_topic_hidden_mine", {}, token)]);
+    const rs = [await post("/rpc/practice_home", { p_student_id: studentId }, token)]; // the page is this one request (it carries the scores and hidden lists too)
     pages.push(Math.round(performance.now() - t0));
     Object.keys(steps).forEach((k, j) => {
       if (rs[j].status !== 200) throw new Error(`${k} answered ${rs[j].status}`);
@@ -44,7 +44,7 @@ try {
   }
   const row = (name, a) => console.log(`${name.padEnd(28)} p50 ${pct(a, 50)}  max ${Math.max(...a)} ms`);
   console.log(`${rounds} rounds, API ${API}`);
-  row("whole page (all 4 at once)", pages);
+  row("whole page", pages);
   for (const [k, a] of Object.entries(steps)) row(k, a);
   row("practice_home in the worker", inWorker);
   console.log(`practice_home response ${bytes} bytes`);
