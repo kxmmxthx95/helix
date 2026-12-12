@@ -1,4 +1,4 @@
-import type { PracticeSet, Subject } from "@/lib/database.types";
+import type { PracticeScoreMine, PracticeSet, Subject } from "@/lib/database.types";
 
 // The data call behind the student แบบฝึกหัด page (PracticeHome). Kept apart from usePractice.ts (which needs the app's client) so a worker test can run it
 // through the real client against the worker.
@@ -28,47 +28,66 @@ export const toTopicInfo = (t: TopicRow): PracticeTopicInfo => ({
 /** The subject columns the page uses (card, banner, cover URL, grouping). */
 export type PracticeSubject = Pick<Subject, "id" | "code" | "name_th" | "learning_area_id" | "cover_path" | "cover_focus_x" | "cover_focus_y" | "updated_at">;
 
+/** The columns of a set the page uses; the worker sends only these. */
+export type PracticeHomeSet = Pick<PracticeSet, "id" | "subject_id" | "topic_id" | "title" | "practice_draw_count">;
+
 export type PracticeHome = {
   classroom: { classroomId: string; academicYear: number } | null;
   subjects: PracticeSubject[];
   /** subject_id -> รวมแผน group (plan_group_id) among the room's subjects */
   links: Map<string, string>;
-  sets: PracticeSet[];
+  sets: PracticeHomeSet[];
   topics: PracticeTopicInfo[];
   /** topic_id -> its teacher-curated set and question count */
   qCounts: Map<string, { setId: string; count: number }>;
   /** sets the student has submitted at least once, in any mode */
   tried: Set<string>;
+  /** the student's เก็บคะแนน configs (practice_score_mine), and the lessons / topics their room hides */
+  score: PracticeScoreMine[];
+  hiddenLessons: Set<string>;
+  hiddenTopics: Set<string>;
 };
 
 /** What practice_home (worker/src/rpc/practice-home.ts) returns; its comment says how the visibility is decided. */
 type HomeRpc = {
-  classroom: { classroomId: string; academicYear: number } | null;
+  classroom: PracticeHome["classroom"];
   subjects: PracticeSubject[];
   links: { subject_id: string; plan_group_id: string }[];
-  sets: (PracticeSet & { question_count: number; topic: { id: string; name: string; sort_order: number; lesson: { id: string; name: string; sort_order: number; subject_id: string; tagged_subject_ids: string[] } } | null })[];
+  sets: (PracticeHomeSet & { question_count: number })[];
+  topics: { id: string; name: string; sort_order: number; lesson_id: string }[];
+  lessons: { id: string; name: string; sort_order: number; subject_id: string; tagged_subject_ids: string[] }[];
   tried: string[];
+  score: PracticeScoreMine[];
+  hiddenLessons: string[];
+  hiddenTopics: string[];
 };
 
 /**
  * Everything the student แบบฝึกหัด page shows, from ONE request (one D1 call): the room with its subjects, the sets the room studies with their
- * topic and question count, and the sets already submitted. For a student pass their own id; a parent passes the chosen child's.
- * The page still keeps only the chosen child's subjects' sets (and topic-only sets), as before.
+ * topic and question count, the sets already submitted, the student's เก็บคะแนน configs and what their room hides. For a student pass their own id;
+ * a parent passes the chosen child's (and gets no scores or hidden lists, as before). The page still keeps only the chosen child's subjects' sets.
  */
 export async function fetchPracticeHome(client: HomeClient, studentId: string): Promise<PracticeHome> {
   const { data, error } = await client.rpc("practice_home", { p_student_id: studentId });
   if (error) throw new Error(error.message);
   const h = data as HomeRpc;
-  const sets: PracticeSet[] = [];
-  const topics: PracticeTopicInfo[] = [];
+  const lessons = new Map(h.lessons.map((l) => [l.id, l]));
   const qCounts = new Map<string, { setId: string; count: number }>();
-  for (const { question_count, topic, ...set } of h.sets) {
-    sets.push(set as PracticeSet);
-    if (topic) {
+  for (const { id, topic_id, question_count } of h.sets) if (topic_id) qCounts.set(topic_id, { setId: id, count: question_count });
+  return {
+    classroom: h.classroom,
+    subjects: h.subjects,
+    links: new Map(h.links.map((l) => [l.subject_id, l.plan_group_id])),
+    sets: h.sets.map(({ question_count: _count, ...set }) => set),
+    topics: h.topics.map((t) => {
+      const l = lessons.get(t.lesson_id)!;
       // a student cannot read plan_subjects (teachers only), so its name has always been "—" here
-      topics.push({ id: topic.id, name: topic.name, lessonId: topic.lesson.id, lessonName: topic.lesson.name, planSubjectId: topic.lesson.subject_id, planSubjectName: "—", order: [topic.lesson.sort_order, topic.sort_order], taggedSubjectIds: topic.lesson.tagged_subject_ids });
-    }
-    if (set.topic_id) qCounts.set(set.topic_id, { setId: set.id, count: question_count });
-  }
-  return { classroom: h.classroom, subjects: h.subjects, links: new Map(h.links.map((l) => [l.subject_id, l.plan_group_id])), sets, topics, qCounts, tried: new Set(h.tried) };
+      return { id: t.id, name: t.name, lessonId: l.id, lessonName: l.name, planSubjectId: l.subject_id, planSubjectName: "—", order: [l.sort_order, t.sort_order], taggedSubjectIds: l.tagged_subject_ids };
+    }),
+    qCounts,
+    tried: new Set(h.tried),
+    score: h.score,
+    hiddenLessons: new Set(h.hiddenLessons),
+    hiddenTopics: new Set(h.hiddenTopics),
+  };
 }

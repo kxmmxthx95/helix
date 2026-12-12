@@ -61,10 +61,10 @@ import {
   useStartPracticeAttempt,
   useSubmitPracticeAttempt,
 } from "@/hooks/usePractice";
-import type { PracticeSubject } from "@/lib/practiceHome";
+import type { PracticeHomeSet, PracticeSubject } from "@/lib/practiceHome";
 import { useDepartments } from "@/hooks/useProfiles";
 import { useDocStatus } from "@/hooks/useTeachingDoc";
-import { scoreWindow, useMyHiddenLessons, useMyHiddenTopics, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
+import { scoreWindow, useMyPracticeScoreConfigs, useStartScoredAttempt } from "@/hooks/usePracticeScore";
 import { usePlanOutline, usePlanSubjects, type PlanLessonNode } from "@/hooks/usePlan";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { canManage, isOrgWide } from "@/lib/roles";
@@ -974,7 +974,7 @@ function StudentPractice() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const current =
     options.find((s) => s.id === selectedId) ?? options[0] ?? null;
-  const [active, setActive] = useState<{ set: PracticeSet; mode: "practice" | "scored" } | null>(null);
+  const [active, setActive] = useState<{ set: PracticeHomeSet; mode: "practice" | "scored" } | null>(null);
   // Taking a set is a history step (?play=1) so the student shell's back button and the browser's both return to the subject's list.
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -1050,7 +1050,7 @@ function SubjectBanner({ subject, code, name, count, unit = "ชุด" }: { sub
 }
 
 /** A student's own เก็บคะแนน tries on one set, newest first: each try's score and verdict, then the best one that counts. Per-question answers stay hidden (scored mode shows score + pass/fail only). */
-function MyScores({ student, set, cfg }: { student: Student; set: PracticeSet; cfg: PracticeScoreMine }) {
+function MyScores({ student, set, cfg }: { student: Student; set: PracticeHomeSet; cfg: PracticeScoreMine }) {
   const { data: attempts = [], isLoading } = useMyPracticeAttempts(set.id, student.id);
   const tries = attempts.filter((a) => a.config_id !== null && a.status === "submitted"); // linked subjects have a config each for the same set; the student's tries count for all
   const pctOf = (a: PracticeAttempt) => (a.max_score ? Math.round(((a.score ?? 0) / a.max_score) * 100) : 0);
@@ -1115,7 +1115,7 @@ function LessonCard({ name, total, done, icon, onOpen }: { name: string; total: 
 }
 
 /** A lesson's topics as a vertical path of nodes joined by a dashed line: new (grey), tried (accent), passed (green). Any order. */
-function TopicMap({ lessonId, name, sets, nameOf, subLabel, state, onPick }: { lessonId: string; name: string; sets: PracticeSet[]; nameOf: (s: PracticeSet) => string; subLabel: (s: PracticeSet) => string | null; state: (s: PracticeSet) => "new" | "tried" | "passed"; onPick: (s: PracticeSet) => void }) {
+function TopicMap({ lessonId, name, sets, nameOf, subLabel, state, onPick }: { lessonId: string; name: string; sets: PracticeHomeSet[]; nameOf: (s: PracticeHomeSet) => string; subLabel: (s: PracticeHomeSet) => string | null; state: (s: PracticeHomeSet) => "new" | "tried" | "passed"; onPick: (s: PracticeHomeSet) => void }) {
   const done = sets.filter((s) => state(s) !== "new").length;
   const { data: docs } = useDocStatus(lessonId); // only the documents the teacher shows to this student
   const docLinks = [
@@ -1163,7 +1163,7 @@ function PracticeHome({
   onOpen,
 }: {
   student: Student;
-  onOpen: (s: PracticeSet, mode: "practice" | "scored") => void;
+  onOpen: (s: PracticeHomeSet, mode: "practice" | "scored") => void;
 }) {
   // The page's data is one request (room, sets with topics and counts, tried sets); the score configs and hidden lists load beside it.
   const { data: home, isLoading } = usePracticeHome(student.id);
@@ -1174,14 +1174,13 @@ function PracticeHome({
   const mine = new Set(subjectIds);
   const sets = (home?.sets ?? []).filter((s) => !s.subject_id || mine.has(s.subject_id));
   const topics = home?.topics ?? [];
-  const { data: scoreCfgs = [] } = useMyPracticeScoreConfigs();
-  const scoreBySet = new Map(scoreCfgs.map((c) => [c.set_id, c]));
+  const scoreBySet = new Map((home?.score ?? []).map((c) => [c.set_id, c]));
   const qCounts = home?.qCounts ?? new Map<string, { setId: string; count: number }>();
-  const { data: hiddenLessons } = useMyHiddenLessons();
-  const { data: hiddenTopics } = useMyHiddenTopics();
+  const hiddenLessons = home?.hiddenLessons;
+  const hiddenTopics = home?.hiddenTopics;
   const tried = home?.tried;
   const topicById = new Map(topics.map((t) => [t.id, t]));
-  const setName = (s: PracticeSet) =>
+  const setName = (s: PracticeHomeSet) =>
     s.topic_id ? (topicById.get(s.topic_id)?.name ?? "—") : (s.title ?? "—");
 
   // The open subject lives in the URL so the shell's top back button (and the browser's) can step back to the cards.
@@ -1192,15 +1191,15 @@ function PracticeHome({
   const { profile: me } = useAuth();
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
   const [query, setQuery] = useState("");
-  const [scoreFor, setScoreFor] = useState<{ set: PracticeSet; cfg: PracticeScoreMine; name: string } | null>(null);
-  const [confirmTimed, setConfirmTimed] = useState<{ set: PracticeSet; minutes: number } | null>(null);
+  const [scoreFor, setScoreFor] = useState<{ set: PracticeHomeSet; cfg: PracticeScoreMine; name: string } | null>(null);
+  const [confirmTimed, setConfirmTimed] = useState<{ set: PracticeHomeSet; minutes: number } | null>(null);
   const reduce = useReducedMotion();
   const { data: areas = [] } = useLearningAreas();
 
   // A set belongs to a catalog subject directly, or — topic-only sets (0174) — to every subject its lesson is tagged with that this student studies.
   // A lesson tagged with subjects of several grades therefore lands only on the student's own subject cards.
-  const setsBySubject = new Map<string, PracticeSet[]>();
-  const addSet = (id: string, s: PracticeSet) => setsBySubject.set(id, [...(setsBySubject.get(id) ?? []), s]);
+  const setsBySubject = new Map<string, PracticeHomeSet[]>();
+  const addSet = (id: string, s: PracticeHomeSet) => setsBySubject.set(id, [...(setsBySubject.get(id) ?? []), s]);
   for (const s of sets) {
     if (s.subject_id) addSet(s.subject_id, s);
     else for (const id of topicById.get(s.topic_id ?? "")?.taggedSubjectIds ?? []) if (mine.has(id)) addSet(id, s);
@@ -1226,7 +1225,7 @@ function PracticeHome({
   const openSubjectById = (id: string) => setParams({ subject: id }, { state: { title: groupName.get(id) } });
   const openLessonById = (id: string, name: string) => setParams({ subject: openParam ?? "", lesson: id }, { state: { title: name, subjectTitle: groupName.get(repOf.get(openParam ?? "") ?? openParam ?? "") } });
   const closeLesson = () => setParams({ subject: openParam ?? "" }, { state: { title: groupName.get(repOf.get(openParam ?? "") ?? openParam ?? "") } });
-  const [pickSet, setPickSet] = useState<PracticeSet | null>(null);
+  const [pickSet, setPickSet] = useState<PracticeHomeSet | null>(null);
   const openSubjectId = openParam ? (repOf.get(openParam) ?? openParam) : null; // an old link to a merged-away subject opens its group
   const codesOf = (id: string) => (members.get(id) ?? []).map((m) => m.code).join(" · ");
 
@@ -1288,10 +1287,10 @@ function PracticeHome({
     );
   }
 
-  const orderOf = (s: PracticeSet) => topicById.get(s.topic_id ?? "")?.order ?? [0, 0];
+  const orderOf = (s: PracticeHomeSet) => topicById.get(s.topic_id ?? "")?.order ?? [0, 0];
   const openSets = [...(setsBySubject.get(openSubjectId ?? "") ?? [])].sort((a, b) => orderOf(a)[0] - orderOf(b)[0] || orderOf(a)[1] - orderOf(b)[1]);
   // One card per ผังการเรียน lesson; sets with no lesson (old subject-level sets) gather under a last "แบบฝึกหัดทั่วไป".
-  const lessons: { id: string; name: string; sets: PracticeSet[] }[] = [];
+  const lessons: { id: string; name: string; sets: PracticeHomeSet[] }[] = [];
   for (const s of openSets) {
     if (s.topic_id && hiddenTopics?.has(s.topic_id)) continue; // teachers switched this topic off for the room
     const t = topicById.get(s.topic_id ?? "");
@@ -1303,8 +1302,8 @@ function PracticeHome({
   for (let i = lessons.length - 1; i >= 0; i--) if (hiddenLessons?.has(lessons[i]!.id)) lessons.splice(i, 1); // teachers switched these cards off for this room
   lessons.sort((a, b) => Number(a.id === GENERAL_LESSON) - Number(b.id === GENERAL_LESSON)); // stable: the rest keep their ผังการเรียน order
   const openLesson = lessonParam ? lessons.find((l) => l.id === lessonParam) : undefined;
-  const passedOf = (s: PracticeSet) => { const c = scoreBySet.get(s.id); return !!c && c.best_pct != null && c.best_pct >= c.pass_pct; };
-  const triedOf = (s: PracticeSet) => (tried?.has(s.id) ?? false) || scoreBySet.get(s.id)?.best_pct != null;
+  const passedOf = (s: PracticeHomeSet) => { const c = scoreBySet.get(s.id); return !!c && c.best_pct != null && c.best_pct >= c.pass_pct; };
+  const triedOf = (s: PracticeHomeSet) => (tried?.has(s.id) ?? false) || scoreBySet.get(s.id)?.best_pct != null;
   const openSubject = openSubjectId ? { id: openSubjectId, name_th: groupName.get(openSubjectId) ?? "—" } : null;
 
   return (
@@ -1478,7 +1477,7 @@ function PracticeHome({
 }
 
 /** The student picks the mode on the subject list (ฝึก / เก็บคะแนน); a set without a score config for their room can only be practiced. */
-function TakePractice({ student, set, mode, onExit }: { student: Student; set: PracticeSet; mode: "practice" | "scored"; onExit: () => void }) {
+function TakePractice({ student, set, mode, onExit }: { student: Student; set: PracticeHomeSet; mode: "practice" | "scored"; onExit: () => void }) {
   const { data: configs, isLoading } = useMyPracticeScoreConfigs();
   if (isLoading) return null;
   const cfg = configs?.find((c) => c.set_id === set.id) ?? null;
@@ -1502,7 +1501,7 @@ function PracticeFlow({
   onExit,
 }: {
   student: Student;
-  set: PracticeSet;
+  set: PracticeHomeSet;
   mode: "practice" | "scored";
   cfg: PracticeScoreMine | null;
   onExit: () => void;
@@ -1650,7 +1649,7 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
 }
 
 /** Same top block as the online exam (ExamHeader): subject tile + name, then mode / subject code / room chips. */
-function PracticeHeader({ set, studentId, scored }: { set: PracticeSet; studentId: string; scored: boolean }) {
+function PracticeHeader({ set, studentId, scored }: { set: PracticeHomeSet; studentId: string; scored: boolean }) {
   // Topic-only sets have no subject of their own: the card the student opened it from is in the URL (?subject=).
   const [params] = useSearchParams();
   const subjectId = set.subject_id ?? params.get("subject");

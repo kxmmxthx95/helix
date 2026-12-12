@@ -33,10 +33,10 @@ const BKK_DAY = (col: string) => `date(${col}, '+7 hours')`;
 /** An optional integer arg: absent/empty = null. */
 const optInt = (c: Ctx, k: string, min: number, max: number, msg: string) => (c.args[k] == null || c.args[k] === "" ? null : int(c, k, min, max, msg));
 
-type Due = { id: string; config_id: string; student_id: string };
+export type Due = { id: string; config_id: string; student_id: string };
 type DueOpts = { configId?: string; assignmentId?: string; studentId?: string; attemptId?: string; profileId?: string };
 /** The scored attempts past their deadline. `profileId` narrows to the attempts of the student behind that profile without a lookup first. */
-const dueSql = (o: DueOpts): Sql => ({
+export const dueSql = (o: DueOpts): Sql => ({
   sql: `SELECT a.id, a.config_id, a.student_id FROM practice_attempts a JOIN practice_score_configs cfg ON cfg.id = a.config_id
       WHERE a.status = 'in_progress' AND COALESCE(a.expires_at, cfg.closes_at) <= ${NOW}
         AND (?1 IS NULL OR a.config_id = ?1) AND (?2 IS NULL OR a.student_id = ?2) AND (?3 IS NULL OR a.id = ?3)
@@ -44,7 +44,7 @@ const dueSql = (o: DueOpts): Sql => ({
         AND (?5 IS NULL OR a.student_id IN (SELECT id FROM students WHERE profile_id = ?5))`,
   params: [o.configId ?? null, o.studentId ?? null, o.attemptId ?? null, o.assignmentId ?? null, o.profileId ?? null],
 });
-async function closeDue(c: Ctx, due: Due[]): Promise<void> {
+export async function closeDue(c: Ctx, due: Due[]): Promise<void> {
   for (const a of due) {
     await c.write([
       { sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = COALESCE(expires_at, (SELECT closes_at FROM practice_score_configs WHERE id = config_id)), updated_at = ${NOW} WHERE id = ? AND status = 'in_progress'`, params: [a.id] },
@@ -185,6 +185,28 @@ const MINE = `FROM practice_score_configs cfg
   JOIN (SELECT classroom_id, academic_year FROM student_classroom_enrollments WHERE student_id = ?1 ORDER BY created_at DESC LIMIT 1) cur
     ON cur.classroom_id = ta.classroom_id AND cur.academic_year = ta.academic_year`;
 
+/**
+ * What a student can score on, as SQL: their room's configs with today's usage, the open attempt and their best. `uid` is the caller's profile id, so
+ * for anyone who is not a student (a parent, a teacher) it finds nobody and returns no rows. Shared by practice_score_mine and practice_home.
+ */
+export const scoreMineSql = (uid: string): Sql => {
+  const body = `SELECT cfg.id, cfg.set_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, cfg.duration_minutes,
+              (SELECT COUNT(*) FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND ${BKK_DAY("a.started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) AS used_today,
+              (SELECT id FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND a.status = 'in_progress' LIMIT 1) AS open_attempt_id,
+              (SELECT MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND a.status = 'submitted' AND a.max_score > 0) AS best_pct
+         ${MINE}`;
+  return { sql: `WITH me AS (SELECT id FROM students WHERE profile_id = ?1) ${body.replaceAll("?1", "(SELECT id FROM me)")}`, params: [uid] };
+};
+
+/** Lesson / topic ids hidden in the room of the student behind profile `uid` (none for anyone who is not a student). */
+const hiddenIn = (table: string, col: string) => (uid: string): Sql => ({
+  sql: `SELECT h.${col} FROM ${table} h
+         WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = (SELECT id FROM students WHERE profile_id = ?) ORDER BY created_at DESC LIMIT 1)`,
+  params: [uid],
+});
+export const hiddenLessonsSql = hiddenIn("practice_lesson_hidden", "lesson_id");
+export const hiddenTopicsSql = hiddenIn("practice_topic_hidden", "topic_id");
+
 export const practiceScore: Record<string, Rpc> = {
   async practice_score_save(c) {
     const id = await saveConfig(c, { id: s(c, "p_id") || null, assignment: s(c, "p_assignment_id"), set: s(c, "p_set_id"), ...readArgs(c) });
@@ -298,13 +320,8 @@ export const practiceScore: Record<string, Rpc> = {
 
   /** What the caller (a student) can score on: their room's configs with today's usage, the open attempt, and their best. Empty for anyone else (parents). */
   async practice_score_mine(c) {
-    // One D1 call in the common case: who the student is rides inside the SQL (`me`), and the overdue check shares the call with the read.
-    const body = `SELECT cfg.id, cfg.set_id, cfg.question_count, cfg.opens_at, cfg.closes_at, cfg.attempts_per_day, cfg.pass_pct, cfg.duration_minutes,
-              (SELECT COUNT(*) FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND ${BKK_DAY("a.started_at")} = ${BKK_DAY("strftime('%Y-%m-%dT%H:%M:%fZ','now')")}) AS used_today,
-              (SELECT id FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND a.status = 'in_progress' LIMIT 1) AS open_attempt_id,
-              (SELECT MAX(COALESCE(a.score, 0) * 100.0 / a.max_score) FROM practice_attempts a WHERE a.set_id = cfg.set_id AND a.config_id IS NOT NULL AND a.student_id = ?1 AND a.status = 'submitted' AND a.max_score > 0) AS best_pct
-         ${MINE}`;
-    const mine: Sql = { sql: `WITH me AS (SELECT id FROM students WHERE profile_id = ?1) ${body.replaceAll("?1", "(SELECT id FROM me)")}`, params: [c.who.uid] };
+    // One D1 call in the common case: who the student is rides inside the SQL, and the overdue check shares the call with the read.
+    const mine = scoreMineSql(c.who.uid);
     const [due, rows] = await c.read([dueSql({ profileId: c.who.uid }), mine]);
     if (!due!.length) return rows;
     await closeDue(c, due as Due[]); // a timed-out try is closed (and counts as used) before the student looks at their list
@@ -333,9 +350,8 @@ export const practiceScore: Record<string, Rpc> = {
 
   /** Lesson ids hidden in the student's current room. */
   async practice_lesson_hidden_mine(c) {
-    return c.all(
-      `SELECT h.lesson_id FROM practice_lesson_hidden h
-        WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = (SELECT id FROM students WHERE profile_id = ?) ORDER BY created_at DESC LIMIT 1)`, c.who.uid);
+    const q = hiddenLessonsSql(c.who.uid);
+    return c.all(q.sql, ...q.params);
   },
 
   /**
@@ -389,9 +405,8 @@ export const practiceScore: Record<string, Rpc> = {
 
   /** Topic ids hidden in the student's current room. */
   async practice_topic_hidden_mine(c) {
-    return c.all(
-      `SELECT h.topic_id FROM practice_topic_hidden h
-        WHERE h.classroom_id = (SELECT classroom_id FROM student_classroom_enrollments WHERE student_id = (SELECT id FROM students WHERE profile_id = ?) ORDER BY created_at DESC LIMIT 1)`, c.who.uid);
+    const q = hiddenTopicsSql(c.who.uid);
+    return c.all(q.sql, ...q.params);
   },
 
   /** Starts a scored attempt (or resumes the open one): checks the window and the daily limit, draws the questions. */

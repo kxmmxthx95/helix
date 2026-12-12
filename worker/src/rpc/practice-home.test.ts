@@ -77,9 +77,10 @@ describe("practice_home", () => {
     expect(r.ok && Object.keys(r.data.subjects[0]).sort()).toEqual(["code", "cover_focus_x", "cover_focus_y", "cover_path", "id", "learning_area_id", "name_th", "updated_at"]);
     expect(r.ok && r.data.links).toEqual([{ subject_id: "sb", plan_group_id: "grp" }]);
     expect(r.ok && ids(r.data)).toEqual(["set1", "set2"]); // not set3 (lesson untagged), set4 (other room), set5/set6 (other grade), set7 (not curated)
-    const set2 = r.ok && r.data.sets.find((s: any) => s.id === "set2");
-    expect(set2).toMatchObject({ id: "set2", subject_id: null, topic_id: "T", is_teacher_curated: true, question_count: 2, topic: { id: "T", name: "topic", sort_order: 3, lesson: { id: "L", name: "lesson", sort_order: 2, subject_id: "ps", tagged_subject_ids: ["sb"] } } });
-    expect(r.ok && r.data.sets.find((s: any) => s.id === "set1").topic).toBeNull();
+    expect(r.ok && r.data.sets.find((s: any) => s.id === "set2")).toEqual({ id: "set2", subject_id: null, topic_id: "T", title: null, practice_draw_count: null, question_count: 2 }); // only the columns the page uses
+    expect(r.ok && r.data.sets.find((s: any) => s.id === "set1")).toMatchObject({ id: "set1", subject_id: "sb", topic_id: null, title: "direct", question_count: 0 });
+    expect(r.ok && r.data.topics).toEqual([{ id: "T", name: "topic", sort_order: 3, lesson_id: "L" }]); // one per set that has a topic
+    expect(r.ok && r.data.lessons).toEqual([{ id: "L", name: "lesson", sort_order: 2, subject_id: "ps", tagged_subject_ids: ["sb"] }]);
     expect(r.ok && r.data.tried).toEqual(["set2"]); // a1 submitted; a2 is still open
   });
   it("a guardian gets the chosen child's page, and only their children's", async () => {
@@ -100,6 +101,33 @@ describe("practice_home", () => {
   it("a student with no enrollment gets an empty page", async () => {
     const r = await home("out");
     expect(r.ok && [r.data.classroom, r.data.subjects, r.data.sets, r.data.tried]).toEqual([null, [], [], []]);
+  });
+  it("a lesson is sent once however many of its topics have a set", async () => {
+    run("INSERT INTO plan_topics(id,lesson_id,name,sort_order) VALUES ('T5','L','second topic',4)");
+    ins("practice_sets", { id: "set8", subject_id: null, topic_id: "T5", is_teacher_curated: 1 });
+    const r = await home("stu");
+    expect(r.ok && r.data.topics.map((x: any) => x.id).sort()).toEqual(["T", "T5"]);
+    expect(r.ok && r.data.lessons.map((x: any) => x.id)).toEqual(["L"]);
+  });
+  it("carries the student's score configs and hidden lessons / topics, the same as the three rpcs that serve the scored screens; a guardian gets none of them", async () => {
+    ins("practice_score_configs", { id: "cfg", teaching_assignment_id: "ta", set_id: "set1", question_count: 1, attempts_per_day: 3, pass_pct: 50 });
+    run("INSERT INTO practice_lesson_hidden(classroom_id,lesson_id) VALUES ('c','L'),('c2','L3')");
+    run("INSERT INTO practice_topic_hidden(classroom_id,topic_id) VALUES ('c','T'),('c2','T3')");
+    const r = await home("stu");
+    const viaRpc = async (name: string) => (await call("/rpc/" + name, "stu", {})).body.data;
+    expect(r.ok && r.data.score).toEqual(await viaRpc("practice_score_mine"));
+    expect(r.ok && r.data.score.map((x: any) => x.set_id)).toEqual(["set1"]);
+    expect(r.ok && r.data.hiddenLessons).toEqual(["L"]); // not the other room's
+    expect(r.ok && r.data.hiddenTopics).toEqual(["T"]);
+    const g = await home("par", { p_student_id: "s1" });
+    expect(g.ok && [g.data.score, g.data.hiddenLessons, g.data.hiddenTopics]).toEqual([[], [], []]); // as practice_score_mine / *_hidden_mine answer a parent
+  });
+  it("closes a scored try past its deadline before answering, as practice_score_mine does", async () => {
+    ins("practice_score_configs", { id: "cfg", teaching_assignment_id: "ta", set_id: "set1", question_count: 1, attempts_per_day: 3, pass_pct: 50, closes_at: "2000-01-01T00:00:00.000Z" });
+    ins("practice_attempts", { id: "late", set_id: "set1", student_id: "s1", status: "in_progress", config_id: "cfg" });
+    const r = await home("stu");
+    expect(r.ok && r.data.tried.sort()).toEqual(["set1", "set2"]); // the overdue try is submitted now, so set1 counts as tried
+    expect((raw.prepare("SELECT status FROM practice_attempts WHERE id = 'late'").get() as { status: string }).status).toBe("submitted");
   });
   it("never shows a set the select engine would hide from the same caller", async () => {
     for (const [as, args] of [["stu", {}], ["stu2", {}], ["par", { p_student_id: "s1" }]] as const) {

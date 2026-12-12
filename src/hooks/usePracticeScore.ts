@@ -160,18 +160,6 @@ export function useSetLessonHidden(assignmentId: string) {
   });
 }
 
-/** Lesson ids the teachers hid from the signed-in student's room. */
-export function useMyHiddenLessons() {
-  return useQuery({
-    queryKey: [...KEY, "hidden", "mine"],
-    queryFn: async (): Promise<Set<string>> => {
-      const { data, error } = await supabase.rpc("practice_lesson_hidden_mine");
-      if (error) throw error;
-      return new Set(data.map((r) => r.lesson_id));
-    },
-  });
-}
-
 /** Sets (or, with null, clears) the practice budget of an assignment; the server refuses a budget that would pass the collect share. */
 export function useSetPracticeBudget(assignmentId: string) {
   const qc = useQueryClient();
@@ -208,18 +196,6 @@ export function useSetTopicHidden(assignmentId: string) {
       if (error) throw error;
     },
     onSettled: () => qc.invalidateQueries({ queryKey: [...KEY, "hidden_topics"] }),
-  });
-}
-
-/** Topic ids the teachers hid from the signed-in student's room. */
-export function useMyHiddenTopics() {
-  return useQuery({
-    queryKey: [...KEY, "hidden_topics", "mine"],
-    queryFn: async (): Promise<Set<string>> => {
-      const { data, error } = await supabase.rpc("practice_topic_hidden_mine");
-      if (error) throw error;
-      return new Set(data.map((r) => r.topic_id));
-    },
   });
 }
 
@@ -293,6 +269,7 @@ export function useStartScoredAttempt() {
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: KEY });
       void qc.invalidateQueries({ queryKey: ["practice_attempts"] });
+      void qc.invalidateQueries({ queryKey: ["practice_sets", "home"] }); // the page's scores (tries used today, open try)
     },
   });
 }
