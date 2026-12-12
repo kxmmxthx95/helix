@@ -483,19 +483,23 @@ export function useMyAttempts(sessionId: string | null, studentId: string | null
 }
 
 /** Starts a fresh attempt, or resumes the one in progress (refresh / dropped connection): one call (start_exam_attempt), which also draws the question order. */
+export type StartRefusal = "denied" | "no_questions" | "closed" | "need_code" | "no_attempts";
 export function useStartOrResumeAttempt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ sessionId }: { sessionId: string }): Promise<ExamAttempt> => {
+    /** The attempt, or why it cannot start (the server checks everything, so the page reads nothing before this). */
+    mutationFn: async ({ sessionId }: { sessionId: string }): Promise<ExamAttempt | { refused: StartRefusal }> => {
       const { data, error } = await supabase.rpc("start_exam_attempt" as never, { p_session_id: sessionId } as never);
       if (error) throw error;
-      return data as ExamAttempt;
+      return data as ExamAttempt | { refused: StartRefusal };
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["exam_attempts"] }),
   });
 }
 
 type AttemptPaper = { questions: ExamQuestionForAttempt[]; choicesByQuestion: Map<string, ExamQuestionChoiceForAttempt[]> };
+/** The paper being taken, plus the answers the server already has (a resume). */
+type TakenPaper = AttemptPaper & { saved: AnswerDraft[] };
 
 function groupChoices(choices: ExamQuestionChoiceForAttempt[]): Map<string, ExamQuestionChoiceForAttempt[]> {
   const out = new Map<string, ExamQuestionChoiceForAttempt[]>();
@@ -524,23 +528,19 @@ export function useAttemptQuestions(questionIds: string[]) {
 }
 
 /**
- * The paper of the attempt being taken, in one answer-safe call (exam_attempt_paper, migration 0234): one access
- * check instead of one per question and choice row. It never changes while the attempt is open, so it is fetched
- * once and not again on tab focus. Falls back to the views while the function is not deployed yet.
+ * The paper of the attempt being taken and the answers already saved, in one answer-safe call (exam_attempt_paper: one D1 call).
+ * It never changes while the attempt is open, so it is fetched once and not again on tab focus.
  */
-export function useAttemptPaper(attemptId: string | null, questionIds: string[]) {
+export function useAttemptPaper(attemptId: string | null) {
   return useQuery({
     queryKey: ["exam_attempt_paper", attemptId],
-    enabled: !!attemptId && questionIds.length > 0,
+    enabled: !!attemptId,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
-    queryFn: async (): Promise<AttemptPaper> => {
+    queryFn: async (): Promise<TakenPaper> => {
       const { data, error } = await supabase.rpc("exam_attempt_paper", { p_attempt_id: attemptId! });
-      if (error) {
-        if (error.code === "PGRST202" || error.code === "42883") return fetchPaperFromViews(questionIds); // function not deployed yet
-        throw error;
-      }
-      return { questions: data.questions, choicesByQuestion: groupChoices(data.choices) };
+      if (error) throw error;
+      return { questions: data.questions, choicesByQuestion: groupChoices(data.choices), saved: data.answers };
     },
   });
 }
