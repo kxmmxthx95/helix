@@ -1,4 +1,4 @@
-import { gradeStatements } from "../rpc/exam";
+import { DEADLINE, gradeStatements, gradebookStatements } from "../rpc/exam";
 import type { Sql } from "../api/compile";
 
 /**
@@ -15,17 +15,22 @@ const run = (db: Db, stmts: Sql[]) => db.batch(stmts.map((s) => db.prepare(s.sql
 /** exam-auto-submit (every minute): attempts still in progress two minutes past their deadline (closing time or start + duration) are submitted at the deadline and graded. One bad attempt does not block the rest. */
 export async function autoSubmitExpiredExamAttempts(db: Db, clock: Clock = clockNow()): Promise<number> {
   const due = (await db.prepare(
-    `SELECT ea.id, MIN(es.closes_at, strftime('${FMT}', ea.started_at, '+' || COALESCE(es.duration_minutes, 100000) || ' minutes')) AS deadline
+    `SELECT ea.id, ${DEADLINE} AS deadline
        FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id
       WHERE ea.status = 'in_progress'
-        AND MIN(es.closes_at, strftime('${FMT}', ea.started_at, '+' || COALESCE(es.duration_minutes, 100000) || ' minutes')) < strftime('${FMT}', ?, '-2 minutes')`,
+        AND ${DEADLINE} < strftime('${FMT}', ?, '-2 minutes')`,
   ).bind(clock.iso).all<{ id: string; deadline: string }>()).results ?? [];
   let n = 0;
+  const reader = {
+    one: async (sql: string, ...p: unknown[]) => (await db.prepare(sql).bind(...p).first()) as never,
+    read: async (stmts: Sql[]) => (await run(db, stmts)).map((r) => (r.results ?? []) as Record<string, unknown>[]),
+  };
   for (const r of due) {
     try {
       await run(db, [
         { sql: `UPDATE exam_attempts SET status = 'submitted', submitted_at = ? WHERE id = ? AND status = 'in_progress'`, params: [r.deadline, r.id] },
         ...gradeStatements(r.id),
+        ...(await gradebookStatements(reader, r.id)), // grade_exam_attempt synced to the gradebook in Postgres too
       ]);
       n++;
     } catch (e) {

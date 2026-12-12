@@ -65,6 +65,7 @@ import {
   useStartOrResumeAttempt,
   useStudentNames,
   useSubmitAttempt,
+  isExamTimeUp,
   useTopicSetsByIds,
   useTopicSetsTopics,
   useSetTopicSetTopics,
@@ -91,6 +92,7 @@ import { canApproveExams } from "@/lib/roles";
 import { ICON, ICON_BTN } from "@/lib/iconButton";
 import { cn } from "@/lib/utils";
 import { ExamPaper, type PaperQuestion } from "@/components/ExamPaper";
+import { serverNow } from "@/lib/serverClock";
 import { ExamRehearsal } from "@/routes/ExamRehearsal";
 
 /** Both teacher (create/manage sessions) and student/parent (take exams) render from here — role-branched, same as Assignments.tsx/ScoreRecording.tsx. See migration 0047. */
@@ -2266,7 +2268,7 @@ function StudentExams() {
 }
 
 /** Joinable right now: inside the window and attempts left. */
-export function isExamOpen(e: AvailableExam, now = new Date()) {
+export function isExamOpen(e: AvailableExam, now = new Date(serverNow())) {
   return now >= new Date(e.opens_at) && now <= new Date(e.closes_at) && e.my_attempts < e.max_attempts;
 }
 
@@ -2307,7 +2309,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
   const roomLabel = rooms[0] && roomGrade ? `${gradeShortLabel(roomGrade.code)}/${rooms[0].name}` : null;
   const subjectId = subjects.find((s) => s.code === subjectCode)?.id;
   const status = (params.get("status") ?? "all") as ExamStatusFilter;
-  const nowF = new Date();
+  const nowF = new Date(serverNow());
   const exams = allExams.filter(
     (e) =>
       (!subjectCode || (!!subjectId && e.subject_ids.includes(subjectId))) &&
@@ -2349,7 +2351,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
     </div>
   );
 
-  const { data: mySeats, isLoading: seatsLoading } = useMyExamSeats(student.id, exams.filter((e) => new Date(e.closes_at) >= new Date()).map((e) => e.id));
+  const { data: mySeats, isLoading: seatsLoading } = useMyExamSeats(student.id, exams.filter((e) => new Date(e.closes_at) >= new Date(serverNow())).map((e) => e.id));
   const [topicFor, setTopicFor] = useState<AvailableExam | null>(null);
   const navigate = useNavigate();
   const location = useLocation();
@@ -2374,7 +2376,7 @@ function ExamList({ student, onOpen, onRehearse, onReview }: { student: Student;
     );
   }
 
-  const now = new Date();
+  const now = new Date(serverNow());
   return (
     <>
       {filters}
@@ -3051,9 +3053,10 @@ function AttemptRunner({
     return Math.min(windowEnd, new Date(attempt.started_at).getTime() + session.duration_minutes * 60_000);
   }, [session, attempt]);
 
-  const [now, setNow] = useState(Date.now());
+  // Server time: the deadline is a server time, and a phone's clock can be minutes off.
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    const t = window.setInterval(() => setNow(serverNow()), 1000);
     return () => window.clearInterval(t);
   }, []);
 
@@ -3150,7 +3153,11 @@ function AttemptRunner({
         }
         onSubmitted({ ...attempt, status: "submitted" });
       },
-      onError: () => toast("ส่งคำตอบไม่สำเร็จ", "error"),
+      onError: (e) => {
+        if (!isExamTimeUp(e)) return toast("ส่งคำตอบไม่สำเร็จ", "error");
+        toast("หมดเวลาสอบแล้ว ระบบส่งคำตอบที่บันทึกไว้ให้อัตโนมัติ", "error");
+        onExit();
+      },
     });
   }
 
@@ -3159,27 +3166,32 @@ function AttemptRunner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remainingMs <= 0]);
 
+  // Built once per paper, not on every clock tick: the same elements let React skip re-rendering the prompts (each one a rich-text editor) every second.
+  const paperQuestions = useMemo((): PaperQuestion[] => {
+    if (!data) return [];
+    const byId = new Map(data.questions.map((q) => [q.id, q]));
+    return attempt.question_order.flatMap((id) => {
+      const q = byId.get(id);
+      if (!q) return [];
+      const raw = data.choicesByQuestion.get(q.id) ?? [];
+      return [{
+        id: q.id,
+        prompt: <QuestionPromptView value={q.prompt_json} />,
+        choices:
+          q.question_type === "short_answer"
+            ? undefined
+            : (session.shuffle_choices ? stableShuffle(raw, attempt.id) : raw).map((c) => ({
+                id: c.id,
+                label: <QuestionPromptView value={c.label_json} />,
+              })),
+      }];
+    });
+  }, [data, attempt.question_order, attempt.id, session.shuffle_choices]);
+
   if (!data) return <PageSpinner />;
 
-  const orderedQuestions = attempt.question_order
-    .map((id) => data.questions.find((q) => q.id === id))
-    .filter((q): q is NonNullable<typeof q> => !!q);
-  const paperQuestions: PaperQuestion[] = orderedQuestions.map((q) => {
-    const raw = data.choicesByQuestion.get(q.id) ?? [];
-    return {
-      id: q.id,
-      prompt: <QuestionPromptView value={q.prompt_json} />,
-      choices:
-        q.question_type === "short_answer"
-          ? undefined
-          : (session.shuffle_choices ? stableShuffle(raw, attempt.id) : raw).map((c) => ({
-              id: c.id,
-              label: <QuestionPromptView value={c.label_json} />,
-            })),
-    };
-  });
   const paperAnswers = Object.fromEntries(
-    orderedQuestions.map((q) => {
+    paperQuestions.map((q) => {
       const a = mergedAnswers.get(q.id);
       return [q.id, { choiceId: a?.choice_id ?? null, text: a?.short_answer ?? "" }];
     }),
