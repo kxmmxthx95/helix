@@ -640,12 +640,15 @@ export function useLogAttemptEvent() {
   });
 }
 
+/** The server refused because the attempt's time (plus a minute of grace) is up. */
+export const isExamTimeUp = (e: unknown) => /หมดเวลาสอบแล้ว/.test((e as Error | null)?.message ?? "");
+
 /** Grades server-side (submit_exam_attempt RPC) — the client never computes or trusts its own score. */
 export function useSubmitAttempt() {
   const qc = useQueryClient();
   return useMutation({
     // At the deadline a whole room submits in the same second; a failed one retries by itself (spread out) instead of waiting for a tap.
-    retry: 3,
+    retry: (n, e) => n < 3 && !isExamTimeUp(e), // time up is final: the server closes the attempt with the answers it already has
     retryDelay: (n) => 2000 * 2 ** n + Math.random() * 3000,
     mutationFn: async ({ attemptId, answers }: { attemptId: string; answers: AnswerDraft[] }) => {
       const { error } = await supabase.rpc("submit_exam_attempt", { p_attempt_id: attemptId, p_answers: answers });

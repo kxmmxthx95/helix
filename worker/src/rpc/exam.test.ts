@@ -146,6 +146,18 @@ describe("save_exam_answers / submit_exam_attempt", () => {
     run("UPDATE exam_attempts SET status = 'submitted'");
     expect(await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1" })).toMatchObject({ ok: false });
   });
+  it("time up: answers are still taken for a minute after the deadline (the device's own submit), then refused", async () => {
+    const at = (mins: number) => `strftime('%Y-%m-%dT%H:%M:%fZ','now','${mins} minutes')`;
+    run(`UPDATE exam_sessions SET closes_at = ${at(+60)}, duration_minutes = 30`);
+    run(`UPDATE exam_attempts SET started_at = ${at(-30.5)}`); // start + duration was 30 s ago
+    expect((await rpc("save_exam_answers", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }] })).ok).toBe(true);
+    run(`UPDATE exam_attempts SET started_at = ${at(-32)}`);
+    expect(await rpc("save_exam_answers", stu, { p_attempt_id: "a1", p_answers: [] })).toMatchObject({ ok: false, message: "หมดเวลาสอบแล้ว" });
+    run(`UPDATE exam_sessions SET duration_minutes = NULL, closes_at = ${at(-2)}`); // no duration: the closing time counts
+    run(`UPDATE exam_attempts SET started_at = ${at(-10)}`);
+    expect(await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-wrong" }] })).toMatchObject({ ok: false, message: "หมดเวลาสอบแล้ว" });
+    expect(answers().map((a) => a.c)).toEqual(["c-right"]);
+  });
   it("submit grades: choice by is_correct, short answer trimmed + case-insensitive, points from the session, total on the attempt", async () => {
     const r = await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }, { question_id: "q2", short_answer: "bangkok" }] });
     expect(r.ok).toBe(true);

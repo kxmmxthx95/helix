@@ -65,6 +65,7 @@ import {
   useStartOrResumeAttempt,
   useStudentNames,
   useSubmitAttempt,
+  isExamTimeUp,
   useTopicSetsByIds,
   useTopicSetsTopics,
   useSetTopicSetTopics,
@@ -3155,7 +3156,11 @@ function AttemptRunner({
         }
         onSubmitted({ ...attempt, status: "submitted" });
       },
-      onError: () => toast("ส่งคำตอบไม่สำเร็จ", "error"),
+      onError: (e) => {
+        if (!isExamTimeUp(e)) return toast("ส่งคำตอบไม่สำเร็จ", "error");
+        toast("หมดเวลาสอบแล้ว ระบบส่งคำตอบที่บันทึกไว้ให้อัตโนมัติ", "error");
+        onExit();
+      },
     });
   }
 

@@ -23,14 +23,21 @@ export function logEvent(c: Pick<Ctx, "headers">, session: unknown, attempt: unk
 }
 
 
-/** _check_exam_attempt_writable: the caller's own, in-progress attempt, held by this browser session (strict mode). */
+/** When an attempt's time is up: the earlier of the room's closing time and start + duration (`ea` = exam_attempts, `es` = its exam_sessions row). */
+export const DEADLINE = `MIN(es.closes_at, strftime('%Y-%m-%dT%H:%M:%fZ', ea.started_at, '+' || COALESCE(es.duration_minutes, 100000) || ' minutes'))`;
+/** Answers still count this long after the deadline: the device's own deadline submit (retried under load) must land. The cron closes the rest a minute later. */
+const GRACE = "'+1 minute'";
+
+/** _check_exam_attempt_writable: the caller's own, in-progress attempt, held by this browser session (strict mode), and its time is not up. */
 async function checkWritable(c: Ctx, attempt: string) {
   const h = c.helper("exam_attempt_held", attempt);
-  const r = await c.one<{ own: number; held: number }>(
-    `SELECT EXISTS (SELECT 1 FROM exam_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)) AS own, ${h.sql} AS held`,
-    attempt, c.who.uid, ...h.params);
+  const r = await c.one<{ own: number; held: number; late: number }>(
+    `SELECT EXISTS (SELECT 1 FROM exam_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)) AS own, ${h.sql} AS held,
+            COALESCE((SELECT ${NOW} > strftime('%Y-%m-%dT%H:%M:%fZ', ${DEADLINE}, ${GRACE}) FROM exam_attempts ea JOIN exam_sessions es ON es.id = ea.session_id WHERE ea.id = ?), 0) AS late`,
+    attempt, c.who.uid, ...h.params, attempt);
   if (!r?.own) fail("attempt not found, not yours, or already submitted");
   if (!r!.held) fail("การสอบนี้กำลังใช้งานในอุปกรณ์อื่น");
+  if (r!.late) fail("หมดเวลาสอบแล้ว");
 }
 
 /** _write_exam_answers: upsert [{question_id, choice_id, short_answer}] for questions of this attempt; a choice that is not of that question is stored as no choice. */
