@@ -81,6 +81,16 @@ describe("files worker", () => {
     expect(again.status).toBe(304);
   });
 
+  it("serves UUID-named public buckets as immutable for a year, other public ones for an hour", async () => {
+    const { env } = mkEnv();
+    allow("exam-question-images/q1/a.jpg:write", "avatars/u1:write");
+    const put = (p: string) => call(env, p, { method: "PUT", headers: { ...auth, "content-type": "image/jpeg", "content-length": "3" }, body: new Uint8Array([1, 2, 3]) });
+    expect((await put("/o/exam-question-images/q1/a.jpg")).status).toBe(200);
+    expect((await call(env, "/o/exam-question-images/q1/a.jpg")).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect((await put("/o/avatars/u1")).status).toBe(200);
+    expect((await call(env, "/o/avatars/u1")).headers.get("cache-control")).toBe("public, max-age=3600");
+  });
+
   it("refuses unauthorised, oversize, wrong-type and duplicate uploads", async () => {
     const { env } = mkEnv();
     const up = (bucket: string, path: string, type: string, len: number, extra: Record<string, string> = {}) =>

@@ -152,7 +152,7 @@ function DocImage(props: PlateElementProps<TImageElement & { width?: number; flo
     editor.tf.setNodes(patch as never, { at: editor.api.findPath(el) });
   const shown = live ?? width;
   const pic = (
-    <img src={el.url} alt="" draggable={false} className={cn("block w-full", selected && !readOnly && "outline outline-2 outline-sky-500")} />
+    <img src={el.url} alt="" loading="lazy" decoding="async" draggable={false} className={cn("block w-full", selected && !readOnly && "outline outline-2 outline-sky-500")} />
   );
   const showHandles = selected && !readOnly;
   const onCorner = (corner: "tl" | "tr" | "bl" | "br") => (e: React.PointerEvent<HTMLDivElement>) => {

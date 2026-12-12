@@ -10,6 +10,7 @@ import type {
   Subject,
 } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
+import { compressImage } from "@/lib/image";
 import { storage } from "@/lib/storage";
 
 // คลังข้อสอบ — the bank, owned by subject_id (any teacher teaching that
@@ -188,10 +189,11 @@ const EXAM_IMAGES_BUCKET = "exam-question-images";
 /** Plate's image upload hook hands us a base64 dataUrl, not a File — see @platejs/media's ImagePlugin uploadImage option. */
 export async function uploadExamQuestionImage(dataUrl: string, questionId: string): Promise<string> {
   const res = await fetch(dataUrl);
-  const blob = await res.blob();
-  const ext = blob.type.split("/")[1] ?? "png";
-  const path = `${questionId}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await storage.from(EXAM_IMAGES_BUCKET).upload(path, blob);
+  // Phone photos are several MB; every student downloads this on the exam page, and the page shows it at most ~1000px wide.
+  const blob = await compressImage(await res.blob(), 1280, 0.85);
+  const path = `${questionId}/${crypto.randomUUID()}.jpg`;
+  // Path is a fresh UUID per upload, so the bytes never change: cache for a year.
+  const { error } = await storage.from(EXAM_IMAGES_BUCKET).upload(path, blob, { cacheControl: "31536000" });
   if (error) throw error;
   return storage.from(EXAM_IMAGES_BUCKET).getPublicUrl(path).data.publicUrl;
 }
