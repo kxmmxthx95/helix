@@ -54,7 +54,7 @@ Build the client with:
 ```
 VITE_API_URL=https://<worker>  VITE_STORAGE_URL=https://<worker>
 VITE_DB_BACKEND=worker  VITE_AUTH_BACKEND=worker  VITE_GATEWAY_BUCKETS=*
-VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=…   # still needed: public files are read from Supabase Storage
+VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=…   # still needed: supabase-js is still imported; files are served from R2 by the worker
 npm run deploy:cf
 ```
 
