@@ -1,6 +1,6 @@
 # Cutover runbook: Supabase → Cloudflare
 
-Everything below has been rehearsed in pieces (parity tests against the live Postgres, end-to-end tests, a rolled-back dry run of the freeze). **Nothing here has been run for real.**
+Everything below has been rehearsed in pieces (parity tests against the live Postgres, end-to-end tests, a rolled-back dry run of the freeze). **It was run for real on 2026-11-30; this file is kept as the record and for a repeat.**
 Do it on a weekend or school holiday, never in an exam week, with the person who decides rollback on hand. Plan 3 hours; the school is offline for about 1.
 
 ## 0. Before the day (days ahead; none of it affects users)
@@ -10,7 +10,7 @@ Do it on a weekend or school holiday, never in an exam week, with the person who
 | 0.1 | Upgrade to **Workers Paid** ($5/month) | dashboard shows Paid; then run `node scripts/auth-burst.mjs` against the deployed worker: 200 logins, no `Worker exceeded resource limits` |
 | 0.2 | Create the production D1 database: `npx wrangler d1 create helix` (put its id in `worker/wrangler.jsonc`, binding `DB`) | `npx wrangler d1 list` |
 | 0.3 | Secrets, one by one with `npx wrangler secret put NAME` (values you hold or must copy from Supabase / the providers): `AUTH_JWT_SECRET` (new, 32+ random bytes), `SIGNING_SECRET` (new), `SUPABASE_SERVICE_ROLE_KEY`, `POS_PIN_SECRET` (**the same value as in Supabase**; if lost every POS terminal needs "ตั้ง PIN" again), `LINE_CHANNEL_ACCESS_TOKEN`, `LINE_CHANNEL_SECRET`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `GROQ_API_KEY`, `GOOGLE_CALENDAR_API_KEY` (copy from Supabase Vault `google_calendar_api_key`), `GMAIL_USER`, `GMAIL_APP_PASSWORD` | `npx wrangler secret list` shows all 13 |
-| 0.3b | Worker variables in `wrangler.jsonc` `vars`: `STORAGE_AUTHZ=d1`, `SUPABASE_BUCKETS=*`, `ALLOWED_ORIGINS=<the production origin>` | |
+| 0.3b | Worker variables in `wrangler.jsonc` `vars`: `STORAGE_AUTHZ=d1`, `ALLOWED_ORIGINS=<the production origin>` (`SUPABASE_BUCKETS=*` was used at the cutover and dropped the same day: files are on R2) | |
 | 0.4 | Rehearsal on a throwaway D1 (`npx wrangler d1 create helix-rehearsal`): run steps 3 to 5 below against it, with the worker deployed under another name, and time each step. A person logs in as a student, a teacher and an admin and uses the main screens | the timings go in the table at the bottom |
 | 0.5 | Announce the downtime window to staff and parents | |
 | 0.6 | Decide where the site lives: the app is a static build; the Worker `helix` (`wrangler.jsonc` at the repo root, `npm run deploy:cf`) is ready. Moving the domain's DNS is a separate step (step 7) | |
@@ -53,7 +53,7 @@ Check the cron triggers list in the dashboard and **enable them now** by uncomme
 Build the client with:
 ```
 VITE_API_URL=https://<worker>  VITE_STORAGE_URL=https://<worker>
-VITE_DB_BACKEND=worker  VITE_AUTH_BACKEND=worker  VITE_GATEWAY_BUCKETS=*
+VITE_DB_BACKEND=worker  VITE_AUTH_BACKEND=worker  VITE_R2_BUCKETS=<all buckets, as in deploy.yml>   # (the cutover itself used VITE_GATEWAY_BUCKETS=*, replaced by R2 on 2026-11-30)
 VITE_SUPABASE_URL=… VITE_SUPABASE_ANON_KEY=…   # still needed: supabase-js is still imported; files are served from R2 by the worker
 npm run deploy:cf
 ```
@@ -74,7 +74,7 @@ Point the domain at the Cloudflare site (or announce the new address). Watch `np
 
 ## 9. After
 
-Keep Supabase frozen 30 days, then phase 7 (downgrade to Free, kept for `subject-documents`; re-enable `usage` only for what the worker needs: it uses the service-role key, which the freeze does not touch).
+Keep Supabase frozen 30 days, then phase 7 (downgrade to Free or delete; `subject-documents` no longer exists; re-enable `usage` only for what the worker needs: it uses the service-role key, which the freeze does not touch).
 
 ## Known gaps the person running this should know
 
