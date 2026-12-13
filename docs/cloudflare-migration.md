@@ -4,10 +4,20 @@ Why: Supabase plan cost, and login CPU (bcrypt in GoTrue under a class-sized bur
 Target cost ≈ **$5/mo** (Workers Paid; Pages, R2 ≤10 GB, D1/DO/Cron included).
 Rule: every phase ships alone and can be rolled back, except the DB cutover (phase 6).
 
+## Current state (checked 2026-12-13)
+
+The cutover **happened on 2026-11-30**. Everything below this box is the migration's design and measurement log, dated and left as written; where it says "todo", "not wired" or "Supabase", this box wins.
+
+* D1 `helix` is the source of truth; auth, RPCs, edge-function equivalents and cron run on the Worker. Postgres is frozen (`scripts/pg-freeze.py`). Whether the Supabase project has been downgraded or deleted (phase 7) is not recorded here.
+* Storage: every bucket is on R2 (`VITE_R2_BUCKETS` in `.github/workflows/deploy.yml`); permissions come from D1 (`STORAGE_AUTHZ=d1`); `SUPABASE_BUCKETS` was dropped. Nothing is read from Supabase Storage any more.
+* `subject-documents` no longer exists: the teaching-documents feature was removed (0bc116e), so the "never moves to R2" decision below is moot.
+* Schema changes are hand-written D1 migrations in `worker/d1/migrations`, applied manually (`cd worker && npx wrangler d1 migrations apply helix --remote`); `deploy.yml` does not apply them.
+* Workers Paid is bought, so the 10 ms CPU cap in the free-plan notes below no longer applies. Nightly backups: `docs/BACKUP.md`.
+
 ## Measured baseline (2026-11-28, Supabase free plan)
 
 - Postgres 93 MB; 599 users (593 students). Biggest: `audit_logs` 20 MB / 27.7k rows (no retention yet).
-- Storage ≈ 488 MB, of which `subject-documents` 442 MB (142 files). **Decision (final): `subject-documents` is NEVER moved to R2.**
+- Storage ≈ 488 MB, of which `subject-documents` 442 MB (142 files). **Historical (feature removed since, see Current state): `subject-documents` was never to move to R2.**
   It stays on Supabase Storage, so the Supabase project is kept (downgrade to Free; 442 MB fits the 1 GB limit) — phase 7 is "shrink", not "delete".
   Open constraint for phase 5/6: its storage policies (`subject-documents` rows in `storage.objects`) use Supabase Auth JWTs and Postgres
   RLS helpers. Once login/DB leave Supabase, those two hooks (`useDocuments`, `useDocTasks`) need either a Supabase session kept alive for
@@ -20,12 +30,12 @@ Rule: every phase ships alone and can be rolled back, except the DB cutover (pha
 |---|---|---|
 | 0 | Inventory (below), wrangler config | done |
 | 1 | Vercel → Cloudflare Workers static assets (`wrangler.jsonc`, `public/_headers`, `npm run deploy:cf`) | **deployed** at https://helix.adah.workers.dev; student login verified by hand there 2026-11-28 (single user; burst, POS offline and PWA update not tested). Vercel Git link removed 2026-12-09 (pushes no longer build or deploy there); https://hx-pmv.vercel.app still answers 200 until the project is deleted. Production URL: https://helix.adah.workers.dev (confirmed by the user 2026-12-09; no custom domain recorded) |
-| 2 | Storage → R2. **Done:** every bucket is in `VITE_R2_BUCKETS` (deploy.yml). `exam-question-images` was the last to be backfilled: objects copied with `scripts/storage-to-r2.mjs` and the 68 questions' URLs rewritten by D1 migration 0025 (2026-12-12). the Supabase copies of `exam-question-images` were deleted 2026-12-13, so R2 is the only copy (rollback = copy back from R2) | done |
+| 2 | Storage → R2. **Done:** every bucket is in `VITE_R2_BUCKETS` (deploy.yml). `exam-question-images` was the last to be backfilled: objects copied with `scripts/storage-to-r2.mjs` and the 68 questions' URLs rewritten by D1 migration 0025 (2026-12-12). The Supabase copies of `exam-question-images` were deleted 2026-12-13, so R2 is the only copy (rollback = copy back from R2) | done |
 | 3 | ~~10 Edge Functions → Workers~~ **Folded into phase 4/5** (decided 2026-11-28): every function uses the service role, `auth.admin.*`, vault secrets or `pg_net` cron against Supabase, so porting them first means rewriting them again when auth/DB move; they save no money (invocations are inside the plan). `send-print-email` needs a new mail path anyway (nodemailer SMTP does not run on Workers) | merged |
-| 4 | Shadow D1 + Worker API + `supabase`-shaped client; port RPC/trigger/policy per domain; parity tests on real data. **Done:** 4.1 schema (`scripts/pg-to-d1.py`), 4.2 data (`scripts/pg-to-d1-data.py`, verified), 4.3 read API (`POST /q`, `src/lib/db.ts`), **4.4a authorization generated for ALL tables:** `scripts/pg-policies-to-d1.py` turns the 260 live RLS policies (119 tables) into SQLite predicates by inlining the 51 SQL-language helper functions; `scripts/rls-diff.py` shows 3,670 / 3,670 identical evaluations vs Postgres (10 real users, every role present). The API no longer loads a per-request context (one D1 round trip fewer). **4.4b writes done (`POST /w`, `worker/src/api/write.ts`):** insert/update/delete/upsert with the generated policies applied to the complete new row, atomic batches, Postgres error codes; the two generic triggers are ported (`scripts/pg-triggers-to-d1.py`: `log_audit` as SQLite triggers on 59 tables, `touch_updated_at` in the API for 57). A table is writable only if listed in `worker/d1/writes.json` (empty): its other triggers must be ported first. **Embedded selects done:** `alias:rel!fk!inner(cols, nested(…))`, `rel(count)` and filters on embedded columns (`src/lib/db.ts` parses the select string, `worker/src/api/embed.ts` builds correlated JSON subqueries that apply the embedded table's own policy); `worker/src/e2e/embed-diff.test.ts` runs every embed in `src/` against PostgREST: 50 / 50 identical on live data (generated columns such as `days` are readable, never written). **Next:** the 104 remaining trigger functions (`worker/d1/triggers.json` "manual", 88 are < 300 characters), the 70 client RPCs (~1,640 lines of plpgsql in total), cron + edge functions, then switch the client (611 `.from()` sites) | in progress |
-| 5 | Auth on the Worker. **Built, tested, not wired to the app:** `worker/src/auth/` (`POST /auth/login|refresh|logout`, PBKDF2 hashes, lazy bcrypt import, HS256 access tokens with `sub`/`sid`, rotating refresh tokens with reuse detection, `sessions` table), login returns the post-login data (profile, roles, student, contact count) in the same response. 11 tests. 200-login burst: see below. **Needs Workers Paid** (free plan: 10 ms CPU → `Worker exceeded resource limits` on ~15% of requests). Remaining: client switch (`AuthProvider`), real hash import at cutover, port the 10 edge functions that call `auth.admin.*`, WAF rate-limit rule on `/auth/login` | in progress |
-| 6 | **DB cutover** outside exam weeks: freeze writes → final sync → flip flag. Rollback = flip back + replay writes made since | todo |
-| 7 | Supabase read-only 30 days → downgrade to Free (kept for `subject-documents` only) | todo |
+| 4 | Shadow D1 + Worker API + `supabase`-shaped client; port RPC/trigger/policy per domain; parity tests on real data. **Done:** 4.1 schema (`scripts/pg-to-d1.py`), 4.2 data (`scripts/pg-to-d1-data.py`, verified), 4.3 read API (`POST /q`, `src/lib/db.ts`), **4.4a authorization generated for ALL tables:** `scripts/pg-policies-to-d1.py` turns the 260 live RLS policies (119 tables) into SQLite predicates by inlining the 51 SQL-language helper functions; `scripts/rls-diff.py` shows 3,670 / 3,670 identical evaluations vs Postgres (10 real users, every role present). The API no longer loads a per-request context (one D1 round trip fewer). **4.4b writes done (`POST /w`, `worker/src/api/write.ts`):** insert/update/delete/upsert with the generated policies applied to the complete new row, atomic batches, Postgres error codes; the two generic triggers are ported (`scripts/pg-triggers-to-d1.py`: `log_audit` as SQLite triggers on 59 tables, `touch_updated_at` in the API for 57). A table is writable only if listed in `worker/d1/writes.json` (empty): its other triggers must be ported first. **Embedded selects done:** `alias:rel!fk!inner(cols, nested(…))`, `rel(count)` and filters on embedded columns (`src/lib/db.ts` parses the select string, `worker/src/api/embed.ts` builds correlated JSON subqueries that apply the embedded table's own policy); `worker/src/e2e/embed-diff.test.ts` runs every embed in `src/` against PostgREST: 50 / 50 identical on live data (generated columns such as `days` are readable, never written). **Next:** the 104 remaining trigger functions (`worker/d1/triggers.json` "manual", 88 are < 300 characters), the 70 client RPCs (~1,640 lines of plpgsql in total), cron + edge functions, then switch the client (611 `.from()` sites) | done |
+| 5 | Auth on the Worker. **Done, live since the 2026-11-30 cutover (text from before it:)** `worker/src/auth/` (`POST /auth/login|refresh|logout`, PBKDF2 hashes, lazy bcrypt import, HS256 access tokens with `sub`/`sid`, rotating refresh tokens with reuse detection, `sessions` table), login returns the post-login data (profile, roles, student, contact count) in the same response. 11 tests. 200-login burst: see below. **Needs Workers Paid** (free plan: 10 ms CPU → `Worker exceeded resource limits` on ~15% of requests). Remaining: client switch (`AuthProvider`), real hash import at cutover, port the 10 edge functions that call `auth.admin.*`, WAF rate-limit rule on `/auth/login` | done |
+| 6 | **DB cutover** outside exam weeks: freeze writes → final sync → flip flag. Rollback = flip back + replay writes made since | **done 2026-11-30** (`docs/cutover-runbook.md`) |
+| 7 | Supabase read-only 30 days → downgrade to Free or delete (`subject-documents` is gone, nothing needs the project but the frozen data) | not recorded here: check with the owner |
 
 ## Login burst measurement (2026-11-28, Supabase free plan, `scripts/login-burst.mjs`, throwaway user, deleted after)
 
@@ -63,7 +73,7 @@ columns, 37 partial/unique indexes, 124 CHECKs, 250 FKs. Regenerate with `python
 
 ## Phase 2 rollout (done 2026-12-12; kept as the per-bucket procedure) (one bucket at a time; flag off = no behaviour change)
 
-How it works: the browser calls the files-worker with its Supabase JWT; the worker asks `r2_authz(bucket, path, op)` on Supabase
+(As built 2026-11-28; since the cutover permissions come from D1, `STORAGE_AUTHZ=d1`, and the JWT is the Worker's own.) How it works: the browser calls the files-worker with its Supabase JWT; the worker asks `r2_authz(bucket, path, op)` on Supabase
 (caller's JWT, so RLS applies; branches are the old storage policies, verified against them for 11 users × all 460 objects, read + write)
 and then reads/writes R2. Private files are opened through `/sign` → HMAC link (like Supabase signed URLs). Public buckets are served unauthenticated.
 
@@ -101,14 +111,14 @@ They use `auth.admin.{createUser,deleteUser,getUserById,updateUserById}` — the
 
 **Cron (pg_cron):** `exam-auto-submit` (every minute), `auto-clock-out` (*/5), `employee-end-dates` (17:05 UTC), `purge-cron-history`; plus the `net.http_post` jobs that call `line-notify`.
 
-**Buckets in use:** `avatars banners card-slips employee-documents pos-products school-assets subject-covers` (+ `subject-documents`, `tuition-invoices`, `exam-question-images`, `leave-attachments` in the DB).
+**Buckets in use (2026-12-13, all on R2; list = `BUCKETS` in `worker/src/lib.ts`):** `assignment-attachments assignment-submissions avatars banners card-slips employee-documents exam-question-images leave-attachments pos-products school-assets subject-covers teaching-doc-images tuition-invoices`.
 
 ## D1 constraints to design around
 
 - No interactive transactions (only `db.batch`). The ~55 `FOR UPDATE` paths (POS wallet, exam submit, seat fill) become one conditional SQL statement, or run inside a Durable Object.
 - ~100 bound parameters per query → chunk long `.in()` lists.
 - Types: 27 enums, jsonb (265 mentions), arrays (62) → TEXT/JSON; `timestamptz` → ISO text.
-- Free Workers CPU is 10 ms/request: password hashing needs Workers Paid.
+- Free Workers CPU is 10 ms/request: password hashing needs Workers Paid (bought; no longer a constraint).
 
 ## Shadow D1 and first speed test (2026-11-28)
 
