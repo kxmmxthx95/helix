@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useEffect, useState } from "react";
-import { GiftIcon } from "@/components/icons";
+import { FiArrowRight, FiClock } from "react-icons/fi";
+import "./GiftDraw.css";
 import { Sheet } from "@/components/Sheet";
 import { Button } from "@/components/ui";
 import { cn } from "@/lib/utils";
@@ -103,16 +104,16 @@ function load(): Saved | null {
   }
 }
 
-const GLASS = "bg-white/15 text-white hover:bg-white/25";
+const GLASS = "rounded-full bg-black/25 text-white hover:bg-black/40";
 const PRIMARY =
-  "h-12 w-full rounded-full bg-white text-base text-[#0b3d2b] hover:bg-white/90";
+  "h-14 w-full rounded-full bg-white text-base text-[#0b3d2b] hover:bg-white/90 disabled:opacity-70";
 
-// ธีมคริสต์มาส: พื้นเขียวเข้ม + หิมะตก ภาพประกอบวาดเป็น SVG เอง
+// ธีมคริสต์มาส: พื้นเขียวเข้ม + หิมะตก
 const FLAKES = Array.from({ length: 18 }, (_, i) => ({
   left: (i * 37 + 11) % 100,
-  size: 4 + ((i * 5) % 7),
-  dur: 7 + ((i * 3) % 6),
-  delay: -((i * 2.3) % 9),
+  size: 12 + ((i * 17) % 42),
+  dur: 22 + (i % 9),
+  delay: -((i * 7.3) % 22),
 }));
 
 function Snow() {
@@ -123,14 +124,19 @@ function Snow() {
       className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
     >
       {FLAKES.map((f, i) => (
-        <motion.span
+        <motion.svg
+          viewBox="0 0 40 40"
           key={i}
-          className="absolute rounded-full bg-white/70"
+          className={cn(
+            "absolute text-[#fffbe7]/80",
+            i % 5 === 0 && "blur-[2px]",
+          )}
           style={{
             left: `${f.left}%`,
+            rotate: i * 27,
             width: f.size,
             height: f.size,
-            top: reduce ? `${(i * 53) % 90}%` : undefined,
+            top: reduce ? `${(i * i * 13 + i * 7) % 95}%` : undefined,
           }}
           animate={
             reduce
@@ -143,57 +149,22 @@ function Snow() {
             repeat: Infinity,
             ease: "linear",
           }}
-        />
+        >
+          <path
+            d="M20 1v38M1 20h38M7 7l26 26M7 33L33 7"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+          />
+        </motion.svg>
       ))}
     </div>
   );
 }
 
-function Ornaments() {
-  return (
-    <svg viewBox="0 0 160 96" className="h-24 w-40" aria-hidden="true">
-      <defs>
-        <clipPath id="bauble">
-          <circle cx="46" cy="58" r="30" />
-        </clipPath>
-      </defs>
-      <path
-        d="M46 4v10"
-        stroke="#f6c453"
-        strokeWidth="3"
-        strokeLinecap="round"
-      />
-      <rect x="36" y="14" width="20" height="10" rx="3" fill="#f6c453" />
-      <circle cx="46" cy="58" r="30" fill="#d6322e" />
-      <g clipPath="url(#bauble)" stroke="#fff" strokeWidth="6" opacity=".85">
-        <path d="M6 30l80 56M-4 46l80 56M16 14l80 56" />
-      </g>
-      <ellipse
-        cx="36"
-        cy="44"
-        rx="7"
-        ry="11"
-        fill="#fff"
-        opacity=".25"
-        transform="rotate(30 36 44)"
-      />
-      <rect x="86" y="46" width="58" height="44" rx="6" fill="#f6c453" />
-      <rect x="82" y="38" width="66" height="14" rx="5" fill="#ffd978" />
-      <rect x="111" y="38" width="8" height="52" fill="#d6322e" />
-      <path
-        d="M115 38c-14-18-30-8-18 0zM115 38c14-18 30-8 18 0z"
-        fill="none"
-        stroke="#d6322e"
-        strokeWidth="5"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 function XmasFrame({ children }: { children: React.ReactNode }) {
   return (
-    <div className="relative isolate -mx-3 -mb-4 -mt-4 flex flex-1 flex-col overflow-hidden bg-[radial-gradient(120%_80%_at_50%_0%,#1f6b45_0%,#0b3d2b_55%,#062a1f_100%)] text-white">
+    <div className="relative isolate -mx-3 -mb-4 -mt-4 flex flex-1 flex-col bg-[#002717] px-4 py-6 text-white [overflow-wrap:anywhere] md:px-8 md:py-12">
       <Snow />
       {children}
     </div>
@@ -352,124 +323,147 @@ export function GiftDraw() {
   if (!saved) {
     return (
       <XmasFrame>
-        <div className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-6 sm:py-10">
-          <div className="flex justify-end">
-            <Button
-              variant="secondary"
-              className={GLASS}
-              size="sm"
-              onClick={() => setHistOpen(true)}
-            >
-              ประวัติ{history.length > 0 && ` (${history.length})`}
-            </Button>
-          </div>
-          <HistoryDrawer
-            open={histOpen}
-            onOpenChange={setHistOpen}
-            history={history}
-            setHistory={setHistory}
-            pick={pick}
-            setPick={setPick}
-          />
-          <header className="flex flex-col items-center gap-3 text-center">
-            <Ornaments />
-            <h1 className="font-heading text-[32px] font-bold leading-tight tracking-tight text-white">
-              สุ่มแลกของขวัญ
-            </h1>
-            <p className="max-w-xs text-[15px] leading-snug text-white/70">
-              ทุกคนจะได้รับของขวัญจากเพื่อนหนึ่งคน ไม่ซ้ำกัน และไม่ได้ของตัวเอง
-            </p>
-          </header>
-
-          <section className="overflow-hidden rounded-2xl bg-white/10 ring-1 ring-white/15 backdrop-blur">
-            <label className="flex items-center justify-between px-4 pt-3 text-[13px] font-medium text-white/70">
-              <span>รายชื่อ · 1 ชื่อต่อ 1 บรรทัด</span>
-              <span
-                className={cn(
-                  "tabular-nums",
-                  names.length >= 2 && "text-[#f6c453]",
-                )}
-              >
-                {names.length} คน
+        <div className="m-auto grid w-full max-w-lg gap-5 md:max-w-[940px] md:grid-cols-[.95fr_1.05fr] md:gap-8">
+          <header className="gift-card gift-hero flex flex-col justify-between gap-4 p-5 md:p-8">
+            <div className="flex items-center justify-between">
+              <span className="font-heading text-lg font-semibold text-[#fff2b4]">
+                Secret Santa
               </span>
-            </label>
-            <textarea
-              aria-label="รายชื่อผู้ร่วมงาน"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              rows={Math.min(12, Math.max(6, names.length + 2))}
-              placeholder={"สมชาย\nสมหญิง\nมานี"}
-              className="block w-full resize-none bg-transparent px-4 pb-4 pt-2 text-base leading-relaxed text-white outline-none placeholder:text-white/30"
+              <Button
+                variant="secondary"
+                className={GLASS}
+                size="sm"
+                onClick={() => setHistOpen(true)}
+              >
+                <FiClock aria-hidden="true" /> ประวัติ
+                {history.length > 0 && ` (${history.length})`}
+              </Button>
+            </div>
+            <img
+              src="/gift-santa.webp"
+              alt=""
+              width="960"
+              height="640"
+              className="absolute -right-2 top-[4.75rem] w-[45%] max-w-[190px] -rotate-6 drop-shadow-xl md:static md:-mx-3 md:w-[114%] md:max-w-none"
             />
-          </section>
+            <div>
+              <h1 className="font-heading grid min-h-[clamp(88px,29vw,132px)] content-center text-[clamp(30px,8vw,40px)] font-bold leading-tight tracking-tight md:block md:min-h-0 md:text-[36px] lg:text-[40px]">
+                สุ่มแลก
+                <br className="md:hidden" />
+                ของขวัญ
+              </h1>
+              <p className="mt-3 max-w-xs text-sm text-white/85 md:text-base">
+                ทุกคนจะได้รับของขวัญจากเพื่อนหนึ่งคน ไม่ซ้ำกัน
+                และไม่ได้ของตัวเอง
+              </p>
+            </div>
+          </header>
+          <section className="gift-card flex min-w-0 flex-col gap-4 p-5 md:gap-5 md:p-8">
+            <HistoryDrawer
+              open={histOpen}
+              onOpenChange={setHistOpen}
+              history={history}
+              setHistory={setHistory}
+              pick={pick}
+              setPick={setPick}
+            />
+            <div className="relative">
+              <h2 className="font-heading text-2xl font-bold md:text-3xl">
+                ผู้เข้าร่วม
+              </h2>
+              <p className="text-sm text-[#ffe095]">{names.length} คน</p>
+              <img
+                src="/gift-box.webp"
+                alt=""
+                className="absolute -right-2 -top-8 w-20 rotate-12 drop-shadow-lg md:-right-4 md:-top-12 md:w-28"
+              />
+            </div>
+            <div className="rounded-3xl bg-[#002313]/55 focus-within:ring-2 focus-within:ring-[#ffdf96]">
+              <label
+                htmlFor="gift-names"
+                className="block px-5 pt-4 text-sm text-white/80"
+              >
+                รายชื่อ · 1 ชื่อต่อ 1 บรรทัด
+              </label>
+              <textarea
+                id="gift-names"
+                aria-label="รายชื่อผู้ร่วมงาน"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                rows={Math.min(12, Math.max(5, names.length + 1))}
+                placeholder={"สมชาย\nสมหญิง\nมานี"}
+                className="block w-full resize-none rounded-b-3xl bg-transparent px-5 pb-4 pt-2 text-base leading-7 text-white outline-none placeholder:text-white/60"
+              />
+            </div>
 
-          <div
-            role="radiogroup"
-            aria-label="วิธีเปิดผล"
-            className="grid grid-cols-2 gap-1 rounded-full bg-black/30 p-1 text-[13px] font-medium"
-          >
-            {(
-              [
-                [false, "เลือกชื่อเอง"],
-                [true, "ต่อเป็นลูกโซ่"],
-              ] as const
-            ).map(([v, label]) => (
-              <button
-                key={label}
-                type="button"
-                role="radio"
-                aria-checked={chain === v}
-                onClick={() => setChain(v)}
+            <div
+              role="radiogroup"
+              aria-label="วิธีเปิดผล"
+              className="grid grid-cols-2 gap-1 rounded-full bg-[#002516]/85 p-1.5 text-sm font-medium"
+            >
+              {(
+                [
+                  [false, "เลือกชื่อเอง"],
+                  [true, "ต่อเป็นลูกโซ่"],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  role="radio"
+                  aria-checked={chain === v}
+                  onClick={() => setChain(v)}
+                  className={cn(
+                    "min-h-11 rounded-full transition-[background-color,box-shadow] duration-100",
+                    chain === v
+                      ? "bg-white text-[#0b3d2b] shadow-card"
+                      : "text-white/70",
+                  )}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {chain && (
+              <p className="-mt-3 text-center text-[13px] text-white/70">
+                คนที่ได้รับของขวัญจะเป็นคนเปิดผลต่อ เช่น A → B → C → A
+              </p>
+            )}
+
+            <div className="flex flex-col gap-2">
+              <p
+                role="status"
                 className={cn(
-                  "min-h-9 rounded-full transition-[background-color,box-shadow] duration-100",
-                  chain === v
-                    ? "bg-white text-[#0b3d2b] shadow-card"
-                    : "text-white/70",
+                  "min-h-5 text-center text-[13px]",
+                  dups.length ? "text-red-300" : "text-white/70",
                 )}
               >
-                {label}
-              </button>
-            ))}
-          </div>
-          {chain && (
-            <p className="-mt-3 text-center text-[13px] text-white/70">
-              คนที่ได้รับของขวัญจะเป็นคนเปิดผลต่อ เช่น A → B → C → A
-            </p>
-          )}
-
-          <div className="flex flex-col gap-2">
-            <p
-              role="status"
-              className={cn(
-                "min-h-5 text-center text-[13px]",
-                dups.length ? "text-red-300" : "text-white/70",
-              )}
-            >
-              {dups.length > 0
-                ? `ชื่อซ้ำ: ${dups.join(", ")} — แก้ให้ไม่ซ้ำก่อน`
-                : names.length < 2
-                  ? "ต้องมีอย่างน้อย 2 คน"
-                  : "พร้อมสุ่มแล้ว"}
-            </p>
-            <Button
-              size="lg"
-              className={PRIMARY}
-              disabled={!canDraw}
-              onClick={() =>
-                setSaved({
-                  names,
-                  giver: derange(names.length),
-                  opened: [],
-                  ...(chain && {
-                    chain,
-                    start: Math.floor(Math.random() * names.length),
-                  }),
-                })
-              }
-            >
-              สุ่มเลย
-            </Button>
-          </div>
+                {dups.length > 0
+                  ? `ชื่อซ้ำ: ${dups.join(", ")} — แก้ให้ไม่ซ้ำก่อน`
+                  : names.length < 2
+                    ? "ต้องมีอย่างน้อย 2 คน"
+                    : "พร้อมสุ่มแล้ว"}
+              </p>
+              <Button
+                size="lg"
+                className={PRIMARY}
+                disabled={!canDraw}
+                onClick={() =>
+                  setSaved({
+                    names,
+                    giver: derange(names.length),
+                    opened: [],
+                    ...(chain && {
+                      chain,
+                      start: Math.floor(Math.random() * names.length),
+                    }),
+                  })
+                }
+              >
+                สุ่มเลย <FiArrowRight aria-hidden="true" />
+              </Button>
+            </div>
+          </section>
         </div>
       </XmasFrame>
     );
@@ -500,8 +494,8 @@ export function GiftDraw() {
 
   return (
     <XmasFrame>
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 px-4 py-6 sm:px-8 sm:py-8">
-        <div className="flex items-end justify-between gap-3">
+      <div className="gift-card m-auto flex w-full max-w-3xl flex-col gap-5 p-4 sm:p-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-heading text-[28px] font-bold leading-tight tracking-tight text-white">
               สุ่มแลกของขวัญ
@@ -552,7 +546,7 @@ export function GiftDraw() {
 
         <div
           role="status"
-          className="relative grid min-h-52 place-items-center overflow-hidden rounded-3xl bg-gradient-to-b from-white/15 to-white/5 px-6 py-8 ring-1 ring-white/15 text-center sm:min-h-64"
+          className="relative grid min-h-52 place-items-center overflow-hidden rounded-3xl gift-hero px-5 py-6 text-center sm:min-h-64"
         >
           <AnimatePresence mode="wait" initial={false}>
             {shown === null ? (
@@ -561,11 +555,17 @@ export function GiftDraw() {
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
-                className="flex flex-col items-center gap-3 text-[#f6c453]"
+                className="flex flex-col items-center gap-3 text-white"
               >
-                <GiftIcon className="size-12" />
+                <img
+                  src="/gift-box.webp"
+                  alt=""
+                  className="w-28 -rotate-6 drop-shadow-xl"
+                />
                 <p className="text-[15px] font-medium">
-                  {saved.chain ? "กดปุ่มด้านล่างเพื่อสุ่มของขวัญ" : "กดชื่อด้านล่างเพื่อเปิดผล"}
+                  {saved.chain
+                    ? "กดปุ่มด้านล่างเพื่อสุ่มของขวัญ"
+                    : "กดชื่อด้านล่างเพื่อเปิดผล"}
                 </p>
               </motion.div>
             ) : spin ? (
@@ -641,7 +641,7 @@ export function GiftDraw() {
                     disabled={done}
                     onClick={() => open(i)}
                     className={cn(
-                      "flex min-h-14 w-full items-center gap-3 rounded-2xl bg-white/10 px-3 py-2.5 text-left text-white ring-1 ring-white/15 backdrop-blur outline-none transition-[transform,background-color,opacity] duration-100 focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex min-h-14 w-full items-center gap-3 rounded-3xl bg-[#345d32] px-3 py-2.5 text-left text-white ring-1 ring-white/15 backdrop-blur outline-none transition-[transform,background-color,opacity] duration-100 focus-visible:ring-2 focus-visible:ring-ring",
                       done
                         ? "opacity-45"
                         : "hover:bg-white/15 active:scale-[0.97] active:bg-white/20",
@@ -651,10 +651,10 @@ export function GiftDraw() {
                     <span
                       aria-hidden="true"
                       className={cn(
-                        "grid size-8 shrink-0 place-items-center rounded-full text-[13px] font-semibold",
+                        "grid size-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold",
                         done
                           ? "bg-[#f6c453]/20 text-[#f6c453]"
-                          : "bg-white/15 text-white",
+                          : "bg-[#082e1c] text-[#ffe095]",
                       )}
                     >
                       {done ? "✓" : [...name][0]}
