@@ -229,7 +229,7 @@ export function ExamTopicsTab({ teacherId, canSeeAll = false }: { teacherId: str
                 })}
             className={cn("rounded-xl border border-border bg-card p-3.5 text-xs", !all && "cursor-pointer hover:bg-muted active:bg-muted")}
           >
-            <ul className="divide-y divide-border">
+            <ul>
               {memberSubjects.map((x) => (
                 <li key={x.id} className="flex items-center gap-2.5 py-2 first:pt-0 last:pb-0">
                   <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums", colors.shade(x.learning_area_id))}>{x.code}</span>
@@ -694,7 +694,7 @@ export function ExamApprovalTab({ onCreateRoom, mineOf }: { onCreateRoom?: (sets
                   )}
                 </div>
               )}
-              <ul className="divide-y divide-border border-y border-border">
+              <ul>
                 {v.members.map((x) => (
                   <li key={x.id} className="flex items-center gap-2.5 py-2">
                     <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums", colors.shade(x.learning_area_id))}>{x.code}</span>
