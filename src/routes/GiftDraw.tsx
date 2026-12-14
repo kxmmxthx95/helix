@@ -352,10 +352,6 @@ export function GiftDraw() {
                 <br className="md:hidden" />
                 ของขวัญ
               </h1>
-              <p className="mt-3 max-w-xs text-sm text-white/85 md:text-base">
-                ทุกคนจะได้รับของขวัญจากเพื่อนหนึ่งคน ไม่ซ้ำกัน
-                และไม่ได้ของตัวเอง
-              </p>
             </div>
           </header>
           <section className="gift-card flex min-w-0 flex-col gap-4 p-5 md:gap-5 md:p-8">
@@ -424,11 +420,6 @@ export function GiftDraw() {
                 </button>
               ))}
             </div>
-            {chain && (
-              <p className="-mt-3 text-center text-[13px] text-white/70">
-                คนที่ได้รับของขวัญจะเป็นคนเปิดผลต่อ เช่น A → B → C → A
-              </p>
-            )}
 
             <div className="flex flex-col gap-2">
               <p

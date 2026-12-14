@@ -300,10 +300,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       type="button"
       onClick={toggleSidebar}
       aria-expanded={sidebarOpen}
-      className="tappable flex h-14 shrink-0 items-center gap-2 rounded-xl border-2 border-border bg-card px-4 text-xl font-semibold transition-colors hover:bg-muted active:bg-fill-strong"
+      aria-label="เมนู"
+      className="tappable flex h-12 shrink-0 items-center gap-2 rounded-xl border-2 border-border bg-card px-3 text-xl font-semibold transition-colors hover:bg-muted active:bg-fill-strong sm:h-14 sm:px-4"
     >
       <FiSidebar className="h-5 w-5" />
-      เมนู
+      <span className="hidden sm:inline">เมนู</span>
     </button>
   );
   const itemClass = (active = false) =>
@@ -441,9 +442,9 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         }}
       />
 
-      <div className="grid min-h-0 flex-1 gap-3 p-3 tall:gap-4 tall:p-4 md:grid-cols-[minmax(0,1fr)_21rem] lg:grid-cols-[minmax(0,1fr)_25rem]">
+      <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] tall:gap-4 tall:p-4 md:overflow-visible md:grid-cols-[minmax(0,1fr)_21rem] lg:grid-cols-[minmax(0,1fr)_25rem]">
         {/* Customer panel */}
-        <section className={cn("flex min-h-0 flex-col items-center justify-center overflow-y-auto rounded-2xl border p-6 text-center", done ? "border-success/40 bg-success/10" : "border-border bg-card")}>
+        <section className={cn("flex min-h-[14rem] flex-col items-center justify-center overflow-y-auto rounded-2xl border p-4 text-center md:min-h-0 md:p-6", done ? "border-success/40 bg-success/10" : "border-border bg-card")}>
           {looking ? (
             <Spinner className="size-8" />
           ) : done ? (
@@ -535,7 +536,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         </section>
 
         {/* Amount keypad: sale amount / cart, or the cash top-up amount while mode === "topup" */}
-        <section className={cn("flex min-h-0 flex-col gap-2 overflow-hidden rounded-2xl border-2 p-3 tall:gap-3 tall:p-4", mode === "topup" ? "border-accent bg-accent-soft" : "border-border bg-background")}>
+        <section className={cn("flex min-h-[28rem] flex-col gap-2 overflow-hidden rounded-2xl border-2 p-3 md:min-h-0 tall:gap-3 tall:p-4", mode === "topup" ? "border-accent bg-accent-soft" : "border-border bg-background")}>
           {mode === "topup" ? (
             <>
               <div className="rounded-xl border-2 border-border bg-card px-4 py-1 text-right tall:py-3">
@@ -701,7 +702,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       <div className="absolute inset-0 z-0 bg-shell" aria-hidden />
       {sidebar}
       <div className={cn("relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", view === "topup" ? "bg-accent-soft" : "bg-background")}>
-        <header className={cn("relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-3 border-b px-4 pt-safe", view === "topup" ? "border-accent/30 bg-accent-soft" : "border-border bg-card")}>
+        <header className={cn("relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-2 border-b px-3 pt-safe sm:gap-3 sm:px-4", view === "topup" ? "border-accent/30 bg-accent-soft" : "border-border bg-card")}>
           {toggleButton}
           {onSale ? (
             <div role="tablist" aria-label="งานหน้าเคาน์เตอร์" className={cn("flex min-w-0 gap-1 rounded-2xl p-1 lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2", view === "topup" ? "bg-card" : "bg-muted")}>
@@ -713,7 +714,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                   aria-selected={view === key}
                   onClick={() => (key === "topup" ? openTopup() : setView(key))}
                   className={cn(
-                    "tappable flex h-12 min-w-0 items-center gap-2 rounded-xl px-4 text-xl font-semibold transition-colors sm:px-6",
+                    "tappable flex h-11 min-w-0 items-center gap-1.5 rounded-xl px-3 text-lg font-semibold transition-colors sm:h-12 sm:gap-2 sm:px-6 sm:text-xl",
                     view === key
                       ? key === "topup"
                         ? "bg-accent text-accent-foreground shadow-card" // top-up = blue, so it never reads as the green sale tab
@@ -729,7 +730,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           ) : (
             <p className="font-heading truncate text-2xl font-semibold lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2">{VIEWS.find((v) => v.key === view)?.label}</p>
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <span
               role="status"
               className={cn(
@@ -744,18 +745,21 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               <button
                 type="button"
                 onClick={() => setTodayOpen(true)}
-                className="tappable flex h-14 items-center rounded-xl border-2 border-border bg-card px-4 text-xl font-semibold transition-colors hover:bg-muted"
+                aria-label="รายการวันนี้"
+                className="tappable flex h-12 items-center rounded-xl border-2 border-border bg-card px-3 text-xl font-semibold transition-colors hover:bg-muted sm:h-14 sm:px-4"
               >
-                รายการวันนี้
+                <ListIcon className="h-5 w-5 sm:hidden" />
+                <span className="hidden sm:inline">รายการวันนี้</span>
               </button>
             )}
             <button
               type="button"
               onClick={() => setLeaveOpen(true)}
-              className="tappable flex h-14 items-center gap-2 rounded-xl border-2 border-border bg-card px-4 text-xl font-semibold transition-colors hover:bg-muted"
+              aria-label={profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ"}
+              className="tappable flex h-12 items-center gap-2 rounded-xl border-2 border-border bg-card px-3 text-xl font-semibold transition-colors hover:bg-muted sm:h-14 sm:px-4"
             >
               <LogOut className="h-5 w-5" />
-              {profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ"}
+              <span className="hidden sm:inline">{profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ"}</span>
             </button>
           </div>
         </header>
