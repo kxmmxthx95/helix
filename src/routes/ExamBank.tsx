@@ -4,12 +4,13 @@ import { useAuth } from "@/auth/AuthProvider";
 import { AiQuestionDrawer } from "@/components/AiQuestionDrawer";
 import { QuestionEditor } from "@/components/editor/QuestionEditor";
 import { QuestionPromptView } from "@/components/editor/QuestionPromptView";
-import { ChevronForward, DocumentTextIcon, HighlightIcon, PencilIcon, Plus, X } from "@/components/icons";
+import { ChevronForward, DocumentTextIcon, HighlightIcon, PencilIcon, Plus, Search, X } from "@/components/icons";
 import { Modal } from "@/components/Modal";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Button, Card, EmptyState, Field, Input, Select, Skeleton } from "@/components/ui";
-import { useSubjects } from "@/hooks/useCurriculum";
+import { Button, Card, EmptyState, Field, Input, Pagination, Select, Skeleton } from "@/components/ui";
+import { usePagination } from "@/hooks/usePagination";
+import { useLearningAreas, useSubjects } from "@/hooks/useCurriculum";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
 import {
   useCreateExamQuestion,
@@ -26,7 +27,7 @@ import { useDepartments } from "@/hooks/useProfiles";
 import { useMyTeachingAssignments } from "@/hooks/useTeachingPlan";
 import type { ExamQuestionDifficulty, ExamQuestionType } from "@/lib/database.types";
 import { DIFFICULTY_BADGE_CLASS, DIFFICULTY_LABEL } from "@/lib/examDifficulty";
-import { gradeShortLabel } from "@/lib/gradeLevels";
+import { gradeBadgeClass, gradeShortLabel } from "@/lib/gradeLevels";
 import { canManage, isOrgWide } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 
@@ -84,7 +85,8 @@ export function ExamBank() {
   const { data: teacherGradeLevels = [] } = useGradeLevelsByIds(!isManager ? gradeLevelIds : []);
   const { data: managerGradeLevels = [] } = useGradeLevels(isManager ? managerDepartmentId || null : null);
   const gradeLevelById = useMemo(
-    () => new Map((isManager ? managerGradeLevels : teacherGradeLevels).map((g) => [g.id, g])),
+    () =>
+      new Map((isManager ? managerGradeLevels : teacherGradeLevels).map((g) => [g.id, g])),
     [isManager, managerGradeLevels, teacherGradeLevels],
   );
 
@@ -92,6 +94,30 @@ export function ExamBank() {
   const [editing, setEditing] = useState<ExamQuestionWithChoices | null>(null);
   const [previewing, setPreviewing] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [gradeFilter, setGradeFilter] = useState("");
+  const [areaFilter, setAreaFilter] = useState("");
+  const { data: learningAreas = [] } = useLearningAreas();
+  const areaOptions = useMemo(
+    () => learningAreas.filter((a) => subjects.some((s) => s.learning_area_id === a.id)),
+    [learningAreas, subjects],
+  );
+  const gradeOptions = useMemo(
+    () =>
+      [...gradeLevelById.values()]
+        .filter((g) => subjects.some((s) => s.suggested_grade_level_id === g.id))
+        .sort((a, b) => a.sort_order - b.sort_order),
+    [gradeLevelById, subjects],
+  );
+  const hasUngraded = subjects.some((s) => !s.suggested_grade_level_id);
+  const q = query.trim().toLowerCase();
+  const filteredSubjects = subjects.filter(
+    (s) =>
+      (!q || s.code.toLowerCase().includes(q) || s.name_th.toLowerCase().includes(q)) &&
+      (!gradeFilter || (gradeFilter === "none" ? !s.suggested_grade_level_id : s.suggested_grade_level_id === gradeFilter)) &&
+      (!areaFilter || s.learning_area_id === areaFilter),
+  );
+  const { page, setPage, pageCount, pageRows } = usePagination(filteredSubjects, [isManager, managerDepartmentId, q, gradeFilter, areaFilter]);
 
   const { data: questions = [], isLoading } = useExamQuestions(subjectId || null);
   const deleteQuestion = useDeleteExamQuestion();
@@ -156,6 +182,7 @@ export function ExamBank() {
 
       <AiQuestionDrawer open={aiOpen} onOpenChange={setAiOpen} onGenerated={newQuestionForm.applyGenerated} />
 
+
       {isManager && orgWide && !managerDepartmentId ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="เลือกแผนก" description="เลือกแผนกเพื่อดูวิชาทั้งหมด" />
@@ -168,30 +195,55 @@ export function ExamBank() {
           />
         </div>
       ) : subjectId && !previewing ? null : !subjectId ? (
-        <div className="table-panel flex-1">
-          <div className="table-panel-scroll">
-            <table className="w-full min-w-[24rem] text-xs">
-              <thead className="sticky top-0 z-10 bg-muted text-left text-xs text-muted-foreground">
+        <>
+        <div className="flex shrink-0 items-center gap-2 pb-2">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ค้นหารหัสวิชา หรือชื่อวิชา" aria-label="ค้นหาวิชา" className="ui-control-compact h-8 pl-8 text-[13px]" />
+          </div>
+          <Select className="ui-control-compact h-8 w-40 shrink-0 px-2.5 pr-7 text-[13px] sm:pr-8" aria-label="กรองตามระดับชั้น" value={gradeFilter} onChange={(e) => setGradeFilter(e.target.value)}>
+            <option value="">ทุกระดับชั้น</option>
+            {gradeOptions.map((g) => (
+              <option key={g.id} value={g.id}>{gradeShortLabel(g.code)}</option>
+            ))}
+            {hasUngraded && <option value="none">ไม่ระบุระดับชั้น</option>}
+          </Select>
+          <Select className="ui-control-compact h-8 w-40 shrink-0 px-2.5 pr-7 text-[13px] sm:pr-8" aria-label="กรองตามกลุ่มสาระ" value={areaFilter} onChange={(e) => setAreaFilter(e.target.value)}>
+            <option value="">ทุกกลุ่มสาระ</option>
+            {areaOptions.map((a) => (
+              <option key={a.id} value={a.id}>{a.name}</option>
+            ))}
+          </Select>
+        </div>
+        <div className="table-panel flex-1 rounded-none border-t border-border shadow-none">
+          <div className="table-panel-scroll scrollbar-hidden">
+            <table className="w-full min-w-[24rem] text-[13px]">
+              <thead className="sticky top-0 z-10 text-left text-xs">
                 <tr>
-                  <th className="px-3 py-2 font-medium">รหัสวิชา</th>
-                  <th className="px-3 py-2 font-medium">วิชา</th>
-                  <th className="px-3 py-2 font-medium">ระดับชั้น</th>
+                  <th className="px-4 py-3">รหัสวิชา</th>
+                  <th className="px-4 py-3">วิชา</th>
+                  <th className="px-4 py-3">ระดับชั้น</th>
                 </tr>
               </thead>
               <tbody>
-                {subjects.map((s) => {
+                {pageRows.length === 0 && (
+                  <tr>
+                    <td colSpan={3} className="px-4 py-6 text-center text-muted-foreground">ไม่พบวิชาที่ตรงกับตัวกรอง</td>
+                  </tr>
+                )}
+                {pageRows.map((s) => {
                   const grade = s.suggested_grade_level_id ? gradeLevelById.get(s.suggested_grade_level_id) : null;
                   return (
                     <tr
                       key={s.id}
                       onClick={() => setSubjectId(s.id)}
-                      className="cursor-pointer border-t border-border hover:bg-muted active:bg-muted"
+                      className="h-14 cursor-pointer border-t border-border first:border-t-0 even:bg-muted/50"
                     >
-                      <td className="px-3 py-3 text-muted-foreground">{s.code}</td>
-                      <td className="max-w-xs truncate px-3 py-3">{s.name_th}</td>
-                      <td className="px-3 py-3">
+                      <td className="px-4 py-0 [overflow-wrap:anywhere]">{s.code}</td>
+                      <td className="max-w-xs truncate px-4 py-0" title={s.name_th}>{s.name_th || "—"}</td>
+                      <td className="px-4 py-0">
                         {grade && (
-                          <span className="rounded-full bg-accent/15 px-1.5 py-0.5 text-[10px] text-accent">
+                          <span className={cn("whitespace-nowrap rounded-full px-1.5 py-0.5 text-[10px] font-medium", gradeBadgeClass(grade.code))}>
                             {gradeShortLabel(grade.code)}
                           </span>
                         )}
@@ -203,6 +255,8 @@ export function ExamBank() {
             </table>
           </div>
         </div>
+        <Pagination page={page} pageCount={pageCount} onChange={setPage} />
+        </>
       ) : isLoading ? (
         <div role="status" aria-label="กำลังโหลด" className="table-panel flex-1">
           <div className="table-panel-scroll space-y-4 p-3">
