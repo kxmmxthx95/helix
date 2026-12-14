@@ -830,7 +830,7 @@ function TeacherExams({ teacherId, canSeeAll }: { teacherId: string | null; canS
   }
 
   return (
-    <div className="page-fill gap-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3">
       <div className="flex shrink-0 items-center justify-end gap-2">
         <div className="relative min-w-0 flex-1 lg:flex-[1.3]">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
