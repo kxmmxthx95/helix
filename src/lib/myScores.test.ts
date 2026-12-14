@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { summarizeScores, type MyScoresRaw } from "./myScores";
+import { itemTitle, summarizeScores, type MyScoresRaw } from "./myScores";
 
 const raw = (over: Partial<MyScoresRaw> = {}): MyScoresRaw => ({
-  assignments: [{ id: "a", subject_id: "s", code: "X1", name_th: "X", grading_method: "graded", score_collect_pct: 70, score_exam_pct: 30, practice_budget: null, dept_collect_pct: null, dept_exam_pct: null }],
+  assignments: [{ id: "a", subject_id: "s", term: null, code: "X1", name_th: "X", grading_method: "graded", score_collect_pct: 70, score_exam_pct: 30, practice_budget: null, dept_collect_pct: null, dept_exam_pct: null }],
   items: [
     { id: "c1", teaching_assignment_id: "a", kind: "collect", label: "งาน", max_score: 10 },
     { id: "e1", teaching_assignment_id: "a", kind: "exam", label: "สอบ", max_score: 40 },
@@ -20,6 +20,7 @@ describe("summarizeScores", () => {
     const [s] = summarizeScores(raw({ scores: [{ score_item_id: "e1", score: 20, feedback: null }] }), "stu");
     expect([s!.total, s!.max, s!.missing, s!.grade]).toEqual([15, 100, 1, null]); // exam 20/40 x 30; collect unscored = 0
     expect(s!.scoredPct).toBe(50);
+    expect([s!.ratio, s!.collect.max, s!.exam.score, s!.exam.max]).toEqual([{ collect: 70, exam: 30 }, 70, 15, 30]);
   });
   it("gives the 0-4 grade once complete", () => {
     const [s] = summarizeScores(raw({ scores: [{ score_item_id: "c1", score: 9, feedback: null }, { score_item_id: "e1", score: 32, feedback: null }] }), "stu");
@@ -45,5 +46,18 @@ describe("summarizeScores", () => {
   it("pass/fail subjects carry the teacher's result and no score", () => {
     const [s] = summarizeScores(raw({ assignments: [{ ...raw().assignments[0]!, grading_method: "pass_fail" }], passFail: [{ teaching_assignment_id: "a", passed: 1, feedback: null }] }), "stu");
     expect(s!.passFail?.passed).toBe(true);
+  });
+});
+
+describe("itemTitle", () => {
+  it("keeps the exam type and round, drops the shared subjects and the room", () => {
+    expect(itemTitle("สอบกลางภาค ครั้งที่ 1 · อ33203 ภาษาอังกฤษเพิ่มเติม ม.6/1")).toBe("สอบกลางภาค ครั้งที่ 1");
+    expect(itemTitle("สอบกลางภาค ครั้งที่ 1 อ33101 ภาษาอังกฤษพื้นฐาน · อ33203 ภาษาอังกฤษเพิ่มเติม ม.6/1")).toBe("สอบกลางภาค ครั้งที่ 1");
+    expect(itemTitle("สอบกลางภาค ครั้งที่ 3 ท33101 ภาษาไทยพื้นฐาน ม.6/1")).toBe("สอบกลางภาค ครั้งที่ 3");
+  });
+  it("leaves plain labels alone, strips the practice prefix, and never returns empty", () => {
+    expect(itemTitle("ใบงานที่ 2")).toBe("ใบงานที่ 2");
+    expect(itemTitle("แบบฝึกหัด: การรับรู้")).toBe("การรับรู้");
+    expect(itemTitle("อ33101 ภาษาอังกฤษ")).toBe("อ33101 ภาษาอังกฤษ");
   });
 });

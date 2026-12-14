@@ -17,6 +17,7 @@ export type MyScoresRaw = {
   assignments: {
     id: string;
     subject_id: string;
+    term: number | null;
     code: string;
     name_th: string;
     grading_method: "graded" | "pass_fail";
@@ -44,6 +45,8 @@ export type SubjectScore = {
   id: string;
   code: string;
   name: string;
+  /** Set when the room has this subject once per term, so the page can tell the rows apart. */
+  term: number | null;
   items: MyScoresRaw["items"];
   scores: Map<string, { score: number; feedback: string | null }>;
   /** Practice column ids (shown as one expandable row). */
@@ -51,6 +54,11 @@ export type SubjectScore = {
   /** Total as the gradebook computes it (unscored columns count 0); `max` is 100 when the class has a ratio. */
   total: number;
   max: number;
+  /** The two columns of the total as the gradebook weighs them: `max` is the subject's ratio (e.g. 70 / 30) when one is set, else the raw points. */
+  collect: { score: number; max: number };
+  exam: { score: number; max: number };
+  /** The collect / exam ratio of the class (else the department's); null when none is set. */
+  ratio: { collect: number; exam: number } | null,
   /** Share of the points that are already scored, 0-100 (null = nothing scored). */
   scoredPct: number | null;
   scored: number;
@@ -70,10 +78,10 @@ export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectSco
   return raw.assignments.map((a): SubjectScore => {
     const items = raw.items.filter((i) => i.teaching_assignment_id === a.id);
     const cfgs = raw.practice.filter((p) => p.teaching_assignment_id === a.id);
-    const base = { id: a.id, code: a.code, name: a.name_th, items, scores: scoreById, practiceIds: new Set(cfgs.map((p) => p.score_item_id)) };
+    const base = { id: a.id, code: a.code, name: a.name_th, term: a.term, items, scores: scoreById, practiceIds: new Set(cfgs.map((p) => p.score_item_id)) };
     if (a.grading_method === "pass_fail") {
       const pf = raw.passFail.find((p) => p.teaching_assignment_id === a.id);
-      return { ...base, total: 0, max: 0, scoredPct: null, scored: 0, missing: 0, grade: null, passFail: pf ? { passed: !!pf.passed, feedback: pf.feedback } : null };
+      return { ...base, total: 0, max: 0, collect: { score: 0, max: 0 }, exam: { score: 0, max: 0 }, ratio: null, scoredPct: null, scored: 0, missing: 0, grade: null, passFail: pf ? { passed: !!pf.passed, feedback: pf.feedback } : null };
     }
     const pct = resolveScorePct(a, { score_collect_pct: a.dept_collect_pct, score_exam_pct: a.dept_exam_pct });
     const asItems = items as unknown as ScoreItem[];
@@ -92,6 +100,20 @@ export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectSco
     const missing = counted.filter((i) => !scoreById.has(i.id)).length;
     const status = raw.statuses.find((s) => s.teaching_assignment_id === a.id)?.status ?? null;
     const grade = status ?? (items.length > 0 && missing === 0 && max > 0 ? String(scoreToGrade((total / max) * 100)) : null);
-    return { ...base, total, max, scoredPct: scoredMax > 0 ? Math.round((got / scoredMax) * 100) : null, scored: scoredItems.length, missing, grade, passFail: null };
+    return { ...base, total, max, collect, exam, ratio: pct ? { collect: pct.collectPct, exam: pct.examPct } : null, scoredPct: scoredMax > 0 ? Math.round((got / scoredMax) * 100) : null, scored: scoredItems.length, missing, grade, passFail: null };
   });
+}
+
+/**
+ * What a column is called on the page. Exam columns are labelled "สอบกลางภาค ครั้งที่ 1 อ33101 ภาษาอังกฤษพื้นฐาน · อ33203 ภาษาอังกฤษเพิ่มเติม ม.6/1"
+ * (the type, the round, then every subject and the room it is shared by); the page only needs the type and the round, and the subject is the card
+ * heading anyway. Cut from the first subject code on, then a trailing room.
+ */
+export function itemTitle(label: string): string {
+  const t = label
+    .replace("แบบฝึกหัด: ", "")
+    .replace(/\s*·?\s*[ก-ฮ]\d{5}.*$/u, "")
+    .replace(/\s*ม\.\d+\/\d+\s*$/u, "")
+    .trim();
+  return t || label;
 }
