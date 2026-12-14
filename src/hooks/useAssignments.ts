@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AssignmentSubmission, ScoreItem, SubmissionAttachment } from "@/lib/database.types";
+import { fetchMyScores, summarizeScores } from "@/lib/myScores";
 import { supabase } from "@/lib/supabase";
 import { storage } from "@/lib/storage";
 
@@ -91,6 +92,18 @@ export function useMyItemScores(studentId: string | null) {
       if (error) throw error;
       return new Map(data.map((r) => [r.score_item_id, { score: r.score, feedback: r.feedback }]));
     },
+  });
+}
+
+/** The "ดูคะแนน" page: every subject's total, grade and columns for one student, from ONE request (worker my_scores). */
+export function useMyScores(studentId: string | null) {
+  return useQuery({
+    queryKey: ["assignments", "my_scores_page", studentId],
+    enabled: !!studentId,
+    // Teachers change this, not the student: opening the page again within 5 minutes costs no request.
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      summarizeScores(await fetchMyScores({ rpc: (name, args) => supabase.rpc(name as never, args as never) as never }, studentId!), studentId!),
   });
 }
 

@@ -25,6 +25,7 @@ import {
   TimetableIcon,
   PricetagIcon,
   RibbonIcon,
+  StarIcon,
 } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { Avatar } from "@/components/ui";
@@ -217,6 +218,7 @@ export function GameHud() {
 
   const menu: { label: string; group: string; icon: Icon; color: string; onClick: () => void; badge?: number }[] = [
     { label: "งาน", group: "เรียน", icon: ClipboardIcon, color: "linear-gradient(160deg,#ff7a7a,#ff3b30)", onClick: () => navigate("/assignments"), badge: pending },
+    { label: "ดูคะแนน", group: "เรียน", icon: StarIcon, color: "linear-gradient(160deg,#ffe066,#f5a524)", onClick: () => navigate("/my-scores") },
     { label: "สอบ", group: "เรียน", icon: DocumentTextIcon, color: "linear-gradient(160deg,#ffb84d,#ff9500)", onClick: () => navigate("/exams") },
     { label: "ตารางเรียน", group: "เรียน", icon: TimetableIcon, color: "linear-gradient(160deg,#5ac8fa,#007aff)", onClick: () => setPanel("timetable") },
     { label: "ผังการเรียน", group: "เรียน", icon: ListIcon, color: "linear-gradient(160deg,#ff9f7a,#ff6a3d)", onClick: () => navigate("/my-curriculum") },

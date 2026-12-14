@@ -10,6 +10,7 @@ import {
   LayersIcon,
   SquareIcon,
   ShieldIcon,
+  StarIcon,
   BookIcon,
   CalendarIcon,
   ChevronBack,
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils";
 /** Route window titles. */
 const TITLES: Record<string, string> = {
   "/assignments": "งาน",
+  "/my-scores": "ดูคะแนน",
   "/exams": "สอบ",
   "/timetable": "ตารางเรียน",
   "/my-curriculum": "ผังการเรียน",
@@ -67,6 +69,7 @@ const SIDE: readonly NavItem[] = [
   { to: "/my-curriculum", label: "ผังการเรียน", icon: ListIcon, section: "งานวิชาการ" },
   { to: "/academic-events", label: "ปฏิทินกิจกรรม", icon: CalendarIcon, section: "งานวิชาการ" },
   { to: "/assignments", label: "งาน", icon: CheckboxOutlineIcon, section: "สอบและแบบฝึกหัด" },
+  { to: "/my-scores", label: "ดูคะแนน", icon: StarIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/exams", label: "สอบ", icon: DocumentTextIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/practice", label: "แบบฝึกหัด", icon: BookIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/amath", label: "เอแมท", icon: AppsIcon, section: "สอบและแบบฝึกหัด" },
