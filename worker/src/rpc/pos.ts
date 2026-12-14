@@ -141,13 +141,18 @@ export const pos: Record<string, Rpc> = {
     await canPos(c);
     const items = c.args.p_items;
     if (!Array.isArray(items) || items.length === 0) fail("ตะกร้าว่างเปล่า");
-    const list = items as { product_id?: unknown; qty?: unknown }[];
+    const list = items as { product_id?: unknown; qty?: unknown; price?: unknown }[];
     if (list.some((i) => !i || typeof i !== "object" || i.product_id == null || !/^[0-9]{1,2}$/.test(String(i.qty)) || Number(i.qty) < 1)) fail("จำนวนสินค้าไม่ถูกต้อง");
     const qty = new Map<string, number>();
     for (const i of list) qty.set(String(i.product_id), (qty.get(String(i.product_id)) ?? 0) + Number(i.qty));
     const products = await c.all<{ id: string; code: string; name: string; price: number }>(`SELECT id, code, name, price FROM pos_products WHERE active AND id IN (SELECT value FROM json_each(?))`, JSON.stringify([...qty.keys()]));
     if (products.length !== qty.size) fail("มีสินค้าที่ไม่พบหรือปิดขายแล้ว");
     if ([...qty.values()].some((n) => n > 99)) fail("จำนวนสินค้าไม่ถูกต้อง");
+    // Older clients omit price. Always compute the debit from the catalogue.
+    const prices = new Map(products.map((p) => [p.id, p.price]));
+    if (list.some((i) => i.price !== undefined && i.price !== prices.get(String(i.product_id)))) {
+      fail("ราคาสินค้าเปลี่ยนแล้ว กรุณาล้างตะกร้าและเลือกสินค้าใหม่");
+    }
     const total = products.reduce((t, p) => t + p.price * qty.get(p.id)!, 0); // whole baht
     return sale(c, { card_uid: c.args.p_card_uid, amount: total, terminal: str(c.args.p_terminal_id), clientTx: str(c.args.p_client_tx_id), pin: str(c.args.p_pin) },
       (tx) => products.map((p) => ({ sql: `INSERT INTO card_sale_items (tx_id, product_id, code, name, price, qty) SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM card_transactions WHERE id = ?)`, params: [tx, p.id, p.code, p.name, p.price, qty.get(p.id), tx] })));

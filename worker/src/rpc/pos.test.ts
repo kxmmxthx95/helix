@@ -126,6 +126,14 @@ describe("pos_sale_items", () => {
     topup(500);
   });
   const items = (p_items: unknown, extra: object = {}) => rpc("pos_sale_items", "cash1", { p_card_uid: "CARD1", p_items: p_items, ...extra });
+  it("requires fresh unit prices even when the total is unchanged", async () => {
+    const basket = [{ product_id: "p1", qty: 1, price: 12 }, { product_id: "p2", qty: 1, price: 8 }];
+    run("UPDATE pos_products SET price = 10 WHERE id IN ('p1', 'p2')");
+    expect(await items(basket)).toMatchObject({ ok: false, message: expect.stringContaining("ราคาสินค้าเปลี่ยน") });
+    expect(balance()).toBe(500);
+    expect(rows("SELECT * FROM card_sale_items")).toEqual([]);
+    expect(await items(basket.map((i) => ({ ...i, price: 10 })))).toMatchObject({ data: { ok: true, amount: 20, balance: 480 } });
+  });
   it("prices the basket on the server, merges repeated products, records the lines in the same transaction", async () => {
     const r = await items([{ product_id: "p1", qty: 2 }, { product_id: "p2", qty: 1 }, { product_id: "p1", qty: 1 }]);
     expect(r.data).toMatchObject({ ok: true, amount: 44, balance: 456 });

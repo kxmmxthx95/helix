@@ -144,40 +144,32 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
     if (!student) setTopupAmount("");
   }, [student]);
 
-  async function lookup(a: { card_uid?: string; student_id?: string }) {
+  async function lookup({ card_uid, student_id }: { card_uid?: string; student_id?: string }) {
+    if (looking || paying || topup.isPending) return;
     setLooking(true);
+    setStudent(null);
+    setPinGate(null);
+    setPinDigits("");
+    if (student) setTopupAmount("");
     setDone(null);
     setEntry("");
     saleKey.current = crypto.randomUUID();
     topupKey.current = crypto.randomUUID();
     try {
-      setStudent({ ...(await posLookup(a)), card_uid: a.card_uid });
+      const result = await posLookup({ card_uid, student_id });
+      setStudent({ ...result, card_uid });
     } catch (e) {
-      setStudent(null);
-      toast(errMsg(e), "error");
+      if (!card_uid || card_uid.startsWith("qr_")) return toast(errMsg(e), "error");
+      // A bare reader UID may also be a student code. Code matches can only top up.
+      try {
+        const id = await posStudentByCode(card_uid);
+        setStudent({ ...(await posLookup({ student_id: id })), card_uid: undefined });
+      } catch {
+        toast("ไม่พบบัตรหรือรหัสนักเรียนนี้", "error");
+      }
     } finally {
       setLooking(false);
     }
-  }
-
-  // A student code is not a secret, so a code lookup has no card_uid and can only top up (canSell below).
-  async function lookupCode(raw: string) {
-    const c = raw.trim();
-    if (!c) return;
-    setLooking(true);
-    // A bound RFID / barcode card types its bare UID, so try the card first; otherwise it is a student code.
-    try {
-      await posLookup({ card_uid: c });
-    } catch {
-      try {
-        await lookup({ student_id: await posStudentByCode(c) });
-      } catch {
-        setLooking(false);
-        toast("ไม่พบบัตรหรือรหัสนักเรียนนี้", "error");
-      }
-      return;
-    }
-    await lookup({ card_uid: c });
   }
 
   const price = cart.length ? cartTotal(cart) : parseAmount(keyed, SALE_MIN, SALE_MAX);
@@ -185,6 +177,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const canSell = !!student?.card_uid && student.card_status === "active";
   const over =
     price !== null && !!student && (price > student.balance || (student.daily_limit !== null && student.spent_today + price > student.daily_limit));
+  const paymentVisible = mode === "sale" && (payOpen || !!student);
   const paying = sale.isPending || saleItems.isPending;
 
   // A changed cart is a new intent, so it gets a new idempotency key.
@@ -213,12 +206,12 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   }, [student]);
 
   async function charge(pin?: string) {
-    if (!student?.card_uid || !canSell || !priceOk || over) return;
+    if (paying || looking || !student?.card_uid || !canSell || !priceOk || over) return;
     const card_uid = student.card_uid;
     const common = { card_uid, terminal_id: terminal?.id ?? null, client_tx_id: saleKey.current, pin };
     try {
       const r = cart.length
-        ? await saleItems.mutateAsync({ ...common, items: cart.map((l) => ({ product_id: l.product.id, qty: l.qty })) })
+        ? await saleItems.mutateAsync({ ...common, items: cart.map((l) => ({ product_id: l.product.id, qty: l.qty, price: l.product.price })) })
         : await sale.mutateAsync({ ...common, amount: price! });
       if (!r.ok) {
         // Nothing was charged; the same sale key stays valid for the retry with the PIN.
@@ -320,7 +313,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
     <>
       {drawer && <button type="button" aria-label="ปิดเมนู" className="absolute inset-0 z-20 bg-black/40" onClick={() => setDrawer(false)} />}
       <aside
-        inert={!sidebarOpen}
+        inert={!sidebarOpen || paymentVisible}
         className={cn(
           "font-ui absolute inset-y-0 left-0 z-30 shrink-0 overflow-hidden bg-shell shadow-card transition-[width] duration-200 ease-ios",
           sidebarOpen ? "w-80" : "w-0",
@@ -425,8 +418,10 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         autoComplete="off"
         value={entry}
         disabled={looking}
+        readOnly={paying || topup.isPending}
         onChange={(e) => setEntry(e.target.value)}
         onKeyDown={(e) => {
+          if (paying || topup.isPending) return;
           if (e.key === "Escape") return void (setStudent(null), setEntry(""), setPayOpen(false));
           if (e.key !== "Enter") return;
           e.preventDefault();
@@ -437,12 +432,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           if (student && mode === "sale" && !cart.length && /^\d{1,3}$/.test(raw)) return void setKeyed(raw);
           if (pinGate && pinGate.status !== "locked" && /^\d{4}$/.test(raw)) return void charge(raw);
           if (isProductCode(raw)) return void (mode === "sale" ? addByCode(raw) : toast("สแกนสินค้าได้ที่แท็บ POS", "error"));
-          else if (raw.startsWith("qr_")) void lookup({ card_uid: raw });
-          else if (raw) void lookupCode(raw);
+          else if (raw) void lookup({ card_uid: raw });
         }}
       />
 
-      <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] tall:gap-4 tall:p-4 md:overflow-visible md:grid-cols-[minmax(0,1fr)_21rem] lg:grid-cols-[minmax(0,1fr)_25rem]">
+      <div inert={paymentVisible} className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] tall:gap-4 tall:p-4 md:overflow-visible md:grid-cols-[minmax(0,1fr)_21rem] lg:grid-cols-[minmax(0,1fr)_25rem]">
         {/* Customer panel */}
         <section className={cn("flex min-h-[14rem] flex-col items-center justify-center overflow-y-auto rounded-2xl border p-4 text-center md:min-h-0 md:p-6", done ? "border-success/40 bg-success/10" : "border-border bg-card")}>
           {looking ? (
@@ -582,7 +576,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         </section>
       </div>
 
-      {mode === "sale" && (payOpen || !!student) && (
+      {paymentVisible && (
         <div role="dialog" aria-modal="true" aria-label="ตัดเงิน" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
           <div className="max-h-full w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl bg-card p-5 text-center shadow-2xl">
             {student ? (
@@ -678,7 +672,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               </div>
             )}
             <div className="flex gap-3">
-              <Button variant="outline" className="h-14 flex-1 text-xl font-bold text-destructive" onClick={() => (setPayOpen(false), setStudent(null), setEntry(""))}>
+              <Button variant="outline" className="h-14 flex-1 text-xl font-bold text-destructive" disabled={paying || looking} onClick={() => (setPayOpen(false), setStudent(null), setEntry(""))}>
                 {price !== null ? "ยกเลิก" : "ปิด"}
               </Button>
               {price !== null && !pinGate && (
@@ -702,7 +696,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       <div className="absolute inset-0 z-0 bg-shell" aria-hidden />
       {sidebar}
       <div className={cn("relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", view === "topup" ? "bg-accent-soft" : "bg-background")}>
-        <header className={cn("relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-2 border-b px-3 pt-safe sm:gap-3 sm:px-4", view === "topup" ? "border-accent/30 bg-accent-soft" : "border-border bg-card")}>
+        <header inert={paymentVisible} className={cn("relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-2 border-b px-3 pt-safe sm:gap-3 sm:px-4", view === "topup" ? "border-accent/30 bg-accent-soft" : "border-border bg-card")}>
           {toggleButton}
           {onSale ? (
             <div role="tablist" aria-label="งานหน้าเคาน์เตอร์" className={cn("flex min-w-0 gap-1 rounded-2xl p-1 lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2", view === "topup" ? "bg-card" : "bg-muted")}>
@@ -808,7 +802,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
             const c = code;
             setCode("");
             setCodeOpen(false);
-            void lookupCode(c);
+            if (c.trim()) void lookup({ card_uid: c.trim() });
           }}
         >
           <Field label={orgWide ? "รหัสหรือชื่อนักเรียน" : "รหัสนักเรียน"}>

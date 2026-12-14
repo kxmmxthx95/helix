@@ -144,14 +144,16 @@ export function usePosSale() {
   });
 }
 
-/** Cart sale: the server prices it from pos_products, so only ids and quantities travel. */
+/** Cart sale: the server checks the displayed unit prices against pos_products. */
 export function usePosSaleItems() {
+  const qc = useQueryClient();
   const refresh = useRefreshMoney();
   return useMutation({
-    mutationFn: (a: { card_uid: string; items: { product_id: string; qty: number }[]; terminal_id: string | null; client_tx_id: string; pin?: string }) =>
+    mutationFn: (a: { card_uid: string; items: { product_id: string; qty: number; price: number }[]; terminal_id: string | null; client_tx_id: string; pin?: string }) =>
       rpc<PosSaleResult>(() =>
         supabase.rpc("pos_sale_items", { p_card_uid: a.card_uid, p_items: a.items, p_terminal_id: a.terminal_id, p_client_tx_id: a.client_tx_id, p_pin: a.pin ?? null }),
       ),
+    onError: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }),
     onSettled: refresh,
   });
 }

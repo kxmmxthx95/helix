@@ -2271,7 +2271,7 @@ export type Database = {
         Returns: PosSaleResult;
       };
       pos_sale_items: {
-        Args: { p_card_uid: string; p_items: { product_id: string; qty: number }[]; p_terminal_id: string | null; p_client_tx_id: string | null; p_pin: string | null };
+        Args: { p_card_uid: string; p_items: { product_id: string; qty: number; price: number }[]; p_terminal_id: string | null; p_client_tx_id: string | null; p_pin: string | null };
         Returns: PosSaleResult;
       };
       card_settings_get: {
