@@ -1,0 +1,97 @@
+import {
+  resolveScorePct,
+  scoreToGrade,
+  weightedCollectScores,
+  weightedItemScores,
+} from "@/hooks/useScoreRecording";
+import type { ScoreItem, StudentItemScore } from "@/lib/database.types";
+
+// The data call behind the student "ดูคะแนน" page: the worker's my_scores function (worker/src/rpc/my-scores.ts, ONE D1 call) and the
+// totalling, which reuses the teacher gradebook's own functions so a student's total and grade match what the teacher sees.
+
+export type MyScoresClient = {
+  rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }>;
+};
+
+export type MyScoresRaw = {
+  assignments: {
+    id: string;
+    subject_id: string;
+    code: string;
+    name_th: string;
+    grading_method: "graded" | "pass_fail";
+    score_collect_pct: number | null;
+    score_exam_pct: number | null;
+    practice_budget: number | null;
+    dept_collect_pct: number | null;
+    dept_exam_pct: number | null;
+  }[];
+  items: { id: string; teaching_assignment_id: string; kind: "collect" | "exam"; label: string; max_score: number }[];
+  scores: { score_item_id: string; score: number; feedback: string | null }[];
+  practice: { teaching_assignment_id: string; score_item_id: string; topic_id: string | null }[];
+  hiddenTopics: string[];
+  statuses: { teaching_assignment_id: string; status: string }[];
+  passFail: { teaching_assignment_id: string; passed: number; feedback: string | null }[];
+};
+
+export async function fetchMyScores(client: MyScoresClient, studentId: string): Promise<MyScoresRaw> {
+  const { data, error } = await client.rpc("my_scores", { p_student_id: studentId });
+  if (error) throw new Error(error.message);
+  return data as MyScoresRaw;
+}
+
+export type SubjectScore = {
+  id: string;
+  code: string;
+  name: string;
+  items: MyScoresRaw["items"];
+  scores: Map<string, { score: number; feedback: string | null }>;
+  /** Practice column ids (shown as one expandable row). */
+  practiceIds: Set<string>;
+  /** Total as the gradebook computes it (unscored columns count 0); `max` is 100 when the class has a ratio. */
+  total: number;
+  max: number;
+  /** Share of the points that are already scored, 0-100 (null = nothing scored). */
+  scoredPct: number | null;
+  scored: number;
+  /** Columns still waiting for a score (practice columns do not count when a practice budget folds them in). */
+  missing: number;
+  /** A manual ร/มส, else the 0-4 grade once every column that counts has a score; null before that. */
+  grade: string | null;
+  passFail: { passed: boolean; feedback: string | null } | null;
+};
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectScore[] {
+  const hidden = new Set(raw.hiddenTopics);
+  const scoreById = new Map(raw.scores.map((s) => [s.score_item_id, s]));
+  const rows = raw.scores.map((s) => ({ student_id: studentId, score_item_id: s.score_item_id, score: s.score }) as StudentItemScore);
+  return raw.assignments.map((a): SubjectScore => {
+    const items = raw.items.filter((i) => i.teaching_assignment_id === a.id);
+    const cfgs = raw.practice.filter((p) => p.teaching_assignment_id === a.id);
+    const base = { id: a.id, code: a.code, name: a.name_th, items, scores: scoreById, practiceIds: new Set(cfgs.map((p) => p.score_item_id)) };
+    if (a.grading_method === "pass_fail") {
+      const pf = raw.passFail.find((p) => p.teaching_assignment_id === a.id);
+      return { ...base, total: 0, max: 0, scoredPct: null, scored: 0, missing: 0, grade: null, passFail: pf ? { passed: !!pf.passed, feedback: pf.feedback } : null };
+    }
+    const pct = resolveScorePct(a, { score_collect_pct: a.dept_collect_pct, score_exam_pct: a.dept_exam_pct });
+    const asItems = items as unknown as ScoreItem[];
+    const practice = a.practice_budget
+      ? { budget: a.practice_budget, all: base.practiceIds, shown: new Set(cfgs.filter((p) => !(p.topic_id && hidden.has(p.topic_id))).map((p) => p.score_item_id)) }
+      : null;
+    const collect = weightedCollectScores(asItems, rows, studentId, pct?.collectPct ?? null, practice);
+    const exam = weightedItemScores(asItems, rows, studentId, "exam", pct?.examPct ?? null);
+    const total = round2(collect.score + exam.score);
+    const max = round2(collect.max + exam.max);
+    const scoredItems = items.filter((i) => scoreById.has(i.id));
+    const scoredMax = scoredItems.reduce((n, i) => n + i.max_score, 0);
+    const got = scoredItems.reduce((n, i) => n + scoreById.get(i.id)!.score, 0);
+    // With a practice budget the untried topics already count 0 in the total, so they do not hold the grade back.
+    const counted = items.filter((i) => !(practice && base.practiceIds.has(i.id)));
+    const missing = counted.filter((i) => !scoreById.has(i.id)).length;
+    const status = raw.statuses.find((s) => s.teaching_assignment_id === a.id)?.status ?? null;
+    const grade = status ?? (items.length > 0 && missing === 0 && max > 0 ? String(scoreToGrade((total / max) * 100)) : null);
+    return { ...base, total, max, scoredPct: scoredMax > 0 ? Math.round((got / scoredMax) * 100) : null, scored: scoredItems.length, missing, grade, passFail: null };
+  });
+}

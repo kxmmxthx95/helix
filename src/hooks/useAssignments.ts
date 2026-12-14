@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AssignmentSubmission, ScoreItem, SubmissionAttachment } from "@/lib/database.types";
+import { fetchMyScores, summarizeScores } from "@/lib/myScores";
 import { supabase } from "@/lib/supabase";
 import { storage } from "@/lib/storage";
 
@@ -42,45 +43,33 @@ async function currentClassroomFor(studentId: string): Promise<{ classroomId: st
 
 export type MyAssignment = ScoreItem & { subjectId: string | null; subjectCode: string; subjectName: string };
 
-/** Published score_items of the student's current classroom; `assignmentsOnly` keeps just posted assignments (description set). */
-async function fetchClassroomItems(studentId: string, assignmentsOnly: boolean): Promise<MyAssignment[]> {
-  const classroom = await currentClassroomFor(studentId);
-  if (!classroom) return [];
-  let q = supabase
-    .from("score_items")
-    .select(
-      "*, teaching_assignment:teaching_assignments!inner(classroom_id, academic_year, subject:subjects(id, code, name_th))",
-    )
-    .eq("teaching_assignment.classroom_id", classroom.classroomId)
-    .eq("teaching_assignment.academic_year", classroom.academicYear)
-    .lte("publish_at", new Date().toISOString());
-  if (assignmentsOnly) q = q.not("description", "is", null);
-  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false });
-  if (error) throw error;
-  type Row = ScoreItem & { teaching_assignment: { subject: { id: string; code: string; name_th: string } | null } };
-  return (data as unknown as Row[]).map(({ teaching_assignment, ...row }) => ({
-    ...row,
-    subjectId: teaching_assignment.subject?.id ?? null,
-    subjectCode: teaching_assignment.subject?.code ?? "—",
-    subjectName: teaching_assignment.subject?.name_th ?? "—",
-  }));
-}
-
 /** Cross-subject to-do list for one student (self or a parent's child) — grilled: no per-class stream, one combined list. */
 export function useMyAssignments(studentId: string | null) {
   return useQuery({
     queryKey: ["assignments", "my", studentId],
     enabled: !!studentId,
-    queryFn: () => fetchClassroomItems(studentId!, true),
-  });
-}
-
-/** Every published score column (assignments, exams, ...) for the "ดูคะแนน" page. */
-export function useMyScoreItems(studentId: string | null) {
-  return useQuery({
-    queryKey: ["assignments", "my_score_items", studentId],
-    enabled: !!studentId,
-    queryFn: () => fetchClassroomItems(studentId!, false),
+    queryFn: async (): Promise<MyAssignment[]> => {
+      const classroom = await currentClassroomFor(studentId!);
+      if (!classroom) return [];
+      const { data, error } = await supabase
+        .from("score_items")
+        .select(
+          "*, teaching_assignment:teaching_assignments!inner(classroom_id, academic_year, subject:subjects(id, code, name_th))",
+        )
+        .eq("teaching_assignment.classroom_id", classroom.classroomId)
+        .eq("teaching_assignment.academic_year", classroom.academicYear)
+        .not("description", "is", null)
+        .lte("publish_at", new Date().toISOString())
+        .order("due_date", { ascending: true, nullsFirst: false });
+      if (error) throw error;
+      type Row = ScoreItem & { teaching_assignment: { subject: { id: string; code: string; name_th: string } | null } };
+      return (data as unknown as Row[]).map(({ teaching_assignment, ...row }) => ({
+        ...row,
+        subjectId: teaching_assignment.subject?.id ?? null,
+        subjectCode: teaching_assignment.subject?.code ?? "—",
+        subjectName: teaching_assignment.subject?.name_th ?? "—",
+      }));
+    },
   });
 }
 
@@ -103,6 +92,18 @@ export function useMyItemScores(studentId: string | null) {
       if (error) throw error;
       return new Map(data.map((r) => [r.score_item_id, { score: r.score, feedback: r.feedback }]));
     },
+  });
+}
+
+/** The "ดูคะแนน" page: every subject's total, grade and columns for one student, from ONE request (worker my_scores). */
+export function useMyScores(studentId: string | null) {
+  return useQuery({
+    queryKey: ["assignments", "my_scores_page", studentId],
+    enabled: !!studentId,
+    // Teachers change this, not the student: opening the page again within 5 minutes costs no request.
+    staleTime: 5 * 60_000,
+    queryFn: async () =>
+      summarizeScores(await fetchMyScores({ rpc: (name, args) => supabase.rpc(name as never, args as never) as never }, studentId!), studentId!),
   });
 }
 

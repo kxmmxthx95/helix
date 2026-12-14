@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
-import type { MyAssignment } from "@/hooks/useAssignments";
 import { useAuth } from "@/auth/AuthProvider";
 import { Card, EmptyState, Skeleton } from "@/components/ui";
-import { useMyItemScores, useMyScoreItems } from "@/hooks/useAssignments";
+import { useMyScores } from "@/hooks/useAssignments";
+import type { SubjectScore } from "@/lib/myScores";
 import { useMyChildren } from "@/hooks/useAttendance";
 import type { Student } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
@@ -49,10 +49,9 @@ export function MyScores() {
 }
 
 function ScoreList({ student }: { student: Student }) {
-  const { data: items = [], isLoading } = useMyScoreItems(student.id);
-  const { data: scores } = useMyItemScores(student.id);
+  const { data: subjects, isLoading, isError } = useMyScores(student.id);
 
-  if (isLoading || !scores) {
+  if (isLoading) {
     return (
       <div className="space-y-2" role="status" aria-label="กำลังโหลด">
         {[0, 1].map((i) => (
@@ -65,67 +64,73 @@ function ScoreList({ student }: { student: Student }) {
       </div>
     );
   }
-  if (items.length === 0) return <EmptyState title="ยังไม่มีคะแนน" description="ยังไม่มีรายการคะแนนที่เผยแพร่" />;
-
-  const bySubject = new Map<string, { name: string; code: string; items: typeof items }>();
-  for (const it of items) {
-    const key = it.subjectId ?? it.subjectCode;
-    const g = bySubject.get(key) ?? { name: it.subjectName, code: it.subjectCode, items: [] };
-    g.items.push(it);
-    bySubject.set(key, g);
-  }
-
+  if (isError || !subjects) return <EmptyState title="โหลดคะแนนไม่สำเร็จ" description="ลองเปิดหน้านี้อีกครั้ง" />;
+  if (subjects.length === 0) return <EmptyState title="ยังไม่มีวิชา" description="ยังไม่พบวิชาของห้องเรียนนี้" />;
   return (
     <div className="space-y-3">
-      {[...bySubject.entries()].map(([key, g]) => {
-        // Unscored columns stay out of both sums; the header says how many are checked.
-        const has = (id: string) => scores.has(id);
-        const scored = g.items.filter((i) => scores.has(i.id));
-        const got = scored.reduce((n, i) => n + scores.get(i.id)!.score, 0);
-        const max = scored.reduce((n, i) => n + i.max_score, 0);
-        const exams = g.items.filter((i) => i.kind === "exam");
-        const collect = g.items.filter((i) => i.kind !== "exam" && !isPractice(i));
-        const practice = g.items.filter(isPractice);
-        const row = (i: MyAssignment) => <ItemRow key={i.id} item={i} score={scores.get(i.id)} subject={g} />;
-        return (
-          <Card key={key} className="space-y-2">
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <h2 className="text-sm font-semibold">{g.name}</h2>
-                <p className="text-[11px] text-muted-foreground">
-                  {g.code} · ตรวจแล้ว {scored.length} จาก {g.items.length} ช่อง
-                </p>
-              </div>
-              {scored.length === 0 ? (
-                <p className="shrink-0 text-xs text-muted-foreground">ยังไม่มีคะแนน</p>
-              ) : (
-                <p className="shrink-0 text-sm font-semibold tabular-nums">
-                  {round(got)} / {max}
-                </p>
-              )}
-            </div>
-            <Group title="สอบ" items={exams} has={has} row={row} />
-            <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
-            {practice.length > 0 && <PracticeGroup items={practice} scores={scores} row={row} />}
-          </Card>
-        );
-      })}
+      {subjects.map((s) => (
+        <SubjectCard key={s.id} s={s} />
+      ))}
     </div>
   );
 }
 
-// Same convention as ScoreRecording: practice columns are created labelled "แบบฝึกหัด: <set>" (worker practice-score.ts).
-const isPractice = (i: MyAssignment) => i.kind === "collect" && i.label.startsWith("แบบฝึกหัด: ");
 const round = (n: number) => Math.round(n * 100) / 100;
+type Item = SubjectScore["items"][number];
 
-type Row = (i: MyAssignment) => ReactNode;
+function SubjectCard({ s }: { s: SubjectScore }) {
+  const has = (id: string) => s.scores.has(id);
+  const exams = s.items.filter((i) => i.kind === "exam");
+  const practice = s.items.filter((i) => s.practiceIds.has(i.id));
+  const collect = s.items.filter((i) => i.kind !== "exam" && !s.practiceIds.has(i.id));
+  const row = (i: Item) => <ItemRow key={i.id} item={i} score={s.scores.get(i.id)} subject={s} />;
+  return (
+    <Card className="space-y-2">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">{s.name}</h2>
+          <p className="text-[11px] text-muted-foreground">{s.code}</p>
+        </div>
+        <Total s={s} />
+      </div>
+      <Group title="สอบ" items={exams} has={has} row={row} />
+      <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
+      {practice.length > 0 && <PracticeGroup items={practice} scores={s.scores} row={row} />}
+    </Card>
+  );
+}
+
+/** x / 100 with the grade beside it once complete; before that the share of what is scored and how many columns are still open. */
+function Total({ s }: { s: SubjectScore }) {
+  if (s.passFail) {
+    return <p className="shrink-0 text-sm font-semibold">{s.passFail.passed ? "ผ่าน" : "ไม่ผ่าน"}</p>;
+  }
+  if (s.items.length === 0) return <p className="shrink-0 text-xs text-muted-foreground">ยังไม่มีคะแนน</p>;
+  return (
+    <div className="shrink-0 text-right">
+      <p className="flex items-baseline justify-end gap-2">
+        {s.grade && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">เกรด {s.grade}</span>}
+        <span className="text-lg font-semibold tabular-nums">
+          {round(s.total)} <span className="text-xs font-normal text-muted-foreground">/ {s.max}</span>
+        </span>
+      </p>
+      {s.missing > 0 && (
+        <p className="text-[11px] text-muted-foreground">
+          {s.scoredPct !== null && `จากที่ตรวจแล้ว ${s.scoredPct}% · `}ยังไม่ครบ {s.missing} ช่อง
+        </p>
+      )}
+    </div>
+  );
+}
+
+type Row = (i: Item) => ReactNode;
 
 /** Scored columns first, empty ones muted below. */
-function sorted(items: MyAssignment[], has: (id: string) => boolean) {
+function sorted(items: Item[], has: (id: string) => boolean) {
   return [...items].sort((a, b) => Number(has(b.id)) - Number(has(a.id)));
 }
 
-function Group({ title, items, has, row }: { title: string; items: MyAssignment[]; has: (id: string) => boolean; row: Row }) {
+function Group({ title, items, has, row }: { title: string; items: Item[]; has: (id: string) => boolean; row: Row }) {
   if (items.length === 0) return null;
   return (
     <div>
@@ -140,7 +145,7 @@ function PracticeGroup({
   scores,
   row,
 }: {
-  items: MyAssignment[];
+  items: Item[];
   scores: Map<string, { score: number; feedback: string | null }>;
   row: Row;
 }) {
@@ -170,7 +175,7 @@ function ItemRow({
   score,
   subject,
 }: {
-  item: MyAssignment;
+  item: Item;
   score: { score: number; feedback: string | null } | undefined;
   subject: { name: string; code: string };
 }) {
