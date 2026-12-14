@@ -58,6 +58,8 @@ import PricetagOutline from "react-ionicons/lib/PricetagOutline";
 import UnlinkOutline from "react-ionicons/lib/UnlinkOutline";
 import SquareOutline from "react-ionicons/lib/SquareOutline";
 import MicOutline from "react-ionicons/lib/MicOutline";
+import GiftOutline from "react-ionicons/lib/GiftOutline";
+import GiftFill from "react-ionicons/lib/Gift";
 import PrintOutline from "react-ionicons/lib/PrintOutline";
 import RestaurantOutline from "react-ionicons/lib/RestaurantOutline";
 import EllipsisHorizontal from "react-ionicons/lib/EllipsisHorizontal";
@@ -286,6 +288,7 @@ export const PricetagIcon = wrap(PricetagOutline);
 export const UnlinkIcon = wrap(UnlinkOutline);
 export const SquareIcon = wrap(SquareOutline);
 export const MicIcon = wrap(MicOutline);
+export const GiftIcon = wrap(GiftOutline);
 export const RestaurantIcon = wrap(RestaurantOutline);
 export const MoreIcon = wrap(EllipsisHorizontal);
 
@@ -320,6 +323,7 @@ export const FILLED_ICON = new Map<unknown, unknown>([
   [CheckmarkCircleIcon, wrap(CheckmarkCircleFill)],
   [CheckboxOutlineIcon, wrap(Checkbox)],
   [RibbonIcon, wrap(RibbonFill)],
+  [GiftIcon, wrap(GiftFill)],
   [WatchIcon, wrap(WatchFill)],
   [AirplaneIcon, wrap(AirplaneFill)],
   [BriefcaseIcon, wrap(BriefcaseFill)],
