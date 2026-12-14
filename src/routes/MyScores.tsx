@@ -1,6 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronDown, ChevronForward } from "@/components/icons";
+import {
+  BookIcon,
+  BriefcaseIcon,
+  ChevronDown,
+  ChevronForward,
+  FlaskIcon,
+  FormulaIcon,
+  GlobeIcon,
+  LanguageIcon,
+  PaletteIcon,
+  PeopleIcon,
+  SportIcon,
+} from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { useMyScores } from "@/hooks/useAssignments";
@@ -89,7 +101,7 @@ function ScoreList({ student }: { student: Student }) {
   const dup = new Set(subjects.filter((s, _, all) => all.some((o) => o !== s && o.code === s.code)).map((s) => s.code));
   const row = (s: SubjectScore) => <SubjectRow key={s.id} s={s} showTerm={dup.has(s.code)} />;
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
       {done.length > 0 && <Section title={`มีคะแนนแล้ว ${done.length}`}>{done.map(row)}</Section>}
       {(waiting.length > 0 || empty.length > 0) && (
         <Section title={`รอคะแนน ${waiting.length + empty.length}`}>
@@ -97,7 +109,7 @@ function ScoreList({ student }: { student: Student }) {
           {empty.length > 0 && (
             <li>
               <details className="group">
-                <summary className="tappable flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-100 active:bg-muted [&::-webkit-details-marker]:hidden">
+                <summary className={cn("flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-150 active:bg-muted active:duration-0 [&::-webkit-details-marker]:hidden", ROW_FOCUS)}>
                   <span className="min-w-0 flex-1">{`${waiting.length > 0 ? "อีก " : ""}${empty.length} วิชายังไม่มีรายการคะแนน`}</span>
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-open:rotate-180" />
                 </summary>
@@ -111,6 +123,11 @@ function ScoreList({ student }: { student: Student }) {
   );
 }
 
+// List rows highlight the instant the finger lands (active:duration-0) and fade on release, like a native list row; `touch-manipulation` drops the tap delay.
+// No .tappable scale: a row shrinking inside its rounded list looks broken. Keyboard focus is an inset ring, which the
+// list's rounded edge clips cleanly; a tap or click shows no ring.
+const ROW_FOCUS = "touch-manipulation outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
+
 const hasResult = (s: SubjectScore) => s.passFail !== null || s.scored > 0 || s.grade !== null;
 
 /** One inset-grouped list: a single rounded surface, hairline dividers between rows. */
@@ -123,20 +140,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// Thai subject codes start with the learning area's letter (ท ภาษาไทย, ค คณิต, ว วิทย์ ...). The tile carries that letter in the same
-// gradient palette as the student home tiles, so colour tells the area at a glance instead of decorating.
-const AREA_TILE: Record<string, string> = {
-  ท: "linear-gradient(160deg,#ff7a7a,#ff3b30)",
-  ค: "linear-gradient(160deg,#5ac8fa,#007aff)",
-  ว: "linear-gradient(160deg,#6ee08a,#34c759)",
-  ส: "linear-gradient(160deg,#ffb84d,#ff9500)",
-  พ: "linear-gradient(160deg,#5de0b8,#30b0a0)",
-  ศ: "linear-gradient(160deg,#d58bff,#af52de)",
-  ง: "linear-gradient(160deg,#b08f6e,#8e6e53)",
-  อ: "linear-gradient(160deg,#ff8aa8,#ff2d55)",
-  ต: "linear-gradient(160deg,#a78bfa,#7c3aed)",
+// Thai subject codes start with the learning area's letter (ท ภาษาไทย, ค คณิต, ว วิทย์ ...). The tile shows that area's icon (the same icons as the
+// subject pages) on a gradient from the same palette as the student home tiles, so colour and picture both tell the area at a glance.
+const AREA_TILE: Record<string, { icon: typeof BookIcon; bg: string }> = {
+  ท: { icon: BookIcon, bg: "linear-gradient(160deg,#ff7a7a,#ff3b30)" },
+  ค: { icon: FormulaIcon, bg: "linear-gradient(160deg,#5ac8fa,#007aff)" },
+  ว: { icon: FlaskIcon, bg: "linear-gradient(160deg,#6ee08a,#34c759)" },
+  ส: { icon: GlobeIcon, bg: "linear-gradient(160deg,#ffb84d,#ff9500)" },
+  พ: { icon: SportIcon, bg: "linear-gradient(160deg,#5de0b8,#30b0a0)" },
+  ศ: { icon: PaletteIcon, bg: "linear-gradient(160deg,#d58bff,#af52de)" },
+  ง: { icon: BriefcaseIcon, bg: "linear-gradient(160deg,#b08f6e,#8e6e53)" },
+  อ: { icon: LanguageIcon, bg: "linear-gradient(160deg,#ff8aa8,#ff2d55)" },
+  ต: { icon: LanguageIcon, bg: "linear-gradient(160deg,#a78bfa,#7c3aed)" },
 };
-const FALLBACK_TILE = "linear-gradient(160deg,#a8a8b0,#6e6e78)";
+const FALLBACK_TILE = { icon: PeopleIcon, bg: "linear-gradient(160deg,#a8a8b0,#6e6e78)" }; // กิจกรรมพัฒนาผู้เรียน (ก) and anything unknown
 
 /** A passing grade reads green / blue; 0, ร and มส stay warning. Only complete subjects have a grade, so a partial total is never coloured as good or bad. */
 function gradeTone(grade: string) {
@@ -150,6 +167,7 @@ type Item = SubjectScore["items"][number];
 
 function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
   const dim = !hasResult(s); // still waiting on the teacher: the colour steps back
+  const area = AREA_TILE[s.code[0] ?? ""] ?? FALLBACK_TILE;
   const [open, setOpen] = useState(false);
   const has = (id: string) => s.scores.has(id);
   const exams = s.items.filter((i) => i.kind === "exam");
@@ -160,10 +178,10 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
     <>
       <span
         aria-hidden
-        className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-base font-semibold text-white shadow-sm", dim && "opacity-45")}
-        style={{ background: AREA_TILE[s.code[0] ?? ""] ?? FALLBACK_TILE }}
+        className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm", dim && "opacity-45")}
+        style={{ background: area.bg }}
       >
-        {s.code[0]}
+        <area.icon className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium leading-snug">{s.name}</p>
@@ -188,7 +206,7 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         // Feedback on press-down, instantly: the row highlights like a native list row.
-        className="tappable flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-100 active:bg-muted"
+        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 active:bg-muted active:duration-0", ROW_FOCUS)}
       >
         {body}
         <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground/60" />
