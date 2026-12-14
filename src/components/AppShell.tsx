@@ -676,6 +676,10 @@ function AppShellInner() {
       (!t.orgWideOrParentOnly || (profile && (isOrgWide(profile.roles) || profile.roles.includes("parent")))) &&
       (!t.cardIssueOnly || (profile && canIssueBarcode(profile.roles))) &&
       (!t.cardTopupOnly || (profile && (isOrgWide(profile.roles) || profile.roles.includes("cashier") || profile.roles.includes("parent")))) &&
+      // A staff (ธุรการ)-only account doesn't use the teaching or exam sections.
+      (!profile || !profile.roles.every((r) => r === "staff") || (!["การสอนและห้องเรียน", "สอบและแบบฝึกหัด", "เกม", "เครื่องมือ"].includes(t.section))) &&
+      // ...and of งานวิชาการ only curriculum, enrollment and the events calendar.
+      (!profile || !profile.roles.every((r) => r === "staff") || t.section !== "งานวิชาการ" || ["/curriculum", "/enrollment", "/academic-events"].includes(t.to)) &&
       // A cashier-only account sees nothing but the POS screen.
       (!profile || !isCashierOnly(profile.roles) || t.to === "/card-topup") &&
       (!t.hideFromStudent || !profile || !profile.roles.includes("student")) &&

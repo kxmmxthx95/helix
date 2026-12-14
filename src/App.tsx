@@ -46,7 +46,7 @@ const TeachingPlan = lazy(() => import("@/routes/TeachingPlan").then((m) => ({ d
 const TeachingPlanCalendar = lazy(() => import("@/routes/TeachingPlanCalendar").then((m) => ({ default: m.TeachingPlanCalendar })));
 const Timetable = lazy(() => import("@/routes/Timetable").then((m) => ({ default: m.Timetable })));
 const TimeTracking = lazy(() => import("@/routes/TimeTracking").then((m) => ({ default: m.TimeTracking })));
-import { canUsePos, isCashierOnly, POS_DENIED_KEY } from "@/lib/roles";
+import { canUsePos, POS_DENIED_KEY } from "@/lib/roles";
 const CardTopupForm = lazy(() => import("@/routes/CardTopupForm").then((m) => ({ default: m.CardTopupForm })));
 const StudentCards = lazy(() => import("@/routes/StudentCards").then((m) => ({ default: m.StudentCards })));
 const Tuition = lazy(() => import("@/routes/Tuition").then((m) => ({ default: m.Tuition })));
@@ -110,7 +110,7 @@ function Gate() {
   return (
     <Routes>
       <Route element={isStudent ? <GameShell /> : <AppShell />}>
-        <Route index element={isStudent ? <GameHud /> : isCashierOnly(profile?.roles ?? []) ? <Navigate to="/card-topup" replace /> : <Dashboard />} />
+        <Route index element={isStudent ? <GameHud /> : <Dashboard />} />
         <Route path="users" element={<Users />} />
         <Route path="roster" element={<Roster />} />
         <Route path="classrooms" element={<Classrooms />} />
