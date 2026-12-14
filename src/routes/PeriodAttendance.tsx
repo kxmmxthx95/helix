@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronBack } from "@/components/icons";
+import { ChevronBack, ChevronForward } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { AttendanceMonthView } from "@/routes/Dashboard";
 import { Avatar, Card, EmptyState, Input, Select, Skeleton, Spinner } from "@/components/ui";
@@ -177,7 +177,7 @@ function PeriodCheckInPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       {academic && !openGroup && (
-        <div role="tablist" className={cn("grid border-b border-border", isTeacher ? "grid-cols-2" : "grid-cols-1")}>
+        <div role="tablist" className={cn("grid gap-1 rounded-xl bg-muted p-1", isTeacher ? "grid-cols-2" : "grid-cols-1")}>
           {(
             [
               ...(isTeacher ? ([["mine", "ของฉัน"]] as const) : []),
@@ -191,8 +191,8 @@ function PeriodCheckInPanel({
               aria-selected={tab === k}
               onClick={() => setTab(k)}
               className={cn(
-                "-mb-px h-11 border-b-2 text-sm font-medium",
-                tab === k ? "border-foreground text-foreground" : "border-transparent text-muted-foreground",
+                "tappable h-9 rounded-lg text-sm font-semibold transition-[background-color,color,box-shadow] duration-200",
+                tab === k ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:text-foreground",
               )}
             >
               {l}
@@ -261,25 +261,41 @@ function PeriodCheckInPanel({
           onBack={() => setOpenEntryId(null)}
         />
       ) : (
-        <div className="grid content-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {cards.map(({ g, subject }) => {
-            const e = g[0]!;
-            const classroom = classroomOf(e.teaching_assignment.classroom_id);
-            return (
-              <button key={e.teaching_assignment_id} type="button" onClick={() => setOpenEntryId(e.id)} className="text-left">
-                <Card className="flex h-full flex-col gap-1 transition-colors hover:bg-muted/50">
-                  <span className="text-xs text-muted-foreground">{subject?.code ?? "—"}</span>
-                  <span className="truncate text-base font-semibold">{subject?.name_th ?? "—"}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {gradeLevelName(e.teaching_assignment.classroom_id)} · {classroom?.name ?? "—"}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {overview ? teacherName(e.teaching_assignment.teacher_id) : (department?.name ?? "—")}
-                  </span>
-                </Card>
-              </button>
-            );
-          })}
+        <div className="flex min-h-0 flex-col gap-3">
+          <p className="px-1 text-sm tabular-nums text-muted-foreground">{cards.length} รายวิชา</p>
+          <div className="grid content-start gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {cards.map(({ g, subject }) => {
+              const e = g[0]!;
+              const classroom = classroomOf(e.teaching_assignment.classroom_id);
+              return (
+                <button
+                  key={e.teaching_assignment_id}
+                  type="button"
+                  onClick={() => setOpenEntryId(e.id)}
+                  className="tappable group min-w-0 rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <Card className="flex h-full flex-col gap-3 rounded-2xl p-5 shadow-card transition-shadow duration-200 group-hover:shadow-md">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-xs font-medium tabular-nums tracking-wide text-muted-foreground">{subject?.code ?? "—"}</span>
+                      <ChevronForward className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    </div>
+                    <p className="line-clamp-2 text-[17px] font-semibold leading-snug tracking-[-0.01em]">{subject?.name_th ?? "—"}</p>
+                    <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
+                        {gradeLevelName(e.teaching_assignment.classroom_id)}
+                      </span>
+                      <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground/80">
+                        ห้อง {classroom?.name ?? "—"}
+                      </span>
+                    </div>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {overview ? teacherName(e.teaching_assignment.teacher_id) : (department?.name ?? "—")}
+                    </p>
+                  </Card>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
