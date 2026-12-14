@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronDown } from "@/components/icons";
+import { ChevronForward } from "@/components/icons";
+import { Sheet } from "@/components/Sheet";
 import { Card, EmptyState, Skeleton } from "@/components/ui";
 import { useMyScores } from "@/hooks/useAssignments";
 import type { SubjectScore } from "@/lib/myScores";
@@ -80,6 +81,7 @@ const round = (n: number) => Math.round(n * 100) / 100;
 type Item = SubjectScore["items"][number];
 
 function SubjectCard({ s }: { s: SubjectScore }) {
+  const [open, setOpen] = useState(false);
   const has = (id: string) => s.scores.has(id);
   const exams = s.items.filter((i) => i.kind === "exam");
   const practice = s.items.filter((i) => s.practiceIds.has(i.id));
@@ -94,22 +96,29 @@ function SubjectCard({ s }: { s: SubjectScore }) {
       <Total s={s} />
     </div>
   );
-  // The card shows the total; tapping it opens the columns. A subject with nothing to list (pass/fail, no columns yet) is just the header.
+  // The card shows the total; tapping it opens the columns in a Sheet (drawer). A subject with nothing to list (pass/fail, no columns yet) is just the header.
   if (s.items.length === 0) return <Card>{head}</Card>;
   return (
-    <Card className="p-0">
-      <details className="group">
-        <summary className="tappable flex cursor-pointer list-none items-center gap-2 p-4 transition-transform duration-150 active:scale-[0.99] [&::-webkit-details-marker]:hidden">
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className="tappable block w-full text-left transition-transform duration-150 active:scale-[0.98]"
+      >
+        <Card className="flex items-center gap-2">
           <div className="min-w-0 flex-1">{head}</div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180" />
-        </summary>
-        <div className="space-y-2 px-4 pb-4">
+          <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground" />
+        </Card>
+      </button>
+      <Sheet open={open} onOpenChange={setOpen} title={s.name} description={s.code} headerEnd={<Total s={s} />}>
+        <div className="space-y-2">
           <Group title="สอบ" items={exams} has={has} row={row} />
           <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
           {practice.length > 0 && <PracticeGroup items={practice} scores={s.scores} row={row} />}
         </div>
-      </details>
-    </Card>
+      </Sheet>
+    </>
   );
 }
 
