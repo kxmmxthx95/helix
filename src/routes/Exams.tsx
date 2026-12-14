@@ -22,7 +22,8 @@ import { useMyExamSeats, useSeatTemplates, useSessionRoomIds, useSessionRooms, u
 import { GlyphTile, IconTile } from "@/components/IconTile";
 import { Sheet, usePhone } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, PageSpinner, Select, Switch } from "@/components/ui";
+import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, PageSpinner, Pagination, Select, Switch } from "@/components/ui";
+import { usePagination } from "@/hooks/usePagination";
 import { useMyChildren } from "@/hooks/useAttendance";
 import { avatarUrl } from "@/hooks/useAvatar";
 import { useProfilesByIds } from "@/hooks/usePractice";
@@ -319,7 +320,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
           </div>
           <div className="shrink-0">{seatBadge(s)}</div>
         </div>
-        <ul className="mt-3 divide-y divide-border border-y border-border">
+        <ul className="mt-3">
           {sets.map((x) => {
             const subject = subjectById.get(x.subject_id);
             const room = roomOfSet(x.topic_set_id);
@@ -349,6 +350,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
   };
   const scheduled = shown.slice().sort((a, b) => a.opens_at!.localeCompare(b.opens_at!));
   const clashingIds = roomClashes(scheduled, roomIdsOf);
+  const { page, setPage, pageCount, pageRows } = usePagination(scheduled, [scope, when, fGrade, fRoom, query]);
   // Every scheduled round in scope (not just the filtered ones): the print drawer has its own day/grade/room choices.
   const printItems: ScheduleItem[] = sessions
     .filter((s) => !!s.opens_at)
@@ -438,7 +440,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
                 </tr>
               </thead>
               <tbody>
-                {scheduled.map((s) => (
+                {pageRows.map((s) => (
                   <tr key={s.id} onClick={() => setEditing(s)} className="h-12 cursor-pointer border-t border-border first:border-t-0">
                     <td className="whitespace-nowrap px-4 py-2">
                       <div>{s.opens_at ? new Date(s.opens_at).toLocaleDateString("th-TH", { dateStyle: "medium" }) : <span className="text-muted-foreground">ยังไม่กำหนด</span>}</div>
@@ -471,6 +473,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
               </tbody>
             </table>
           </div>
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} />
         </div>
       ) : mode === "rooms" ? (
         <RoomsView
@@ -486,7 +489,8 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
         />
       ) : (
         <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto">
-          {scheduled.map((s) => row(s))}
+          {pageRows.map((s) => row(s))}
+          <Pagination page={page} pageCount={pageCount} onChange={setPage} />
         </div>
       )}
       {editing && <SeatingSheet session={sessions.find((x) => x.id === editing.id) ?? editing} onClose={() => setEditing(null)} />}
