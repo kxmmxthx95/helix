@@ -142,6 +142,8 @@ function IconSquare({ icon: I, color, className, glyph = "h-7 w-7" }: { icon: Ic
 /* ---------- Home ---------- */
 
 /** Student home: gradient hero (next due work), stat cards, icon menu, due-work and subject carousels. */
+const MENU_GROUPS = ["เรียน", "เช็คชื่อและลา", "เกม", "ของฉัน"];
+
 export function GameHud() {
   const { profile, myStudent } = useAuth();
   const navigate = useNavigate();
@@ -207,25 +209,25 @@ export function GameHud() {
     behaviorStart: STARTING_SCORE,
   });
 
-  const menu: { label: string; icon: Icon; color: string; onClick: () => void; badge?: number }[] = [
-    { label: "งาน", icon: ClipboardIcon, color: "linear-gradient(160deg,#ff7a7a,#ff3b30)", onClick: () => navigate("/assignments"), badge: pending },
-    { label: "สอบ", icon: DocumentTextIcon, color: "linear-gradient(160deg,#ffb84d,#ff9500)", onClick: () => navigate("/exams") },
-    { label: "ตารางเรียน", icon: TimetableIcon, color: "linear-gradient(160deg,#5ac8fa,#007aff)", onClick: () => setPanel("timetable") },
-    { label: "ผังการเรียน", icon: ListIcon, color: "linear-gradient(160deg,#ff9f7a,#ff6a3d)", onClick: () => navigate("/my-curriculum") },
-    { label: "แบบฝึกหัด", icon: BookIcon, color: "linear-gradient(160deg,#6ee08a,#34c759)", onClick: () => navigate("/practice") },
-    { label: "เอแมท", icon: AppsIcon, color: "linear-gradient(160deg,#a78bfa,#7c3aed)", onClick: () => navigate("/games/amath") },
-    { label: "UNO", icon: LayersIcon, color: "linear-gradient(160deg,#ff7a7a,#e11d48)", onClick: () => navigate("/games/uno") },
-    { label: "หมากฮอส", icon: SquareIcon, color: "linear-gradient(160deg,#8d6e63,#4e342e)", onClick: () => navigate("/games/hos") },
-    { label: "หมากรุกไทย", icon: ShieldIcon, color: "linear-gradient(160deg,#c026d3,#4c1d95)", onClick: () => navigate("/games/makruk") },
-    { label: "ปฏิทิน", icon: CalendarIcon, color: "linear-gradient(160deg,#ff8aa8,#ff2d55)", onClick: () => navigate("/academic-events") },
-    { label: "ใบลา", icon: AirplaneIcon, color: "linear-gradient(160deg,#6dd5e6,#32ade6)", onClick: () => setPanel("leave") },
-    { label: "ออกนอก", icon: LogOut, color: "linear-gradient(160deg,#b4b4bc,#737373)", onClick: () => setPanel("exit") },
-    { label: "เช็คชื่อเข้าแถว", icon: CheckmarkCircleIcon, color: "linear-gradient(160deg,#5de0b8,#30b0a0)", onClick: () => setPanel("attendance") },
-    { label: "เข้าเรียน", icon: CheckboxIcon, color: "linear-gradient(160deg,#4fc3f7,#1e88a8)", onClick: () => setPanel("period") },
-    { label: "พฤติกรรม", icon: RibbonIcon, color: "linear-gradient(160deg,#ffd45e,#ffcc00)", onClick: () => setPanel("behavior") },
-    { label: "บัตรเติมเงิน", icon: PricetagIcon, color: "linear-gradient(160deg,#d58bff,#af52de)", onClick: () => navigate("/card-topup") },
-    { label: "กระเป๋า", icon: BriefcaseIcon, color: "linear-gradient(160deg,#b08f6e,#8e6e53)", onClick: () => setPanel("bag") },
-    { label: "โปรไฟล์", icon: ProfileIcon, color: "linear-gradient(160deg,#a8a8b0,#6e6e78)", onClick: () => navigate("/profile") },
+  const menu: { label: string; group: string; icon: Icon; color: string; onClick: () => void; badge?: number }[] = [
+    { label: "งาน", group: "เรียน", icon: ClipboardIcon, color: "linear-gradient(160deg,#ff7a7a,#ff3b30)", onClick: () => navigate("/assignments"), badge: pending },
+    { label: "สอบ", group: "เรียน", icon: DocumentTextIcon, color: "linear-gradient(160deg,#ffb84d,#ff9500)", onClick: () => navigate("/exams") },
+    { label: "ตารางเรียน", group: "เรียน", icon: TimetableIcon, color: "linear-gradient(160deg,#5ac8fa,#007aff)", onClick: () => setPanel("timetable") },
+    { label: "ผังการเรียน", group: "เรียน", icon: ListIcon, color: "linear-gradient(160deg,#ff9f7a,#ff6a3d)", onClick: () => navigate("/my-curriculum") },
+    { label: "แบบฝึกหัด", group: "เรียน", icon: BookIcon, color: "linear-gradient(160deg,#6ee08a,#34c759)", onClick: () => navigate("/practice") },
+    { label: "เอแมท", group: "เกม", icon: AppsIcon, color: "linear-gradient(160deg,#a78bfa,#7c3aed)", onClick: () => navigate("/games/amath") },
+    { label: "UNO", group: "เกม", icon: LayersIcon, color: "linear-gradient(160deg,#ff7a7a,#e11d48)", onClick: () => navigate("/games/uno") },
+    { label: "หมากฮอส", group: "เกม", icon: SquareIcon, color: "linear-gradient(160deg,#8d6e63,#4e342e)", onClick: () => navigate("/games/hos") },
+    { label: "หมากรุกไทย", group: "เกม", icon: ShieldIcon, color: "linear-gradient(160deg,#c026d3,#4c1d95)", onClick: () => navigate("/games/makruk") },
+    { label: "ปฏิทิน", group: "เรียน", icon: CalendarIcon, color: "linear-gradient(160deg,#ff8aa8,#ff2d55)", onClick: () => navigate("/academic-events") },
+    { label: "ใบลา", group: "เช็คชื่อและลา", icon: AirplaneIcon, color: "linear-gradient(160deg,#6dd5e6,#32ade6)", onClick: () => setPanel("leave") },
+    { label: "ออกนอก", group: "เช็คชื่อและลา", icon: LogOut, color: "linear-gradient(160deg,#b4b4bc,#737373)", onClick: () => setPanel("exit") },
+    { label: "เช็คชื่อเข้าแถว", group: "เช็คชื่อและลา", icon: CheckmarkCircleIcon, color: "linear-gradient(160deg,#5de0b8,#30b0a0)", onClick: () => setPanel("attendance") },
+    { label: "เข้าเรียน", group: "เช็คชื่อและลา", icon: CheckboxIcon, color: "linear-gradient(160deg,#4fc3f7,#1e88a8)", onClick: () => setPanel("period") },
+    { label: "พฤติกรรม", group: "ของฉัน", icon: RibbonIcon, color: "linear-gradient(160deg,#ffd45e,#ffcc00)", onClick: () => setPanel("behavior") },
+    { label: "บัตรเติมเงิน", group: "ของฉัน", icon: PricetagIcon, color: "linear-gradient(160deg,#d58bff,#af52de)", onClick: () => navigate("/card-topup") },
+    { label: "กระเป๋า", group: "ของฉัน", icon: BriefcaseIcon, color: "linear-gradient(160deg,#b08f6e,#8e6e53)", onClick: () => setPanel("bag") },
+    { label: "โปรไฟล์", group: "ของฉัน", icon: ProfileIcon, color: "linear-gradient(160deg,#a8a8b0,#6e6e78)", onClick: () => navigate("/profile") },
   ];
 
   const shownSubjects = islands.filter((i) => {
@@ -290,14 +292,16 @@ export function GameHud() {
             </button>
           </div>
           <div className="px-4 pb-4 sm:px-6 sm:pb-5">
-            <button type="button" aria-label="ดูรูปโปรไฟล์ขนาดใหญ่" onClick={() => setAvatarOpen(true)} className={cn("relative z-10 -mt-10 block rounded-full sm:-mt-12", FOCUS)}>
+            <button type="button" aria-label="ดูรูปโปรไฟล์ขนาดใหญ่" onClick={() => setAvatarOpen(true)} className={cn("relative z-10 -mt-10 block h-20 w-20 rounded-full sm:-mt-12 sm:h-24 sm:w-24", FOCUS)}>
               {profile && <Avatar name={profileFullName(profile)} src={avatarUrl(profile)} className="h-20 w-20 text-3xl ring-4 ring-card sm:h-24 sm:w-24" />}
             </button>
-            <h1 className="mt-3 truncate font-heading text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+            <h1 className="mt-3 min-h-8 truncate font-heading text-2xl font-bold tracking-[-0.02em] sm:min-h-9 sm:text-3xl">
               {myStudent ? `${myStudent.first_name} ${myStudent.last_name}` : profile ? profileFullName(profile) : ""}
             </h1>
+            {/* min-h-9 = the dl's height (text-xs 16px + text-sm 20px): myStudent loads after profile, so reserve the row. */}
+            <div className="mt-3 min-h-9">
             {myStudent && (
-              <dl className="mt-3 grid grid-cols-3 gap-3 text-sm">
+              <dl className="grid grid-cols-3 gap-3 text-sm">
                 {[
                   ["เลขประจำตัว", myStudent.student_code],
                   ["แผนก", departments.find((d) => d.id === myStudent.department_id)?.name ?? "-"],
@@ -310,34 +314,40 @@ export function GameHud() {
                 ))}
               </dl>
             )}
+            </div>
           </div>
         </header>
 
         <div className="mt-4">
           <div className="min-w-0">
-            {/* ===== App-icon menu ===== */}
-            <nav aria-label="เมนูลัด" className="mt-6 rounded-[22px] bg-card px-2 py-4 ">
-              <ul className="grid grid-cols-4 gap-y-4 lg:grid-cols-6">
-                {menu.map((m) => (
-                  <li key={m.label} className="flex justify-center">
-                    <button
-                      type="button"
-                      onClick={m.onClick}
-                      className={cn("group flex w-[4.75rem] flex-col items-center gap-1.5 rounded-xl py-0.5", FOCUS)}
-                    >
-                      <span className="relative">
-                        <IconSquare icon={m.icon} color={m.color} className="h-14 w-14 transition-transform group-active:scale-90" />
-                        {!!m.badge && (
-                          <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-destructive px-1 text-center text-[12px] font-semibold leading-5 text-white ring-2 ring-card">
-                            {m.badge > 99 ? "99+" : m.badge}
+            {/* ===== App-icon menu, grouped by purpose ===== */}
+            <nav aria-label="เมนูลัด" className="mt-6 space-y-5">
+              {MENU_GROUPS.map((group) => (
+                <section key={group} aria-label={group}>
+                  <h2 className="mb-2 px-3 text-[13px] font-semibold text-muted-foreground">{group}</h2>
+                  <ul className="grid grid-cols-4 gap-y-4 rounded-[22px] bg-card px-2 py-4 shadow-card lg:grid-cols-6">
+                    {menu.filter((m) => m.group === group).map((m) => (
+                      <li key={m.label} className="flex justify-center">
+                        <button
+                          type="button"
+                          onClick={m.onClick}
+                          className={cn("group flex w-[4.75rem] touch-manipulation flex-col items-center gap-1.5 rounded-xl py-0.5 [-webkit-tap-highlight-color:transparent]", FOCUS)}
+                        >
+                          <span className="relative transition-transform duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] group-active:scale-[0.94] motion-reduce:transition-none motion-reduce:group-active:scale-100">
+                            <IconSquare icon={m.icon} color={m.color} className="h-14 w-14" />
+                            {!!m.badge && (
+                              <span className="absolute -right-1.5 -top-1.5 min-w-[1.25rem] rounded-full bg-destructive px-1 text-center text-[12px] font-semibold leading-5 text-white ring-2 ring-card">
+                                {m.badge > 99 ? "99+" : m.badge}
+                              </span>
+                            )}
                           </span>
-                        )}
-                      </span>
-                      <span className="w-full truncate text-center text-[12px] leading-4 text-foreground">{m.label}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+                          <span className="w-full truncate text-center text-[12px] leading-4 text-foreground">{m.label}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
             </nav>
           </div>
         </div>
