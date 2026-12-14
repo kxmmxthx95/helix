@@ -989,7 +989,7 @@ function TeacherExams({ teacherId, canSeeAll }: { teacherId: string | null; canS
                         {(questionCounts?.get(s.id) ?? 0) > 0 ? (
                           <span className="font-medium text-success">{questionCounts?.get(s.id)} ข้อ</span>
                         ) : (
-                          <span className="text-muted-foreground">ยังไม่มี</span>
+                          <span className="inline-flex items-center gap-1 text-warning"><AlertTriangle className="h-3.5 w-3.5 shrink-0" />ยังไม่มี</span>
                         )}
                       </td>
                       <td className="px-4 py-0">
