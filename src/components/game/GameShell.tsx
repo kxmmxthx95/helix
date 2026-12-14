@@ -176,7 +176,7 @@ function GameShellInner() {
           className={cn(
             "z-20 shrink-0 border-b-[0.5px] pt-safe transition-colors duration-200",
             isHome ? "relative lg:hidden" : "relative",
-            scrolled ? "pointer-events-auto border-border bg-card/80 backdrop-blur-xl backdrop-saturate-150" : xmas ? "border-transparent bg-transparent" : "border-transparent bg-background lg:border-border",
+            scrolled ? cn("pointer-events-auto bg-card/80 backdrop-blur-xl backdrop-saturate-150", xmas ? "border-transparent [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" : "border-border") : xmas ? "border-transparent bg-transparent" : "border-transparent bg-background lg:border-border",
           )}
         >
           <div className="relative flex h-12 items-center justify-center px-shell">
