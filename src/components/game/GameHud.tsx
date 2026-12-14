@@ -244,7 +244,7 @@ export function GameHud() {
   const focusIsland = () => navigate("/assignments");
 
   return (
-    <div className={cn("pb-8", xmas && "xmas-home min-h-full")}>
+    <div className={"pb-8"}>
       {xmas && <XmasSnow />}
       <div className="mx-auto max-w-5xl px-4 lg:px-8">
         {/* ===== Profile card (same look as the teacher home) ===== */}
