@@ -1036,7 +1036,7 @@ export type PracticeAttempt = {
   question_order: string[];
   score: number | null;
   config_id: string | null; // set on a scored attempt (โหมดเก็บคะแนน); null = plain practice
-  max_score: number | null; // points of the drawn questions, scored attempts only
+  max_score: number | null; // points of the draw, set at start for scored attempts and at submit for plain practice
   expires_at: string | null; // deadline of a timed scored attempt (0010); null = no limit
   created_at: string;
   updated_at: string;
@@ -2227,7 +2227,7 @@ export type Database = {
       };
       submit_practice_attempt: {
         Args: { p_attempt_id: string };
-        Returns: void;
+        Returns: PracticeAttempt;
       };
       practice_score_save: {
         Args: { p_id?: string | null; p_assignment_id: string; p_set_id: string; p_question_count: number; p_opens_at: string | null; p_closes_at: string | null; p_attempts_per_day: number; p_pass_pct: number; p_max_score: number; p_duration_minutes: number | null };

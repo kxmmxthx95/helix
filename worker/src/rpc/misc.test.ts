@@ -72,7 +72,7 @@ describe("practice exam", () => {
     ins("exam_question_choices", { id: "ok", question_id: "q1", label: "A", position: 1, is_correct: 1 });
     ins("exam_question_choices", { id: "no", question_id: "q1", label: "B", position: 2, is_correct: 0 });
     ins("practice_sets", { id: "ps", subject_id: "sb" });
-    ins("practice_attempts", { id: "pa", set_id: "ps", student_id: "s1" });
+    ins("practice_attempts", { id: "pa", set_id: "ps", student_id: "s1", question_order: '["q1","q2"]' });
   });
   it("answers are saved, graded and totalled; resubmitting an answer replaces it; submit closes the attempt", async () => {
     const a = await rpc("save_practice_answer", "stu", { p_attempt_id: "pa", p_question_id: "q1", p_choice_id: "ok", p_short_answer: null });
@@ -82,8 +82,15 @@ describe("practice exam", () => {
     await rpc("save_practice_answer", "stu", { p_attempt_id: "pa", p_question_id: "q1", p_choice_id: "no", p_short_answer: null });
     expect(rows("SELECT score FROM practice_attempts")[0]!.score).toBe(3);
     expect(await rpc("save_practice_answer", "head", { p_attempt_id: "pa", p_question_id: "q1", p_choice_id: "ok", p_short_answer: null })).toMatchObject({ ok: false, message: "attempt not found, not yours, or already submitted" });
-    expect((await rpc("submit_practice_attempt", "stu", { p_attempt_id: "pa" })).ok).toBe(true);
+    expect((await rpc("submit_practice_attempt", "stu", { p_attempt_id: "pa" })).data).toMatchObject({ status: "submitted", score: 3, max_score: 5 });
     expect(rows("SELECT status, submitted_at IS NOT NULL s FROM practice_attempts")).toEqual([{ status: "submitted", s: 1 }]);
     expect((await rpc("submit_practice_attempt", "stu", { p_attempt_id: "pa" })).ok).toBe(false);
+  });
+  it("grades a random draw against just its questions", async () => {
+    run("INSERT INTO practice_set_questions(set_id,question_id,position) VALUES ('ps','q1',1),('ps','q2',2)");
+    run(`UPDATE practice_attempts SET question_order = '["q1"]'`);
+    expect((await rpc("save_practice_answer", "stu", { p_attempt_id: "pa", p_question_id: "q2", p_short_answer: "Paris" })).ok).toBe(false);
+    await rpc("save_practice_answer", "stu", { p_attempt_id: "pa", p_question_id: "q1", p_choice_id: "ok" });
+    expect((await rpc("submit_practice_attempt", "stu", { p_attempt_id: "pa" })).data).toMatchObject({ score: 2, max_score: 2 });
   });
 });

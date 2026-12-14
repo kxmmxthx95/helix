@@ -68,33 +68,43 @@ export const misc: Record<string, Rpc> = {
   async save_practice_answer(c) {
     const attempt = s(c, "p_attempt_id"), question = s(c, "p_question_id");
     await finalizeExpired(c, { attemptId: attempt }); // answers after the deadline are refused: the try is closed with what it had
-    if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`, attempt, c.who.uid))) fail("attempt not found, not yours, or already submitted");
-    // a scored try only takes answers to its drawn questions (extra answers would add points)
-    if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND (config_id IS NULL OR EXISTS (SELECT 1 FROM json_each(question_order) WHERE value = ?))`, attempt, question))) fail("ข้อนี้ไม่อยู่ในรอบนี้");
-    const right = `CASE WHEN q.question_type = 'short_answer' THEN paa.short_answer IS NOT NULL AND lower(trim(paa.short_answer)) = lower(trim(q.correct_answer))
-                        ELSE EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = paa.choice_id AND c.question_id = paa.question_id AND c.is_correct) END`;
-    const [, , , rows] = await c.write([
-      { sql: `INSERT INTO practice_attempt_answers (attempt_id, question_id, choice_id, short_answer, answered_at) VALUES (?, ?, ?, ?, ${NOW})
-              ON CONFLICT (attempt_id, question_id) DO UPDATE SET choice_id = excluded.choice_id, short_answer = excluded.short_answer, answered_at = excluded.answered_at`,
+    const active = await c.one<{ config_id: string | null; drawn: number }>(
+      `SELECT config_id, EXISTS (SELECT 1 FROM json_each(question_order) WHERE value = ?) AS drawn
+         FROM practice_attempts WHERE id = ? AND status = 'in_progress' AND student_id IN (SELECT id FROM students WHERE profile_id = ?)`, question, attempt, c.who.uid);
+    if (!active) return fail("attempt not found, not yours, or already submitted");
+    if (!active.drawn) return fail("ข้อนี้ไม่อยู่ในรอบนี้");
+    // Check again inside the write batch: a submit or timeout may have won the race.
+    const [rows] = await c.write([
+      { sql: `INSERT INTO practice_attempt_answers (attempt_id, question_id, choice_id, short_answer, answered_at, is_correct, points_awarded)
+              SELECT ?1, ?2, ?3, ?4, ${NOW}, correct, CASE WHEN correct THEN points ELSE 0 END FROM (
+                SELECT q.points, CASE WHEN q.question_type = 'short_answer' THEN ?4 IS NOT NULL AND lower(trim(?4)) = lower(trim(q.correct_answer))
+                  ELSE EXISTS (SELECT 1 FROM exam_question_choices c WHERE c.id = ?3 AND c.question_id = q.id AND c.is_correct) END AS correct
+                FROM exam_questions q WHERE q.id = ?2
+              ) WHERE EXISTS (SELECT 1 FROM practice_attempts a LEFT JOIN practice_score_configs cfg ON cfg.id = a.config_id
+                WHERE a.id = ?1 AND a.status = 'in_progress' AND (COALESCE(a.expires_at, cfg.closes_at) IS NULL OR COALESCE(a.expires_at, cfg.closes_at) > ${NOW}))
+              ON CONFLICT (attempt_id, question_id) DO UPDATE SET choice_id = excluded.choice_id, short_answer = excluded.short_answer,
+                answered_at = excluded.answered_at, is_correct = excluded.is_correct, points_awarded = excluded.points_awarded RETURNING *`,
         params: [attempt, question, c.args.p_choice_id ?? null, c.args.p_short_answer ?? null] },
-      { sql: `UPDATE practice_attempt_answers AS paa SET is_correct = (${right}), points_awarded = CASE WHEN (${right}) THEN q.points ELSE 0 END
-              FROM exam_questions q WHERE paa.question_id = q.id AND paa.attempt_id = ? AND paa.question_id = ?`, params: [attempt, question] },
-      { sql: `UPDATE practice_attempts SET score = (SELECT COALESCE(SUM(points_awarded), 0) FROM practice_attempt_answers WHERE attempt_id = ?1), updated_at = ${NOW} WHERE id = ?1`, params: [attempt] },
-      { sql: `SELECT * FROM practice_attempt_answers WHERE attempt_id = ? AND question_id = ?`, params: [attempt, question] },
+      { sql: `UPDATE practice_attempts SET score = (SELECT COALESCE(SUM(points_awarded), 0) FROM practice_attempt_answers WHERE attempt_id = ?1), updated_at = ${NOW} WHERE id = ?1 AND status = 'in_progress'`, params: [attempt] },
     ]);
-    const row = toApiRow("practice_attempt_answers", rows![0]!);
-    // a scored attempt gives no per-question verdict (the client shows none either)
-    return (await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND config_id IS NOT NULL`, attempt)) ? { ...row, is_correct: null, points_awarded: null } : row;
+    if (!rows?.[0]) return fail("บันทึกคำตอบไม่ได้");
+    const row = toApiRow("practice_attempt_answers", rows[0]);
+    return active.config_id ? { ...row, is_correct: null, points_awarded: null } : row;
   },
 
   async submit_practice_attempt(c) {
     const attempt = s(c, "p_attempt_id");
-    if (!(await c.one(`SELECT 1 AS v FROM practice_attempts WHERE id = ? AND student_id IN (SELECT id FROM students WHERE profile_id = ?) AND status = 'in_progress'`, attempt, c.who.uid))) fail("attempt not found, not yours, or already submitted");
-    const cfg = await c.one<{ config_id: string | null; student_id: string }>(`SELECT config_id, student_id FROM practice_attempts WHERE id = ?`, attempt);
-    // scored attempt: the student's best share goes into the gradebook in the same transaction
-    const sync = cfg?.config_id ? await syncStatements(c, cfg.config_id, cfg.student_id) : [];
-    await c.write([{ sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = ${NOW}, updated_at = ${NOW} WHERE id = ?`, params: [attempt] }, ...sync]);
-    return null;
+    const cfg = await c.one<{ config_id: string | null; student_id: string }>(`SELECT config_id, student_id FROM practice_attempts WHERE id = ? AND student_id IN (SELECT id FROM students WHERE profile_id = ?) AND status = 'in_progress'`, attempt, c.who.uid);
+    if (!cfg) return fail("attempt not found, not yours, or already submitted");
+    // Scored attempts already have a frozen max. Plain practice uses only the drawn questions, including unanswered ones.
+    const sync = cfg.config_id ? await syncStatements(c, cfg.config_id, cfg.student_id) : [];
+    const [rows] = await c.write([{
+      sql: `UPDATE practice_attempts SET status = 'submitted', submitted_at = ${NOW}, updated_at = ${NOW},
+              max_score = COALESCE(max_score, (SELECT SUM(q.points) FROM json_each(practice_attempts.question_order) j JOIN exam_questions q ON q.id = j.value))
+            WHERE id = ? AND status = 'in_progress' RETURNING *`, params: [attempt],
+    }, ...sync]);
+    if (!rows?.[0]) return fail("already submitted");
+    return toApiRow("practice_attempts", rows[0]);
   },
 
   /** What a teacher has to roll-call on a date: homeroom (latest year) and the day's periods (latest year of their assignments). */

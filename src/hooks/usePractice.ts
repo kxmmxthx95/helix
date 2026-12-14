@@ -338,10 +338,14 @@ export function useStartPracticeAttempt() {
       /** Draw this many of the set's questions at random (the room's score config); omit for all. */
       drawCount?: number;
     }): Promise<PracticeAttempt> => {
-      const order = [...questionIds].sort(() => Math.random() - 0.5).slice(0, drawCount ?? questionIds.length);
+      const order = [...questionIds];
+      for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j]!, order[i]!];
+      }
       const { data: inserted, error } = await supabase
         .from("practice_attempts")
-        .insert({ set_id: setId, student_id: studentId, question_order: order })
+        .insert({ set_id: setId, student_id: studentId, question_order: order.slice(0, drawCount) })
         .select()
         .single();
       if (error) throw error;
@@ -389,19 +393,27 @@ export function useSavePracticeAnswer() {
         return next;
       });
     },
-    onSettled: (_data, _err, vars) => void qc.invalidateQueries({ queryKey: ["practice_attempt_answers", vars.attempt_id] }),
   });
 }
 
 export function useSubmitPracticeAttempt() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (attemptId: string) => {
-      const { error } = await supabase.rpc("submit_practice_attempt", { p_attempt_id: attemptId });
-      if (error) throw error;
+    mutationFn: async ({ attemptId, checkOnly }: { attemptId: string; checkOnly: boolean }): Promise<PracticeAttempt> => {
+      // With an unsaved edit, only check whether the server already closed the attempt.
+      if (!checkOnly) {
+        const { data } = await supabase.rpc("submit_practice_attempt", { p_attempt_id: attemptId });
+        if (data?.status === "submitted") return data;
+      }
+      // A deadline or a previous submit may have closed the attempt before this request.
+      const check = await supabase.from("practice_attempts").select("*").eq("id", attemptId).eq("status", "submitted").single();
+      if (check.error) throw check.error;
+      if (check.data.status !== "submitted") throw new Error("ยังไม่ได้ส่งคำตอบ");
+      return check.data;
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["practice_attempts"] });
+      void qc.invalidateQueries({ queryKey: ["practice_score", "mine"] });
       void qc.invalidateQueries({ queryKey: ["practice_sets", "home"] }); // the page's "ฝึกแล้ว" state
     },
   });

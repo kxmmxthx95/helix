@@ -79,6 +79,7 @@ import type {
   Student,
 } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
+import { serverNow } from "@/lib/serverClock";
 
 import { DIFFICULTY_BADGE_CLASS, DIFFICULTY_LABEL, QUESTION_TYPE_LABEL } from "@/lib/examDifficulty";
 
@@ -974,7 +975,7 @@ function StudentPractice() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const current =
     options.find((s) => s.id === selectedId) ?? options[0] ?? null;
-  const [active, setActive] = useState<{ set: PracticeHomeSet; mode: "practice" | "scored" } | null>(null);
+  const [active, setActive] = useState<{ set: PracticeHomeSet; cfg: PracticeScoreMine | null } | null>(null);
   // Taking a set is a history step (?play=1) so the student shell's back button and the browser's both return to the subject's list.
   const [params, setParams] = useSearchParams();
   const location = useLocation();
@@ -995,7 +996,7 @@ function StudentPractice() {
   }
 
   if (current && active && playing) {
-    return <TakePractice student={current} set={active.set} mode={active.mode} onExit={() => setParams((p) => { const n = new URLSearchParams(p); n.delete("play"); return n; }, { replace: true, state: location.state })} />;
+    return <PracticeFlow student={current} set={active.set} cfg={active.cfg} onExit={() => setParams((p) => { const n = new URLSearchParams(p); n.delete("play"); return n; }, { replace: true, state: location.state })} />;
   }
 
   return (
@@ -1019,7 +1020,7 @@ function StudentPractice() {
           ))}
         </div>
       )}
-      {current && <PracticeHome student={current} onOpen={(set, mode) => { setActive({ set, mode }); setParams((p) => { const n = new URLSearchParams(p); n.set("play", "1"); return n; }, { state: location.state }); }} />}
+      {current && <PracticeHome student={current} onOpen={(set, cfg) => { setActive({ set, cfg }); setParams((p) => { const n = new URLSearchParams(p); n.set("play", "1"); return n; }, { state: location.state }); }} />}
     </div>
   );
 }
@@ -1049,12 +1050,15 @@ function SubjectBanner({ subject, code, name, count, unit = "ชุด" }: { sub
   );
 }
 
+// Match the gradebook: compare the unrounded percentage, round only for display.
+const attemptPct = (a: PracticeAttempt) => a.max_score ? (a.score ?? 0) * 100 / a.max_score : 0;
+const displayPct = (pct: number) => Number(pct.toFixed(2));
+
 /** A student's own เก็บคะแนน tries on one set, newest first: each try's score and verdict, then the best one that counts. Per-question answers stay hidden (scored mode shows score + pass/fail only). */
 function MyScores({ student, set, cfg }: { student: Student; set: PracticeHomeSet; cfg: PracticeScoreMine }) {
   const { data: attempts = [], isLoading } = useMyPracticeAttempts(set.id, student.id);
   const tries = attempts.filter((a) => a.config_id !== null && a.status === "submitted"); // linked subjects have a config each for the same set; the student's tries count for all
-  const pctOf = (a: PracticeAttempt) => (a.max_score ? Math.round(((a.score ?? 0) / a.max_score) * 100) : 0);
-  const best = cfg.best_pct != null ? Math.round(cfg.best_pct) : null;
+  const best = cfg.best_pct != null ? displayPct(cfg.best_pct) : null;
   const when = (iso: string) => new Date(iso).toLocaleString("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
   if (isLoading) return <Skeleton className="h-24 w-full" />;
   return (
@@ -1074,12 +1078,12 @@ function MyScores({ student, set, cfg }: { student: Student; set: PracticeHomeSe
       ) : (
         <ul className="space-y-2">
           {tries.map((a) => {
-            const pct = pctOf(a);
+            const pct = attemptPct(a);
             const passed = pct >= cfg.pass_pct;
             return (
               <li key={a.id} className="flex items-center gap-3 rounded-xl bg-card p-3 shadow-card">
                 <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium tabular-nums">{a.score ?? 0}<span className="text-xs font-normal text-muted-foreground"> / {a.max_score ?? 0} ({pct}%)</span></p>
+                  <p className="text-sm font-medium tabular-nums">{a.score ?? 0}<span className="text-xs font-normal text-muted-foreground"> / {a.max_score ?? 0} ({displayPct(pct)}%)</span></p>
                   <p className="text-xs text-muted-foreground">{when(a.submitted_at ?? a.created_at)}</p>
                 </div>
                 <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-xs font-medium", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}>{passed ? "ผ่าน" : "ยังไม่ผ่าน"}</span>
@@ -1163,10 +1167,10 @@ function PracticeHome({
   onOpen,
 }: {
   student: Student;
-  onOpen: (s: PracticeHomeSet, mode: "practice" | "scored") => void;
+  onOpen: (s: PracticeHomeSet, cfg: PracticeScoreMine | null) => void;
 }) {
-  // The page's data is one request (room, sets with topics and counts, tried sets); the score configs and hidden lists load beside it.
-  const { data: home, isLoading } = usePracticeHome(student.id);
+  // One request includes the room, its sets and visibility, progress and score configs.
+  const { data: home, isLoading, isError, refetch } = usePracticeHome(student.id);
   const subjects = home?.subjects ?? [];
   const links = home?.links;
   const subjectIds = subjects.map((s) => s.id);
@@ -1192,7 +1196,7 @@ function PracticeHome({
   const gameShell = me?.roles.includes("student") ?? false; // student shell has its own top back button on phones
   const [query, setQuery] = useState("");
   const [scoreFor, setScoreFor] = useState<{ set: PracticeHomeSet; cfg: PracticeScoreMine; name: string } | null>(null);
-  const [confirmTimed, setConfirmTimed] = useState<{ set: PracticeHomeSet; minutes: number } | null>(null);
+  const [confirmTimed, setConfirmTimed] = useState<{ set: PracticeHomeSet; cfg: PracticeScoreMine } | null>(null);
   const reduce = useReducedMotion();
   const { data: areas = [] } = useLearningAreas();
 
@@ -1201,6 +1205,8 @@ function PracticeHome({
   const setsBySubject = new Map<string, PracticeHomeSet[]>();
   const addSet = (id: string, s: PracticeHomeSet) => setsBySubject.set(id, [...(setsBySubject.get(id) ?? []), s]);
   for (const s of sets) {
+    if (s.topic_id && hiddenTopics?.has(s.topic_id)) continue;
+    if (hiddenLessons?.has(topicById.get(s.topic_id ?? "")?.lessonId || GENERAL_LESSON)) continue;
     if (s.subject_id) addSet(s.subject_id, s);
     else for (const id of topicById.get(s.topic_id ?? "")?.taggedSubjectIds ?? []) if (mine.has(id)) addSet(id, s);
   }
@@ -1287,19 +1293,24 @@ function PracticeHome({
     );
   }
 
+  if (isError && !home) return (
+    <div role="alert" className="space-y-3 text-center">
+      <p>โหลดแบบฝึกหัดไม่สำเร็จ</p>
+      <Button variant="outline" onClick={() => void refetch()}>ลองอีกครั้ง</Button>
+    </div>
+  );
+
   const orderOf = (s: PracticeHomeSet) => topicById.get(s.topic_id ?? "")?.order ?? [0, 0];
   const openSets = [...(setsBySubject.get(openSubjectId ?? "") ?? [])].sort((a, b) => orderOf(a)[0] - orderOf(b)[0] || orderOf(a)[1] - orderOf(b)[1]);
   // One card per ผังการเรียน lesson; sets with no lesson (old subject-level sets) gather under a last "แบบฝึกหัดทั่วไป".
   const lessons: { id: string; name: string; sets: PracticeHomeSet[] }[] = [];
   for (const s of openSets) {
-    if (s.topic_id && hiddenTopics?.has(s.topic_id)) continue; // teachers switched this topic off for the room
     const t = topicById.get(s.topic_id ?? "");
     const id = t?.lessonId || GENERAL_LESSON;
     let l = lessons.find((x) => x.id === id);
     if (!l) lessons.push((l = { id, name: t?.lessonName || "แบบฝึกหัดทั่วไป", sets: [] }));
     l.sets.push(s);
   }
-  for (let i = lessons.length - 1; i >= 0; i--) if (hiddenLessons?.has(lessons[i]!.id)) lessons.splice(i, 1); // teachers switched these cards off for this room
   lessons.sort((a, b) => Number(a.id === GENERAL_LESSON) - Number(b.id === GENERAL_LESSON)); // stable: the rest keep their ผังการเรียน order
   const openLesson = lessonParam ? lessons.find((l) => l.id === lessonParam) : undefined;
   const passedOf = (s: PracticeHomeSet) => { const c = scoreBySet.get(s.id); return !!c && c.best_pct != null && c.best_pct >= c.pass_pct; };
@@ -1406,7 +1417,7 @@ function PracticeHome({
           const s = pickSet;
           const n = qCounts.get(s.topic_id ?? "")?.count;
           const sc = scoreBySet.get(s.id);
-          const w = sc ? scoreWindow(sc) : null;
+          const w = sc ? scoreWindow(sc, serverNow()) : null;
           const canScore = !!sc && w === "open" && (!!sc.open_attempt_id || sc.used_today < sc.attempts_per_day);
           const passed = passedOf(s);
           const note = sc && w && (!canScore || sc.open_attempt_id) ? windowNote(sc, w) : sc?.duration_minutes ? `เก็บคะแนนจับเวลา ${sc.duration_minutes} นาที นับตั้งแต่กดเริ่ม` : null;
@@ -1424,14 +1435,14 @@ function PracticeHome({
                   onClick={() => { setPickSet(null); setScoreFor({ set: s, cfg: sc, name: setName(s) }); }}
                   className={cn("tappable flex items-center gap-0.5 rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed ? "bg-success/15 text-success" : "bg-warning/15 text-warning")}
                 >
-                  ดีที่สุด {Math.round(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
+                  ดีที่สุด {displayPct(sc.best_pct)}% {passed ? "ผ่าน" : "ยังไม่ผ่าน"}
                   <ChevronForward className="h-3 w-3" />
                 </button>
               )}
               {note && <p className="font-medium tabular-nums text-muted-foreground">{note}</p>}
               {/* practice is always there, scoring only when the teacher set it up for this room */}
               <div className="flex gap-2">
-                <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => { setPickSet(null); onOpen(s, "practice"); }}>
+                <Button type="button" variant="outline" className="h-10 flex-1" onClick={() => { setPickSet(null); onOpen(s, null); }}>
                   ฝึก
                 </Button>
                 {sc && (
@@ -1439,7 +1450,7 @@ function PracticeHome({
                     type="button"
                     className="h-10 flex-1 flex-col gap-0 leading-tight"
                     disabled={!canScore}
-                    onClick={() => { setPickSet(null); if (sc.duration_minutes && !sc.open_attempt_id) setConfirmTimed({ set: s, minutes: sc.duration_minutes }); else onOpen(s, "scored"); }}
+                    onClick={() => { setPickSet(null); if (sc.duration_minutes && !sc.open_attempt_id) setConfirmTimed({ set: s, cfg: sc }); else onOpen(s, sc); }}
                   >
                     {sc.open_attempt_id && canScore ? "ทำต่อ" : "เก็บคะแนน"}
                     {w === "open" && (
@@ -1460,13 +1471,13 @@ function PracticeHome({
       <Modal
         open={!!confirmTimed}
         onOpenChange={(o) => !o && setConfirmTimed(null)}
-        title={`เริ่มจับเวลา ${confirmTimed?.minutes ?? ""} นาที?`}
+        title={`เริ่มจับเวลา ${confirmTimed?.cfg.duration_minutes ?? ""} นาที?`}
         description="เริ่มแล้วออกไปพักไม่ได้ นาฬิกาเดินต่อแม้ปิดหน้านี้ หมดเวลาระบบจะส่งคำตอบที่ตอบไว้ให้ และนับเป็น 1 ครั้งของวันนี้"
         centered
         footer={
           <div className="flex gap-2">
             <Button variant="outline" className="flex-1" onClick={() => setConfirmTimed(null)}>ยกเลิก</Button>
-            <Button className="flex-1" onClick={() => { const t = confirmTimed; setConfirmTimed(null); if (t) onOpen(t.set, "scored"); }}>เริ่มทำ</Button>
+            <Button className="flex-1" onClick={() => { const t = confirmTimed; setConfirmTimed(null); if (t) onOpen(t.set, t.cfg); }}>เริ่มทำ</Button>
           </div>
         }
       >
@@ -1474,14 +1485,6 @@ function PracticeHome({
       </Modal>
     </div>
   );
-}
-
-/** The student picks the mode on the subject list (ฝึก / เก็บคะแนน); a set without a score config for their room can only be practiced. */
-function TakePractice({ student, set, mode, onExit }: { student: Student; set: PracticeHomeSet; mode: "practice" | "scored"; onExit: () => void }) {
-  const { data: configs, isLoading } = useMyPracticeScoreConfigs();
-  if (isLoading) return null;
-  const cfg = configs?.find((c) => c.set_id === set.id) ?? null;
-  return <PracticeFlow student={student} set={set} mode={cfg ? mode : "practice"} cfg={cfg} onExit={onExit} />;
 }
 
 const windowNote = (c: PracticeScoreMine, w: ReturnType<typeof scoreWindow>) => {
@@ -1496,36 +1499,34 @@ const windowNote = (c: PracticeScoreMine, w: ReturnType<typeof scoreWindow>) => 
 function PracticeFlow({
   student,
   set,
-  mode,
   cfg,
   onExit,
 }: {
   student: Student;
   set: PracticeHomeSet;
-  mode: "practice" | "scored";
   cfg: PracticeScoreMine | null;
   onExit: () => void;
 }) {
-  const { data: setQuestions = [], isLoading: loadingQuestions } = usePracticeSetQuestions(set.id);
-  const { data: pastAttempts = [] } = useMyPracticeAttempts(set.id, student.id);
+  const { data: setQuestions = [], isLoading: loadingQuestions, isError: questionsFailed } = usePracticeSetQuestions(cfg ? null : set.id);
+  const { data: pastAttempts = [] } = useMyPracticeAttempts(cfg ? null : set.id, student.id);
   const startPractice = useStartPracticeAttempt();
   const startScored = useStartScoredAttempt();
   const [attempt, setAttempt] = useState<PracticeAttempt | null>(null);
   const [round, setRound] = useState(0);
   const [startError, setStartError] = useState<string | null>(null);
   const toast = useToast();
-  const scored = mode === "scored" && !!cfg;
+  const scored = !!cfg;
 
   // The effect can fire twice for one round (StrictMode remount, a late questions refetch): two starts would create two open attempts with
   // different random orders, and the next visit could resume the other one. One start per round.
   const startedRound = useRef<number | null>(null);
   useEffect(() => {
-    if (attempt || setQuestions.length === 0 || startedRound.current === round) return;
+    if (attempt || (!cfg && setQuestions.length === 0) || startedRound.current === round) return;
     startedRound.current = round;
     // Promises, not mutate() callbacks: StrictMode's remount unsubscribes the mutation observer, which silently drops per-call callbacks
     // and left the page blank when the start was guarded to run once.
-    if (scored) {
-      startScored.mutateAsync(cfg!.id).then(setAttempt, (e: Error) => {
+    if (cfg) {
+      startScored.mutateAsync(cfg.id).then(setAttempt, (e: Error) => {
         toast(e.message, "error");
         onExit();
       });
@@ -1540,27 +1541,24 @@ function PracticeFlow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setQuestions.length, round]);
 
-  if (!attempt && (startError || (!loadingQuestions && setQuestions.length === 0))) {
+  if (!attempt && !cfg && (startError || (!loadingQuestions && setQuestions.length === 0))) {
     return (
       <div className="mx-auto max-w-xl space-y-3">
-        <EmptyState title={startError ? "เริ่มฝึกไม่สำเร็จ" : "ชุดนี้ยังไม่มีโจทย์"} description={startError ?? "ครูยังไม่ได้เพิ่มโจทย์ในหัวข้อนี้"} />
+        <EmptyState title={questionsFailed ? "โหลดโจทย์ไม่สำเร็จ" : startError ? "เริ่มฝึกไม่สำเร็จ" : "ชุดนี้ยังไม่มีโจทย์"} description={questionsFailed ? "กรุณาลองอีกครั้ง" : startError ?? "ครูยังไม่ได้เพิ่มโจทย์ในหัวข้อนี้"} />
         <Button variant="outline" className="w-full" onClick={onExit}>กลับไปหน้ารายการ</Button>
       </div>
     );
   }
 
-  if (!attempt) return null; // blank while the attempt starts (no skeleton)
+  if (!attempt) return <Skeleton className="h-24 w-full" />;
 
   if (attempt.status === "submitted") {
-    // the submit refreshed the list: take the graded copy (the one in state only knows it is submitted)
-    const graded = pastAttempts.find((a) => a.id === attempt.id) ?? attempt;
-    return scored ? (
-      <ScoredSummary attempt={graded} cfg={cfg!} onExit={onExit} />
+    return cfg ? (
+      <ScoredSummary attempt={attempt} cfg={cfg} onExit={onExit} />
     ) : (
       <AttemptSummary
-        attempt={graded}
-        maxPoints={setQuestions.reduce((s, q) => s + q.points, 0)}
-        triesSoFar={pastAttempts.filter((a) => !a.config_id).length}
+        attempt={attempt}
+        triesSoFar={1 + pastAttempts.filter((a) => a.id !== attempt.id && !a.config_id && a.status === "submitted").length}
         onRetry={() => {
           setAttempt(null);
           setRound((r) => r + 1);
@@ -1601,7 +1599,7 @@ function ScoreRing({ pct, score, max, tone, passPct }: { pct: number; score: num
         {passPct != null && <line x1="102" y1="60" x2="118" y2="60" strokeWidth="2.5" className="stroke-foreground" transform={`rotate(${(passPct / 100) * 360} 60 60)`} />}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <p className="font-heading text-6xl font-bold tabular-nums leading-tight">{pct}<span className="text-2xl font-semibold text-muted-foreground">%</span></p>
+        <p className="font-heading text-6xl font-bold tabular-nums leading-tight">{displayPct(pct)}<span className="text-2xl font-semibold text-muted-foreground">%</span></p>
         <p className="text-base tabular-nums text-muted-foreground">{score} / {max ?? "—"} คะแนน</p>
       </div>
     </div>
@@ -1610,12 +1608,13 @@ function ScoreRing({ pct, score, max, tone, passPct }: { pct: number; score: num
 
 /** After a scored attempt: the share and pass mark only — no per-question verdict. */
 function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg: PracticeScoreMine; onExit: () => void }) {
-  const { data: mine } = useMyPracticeScoreConfigs();
-  const now = mine?.find((c) => c.id === cfg.id) ?? cfg;
-  const pct = attempt.max_score ? Math.round(((attempt.score ?? 0) / attempt.max_score) * 100) : 0;
-  const passed = pct >= cfg.pass_pct;
-  const best = now.best_pct != null ? Math.round(now.best_pct) : null;
-  const left = Math.max(0, cfg.attempts_per_day - now.used_today);
+  const { data: mine, isFetching } = useMyPracticeScoreConfigs();
+  const now = mine?.find((c) => c.id === cfg.id);
+  const pct = attemptPct(attempt);
+  const passPct = now?.pass_pct ?? cfg.pass_pct;
+  const passed = pct >= passPct;
+  const best = displayPct(Math.max(pct, now?.best_pct ?? cfg.best_pct ?? 0));
+  const left = !isFetching && now ? Math.max(0, now.attempts_per_day - now.used_today) : "—";
 
   const tone = passed ? "text-success" : "text-warning";
 
@@ -1623,11 +1622,11 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
     <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
       {/* Phone: the score owns the screen (ring + verdict centred in the free space), the numbers and the exit button sit at the bottom. */}
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
-        <ScoreRing pct={pct} score={attempt.score ?? 0} max={attempt.max_score} tone={passed ? "success" : "warning"} passPct={cfg.pass_pct} />
+        <ScoreRing pct={pct} score={attempt.score ?? 0} max={attempt.max_score} tone={passed ? "success" : "warning"} passPct={passPct} />
         <div className="space-y-1">
           <p className={cn("font-heading text-2xl font-semibold", tone)}>{passed ? "ผ่านเกณฑ์" : "ยังไม่ผ่านเกณฑ์"}</p>
           <p className="text-sm text-muted-foreground">
-            {passed ? `ผ่านเกณฑ์ ${cfg.pass_pct}% แล้ว` : `ต้องได้อย่างน้อย ${cfg.pass_pct}% (เส้นขีดบนวงกลม)`}
+            {passed ? `ผ่านเกณฑ์ ${passPct}% แล้ว` : `ต้องได้อย่างน้อย ${passPct}% (เส้นขีดบนวงกลม)`}
           </p>
         </div>
       </div>
@@ -1635,11 +1634,11 @@ function ScoredSummary({ attempt, cfg, onExit }: { attempt: PracticeAttempt; cfg
       <dl className="mb-3 grid w-full grid-cols-2 divide-x divide-border rounded-xl border border-border bg-card py-3 text-center">
         <div className="px-3">
           <dt className="text-xs text-muted-foreground">คะแนนที่ใช้ (ดีที่สุด)</dt>
-          <dd className="font-heading text-lg font-semibold tabular-nums">{best != null ? `${best}%` : "—"}</dd>
+          <dd className="font-heading text-lg font-semibold tabular-nums">{best}%</dd>
         </div>
         <div className="px-3">
           <dt className="text-xs text-muted-foreground">ทำได้อีกวันนี้</dt>
-          <dd className="font-heading text-lg font-semibold tabular-nums">{left} <span className="text-sm font-medium text-muted-foreground">/ {cfg.attempts_per_day} ครั้ง</span></dd>
+          <dd className="font-heading text-lg font-semibold tabular-nums">{left} <span className="text-sm font-medium text-muted-foreground">/ {now?.attempts_per_day ?? cfg.attempts_per_day} ครั้ง</span></dd>
         </div>
       </dl>
 
@@ -1689,24 +1688,55 @@ function PracticeRunner({
   onSubmitted: (a: PracticeAttempt) => void;
   onExit: () => void;
 }) {
-  const { data: questions = [] } = useExamQuestionsByIds(attempt.question_order);
-  const { data: answers } = usePracticeAttemptAnswers(attempt.id);
+  const questionsQuery = useExamQuestionsByIds(attempt.question_order);
+  const answersQuery = usePracticeAttemptAnswers(attempt.id);
+  const questions = questionsQuery.data ?? [];
+  const answers = answersQuery.data;
   const saveAnswer = useSavePracticeAnswer();
   const submit = useSubmitPracticeAttempt();
   const toast = useToast();
   // Timed scored try: the server froze the deadline on the attempt; the clock keeps running while the page is closed (see practice_score_start).
   const deadline = scored && attempt.expires_at ? Date.parse(attempt.expires_at) : null;
-  const [now, setNow] = useState(Date.now());
+  const [now, setNow] = useState(serverNow);
   useEffect(() => {
     if (deadline === null) return;
-    const t = window.setInterval(() => setNow(Date.now()), 1000);
+    const t = window.setInterval(() => setNow(serverNow()), 1000);
     return () => window.clearInterval(t);
   }, [deadline]);
   const remainingSec = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000));
   const totalSec = deadline === null ? null : Math.round((deadline - Date.parse(attempt.started_at)) / 1000);
   const timeUp = remainingSec === 0;
-  // Typed text is shown from here so the box does not wait for the server round trip; the server still grades every change.
-  const [typed, setTyped] = useState<Record<string, string>>({});
+  type Draft = Parameters<typeof saveAnswer.mutateAsync>[0];
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const dirty = useRef(new Map<string, Draft>());
+  const saving = useRef(new Map<string, Promise<void>>());
+  const sending = useRef(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  // One save at a time per question. While it runs, keep just the newest edit.
+  async function saveLatest(id: string) {
+    while (dirty.current.has(id)) {
+      const draft = dirty.current.get(id)!;
+      try {
+        await saveAnswer.mutateAsync(draft);
+        if (dirty.current.get(id) === draft) dirty.current.delete(id);
+      } catch {
+        if (dirty.current.get(id) === draft) {
+          toast("บันทึกคำตอบไม่สำเร็จ กรุณาลองอีกครั้ง", "error");
+          break;
+        }
+      }
+    }
+    saving.current.delete(id);
+  }
+
+  function edit(id: string, choice: string | null, text: string | null) {
+    if (sending.current || timeUp) return;
+    const draft = { attempt_id: attempt.id, question_id: id, choice_id: choice, short_answer: text };
+    setDrafts((prev) => ({ ...prev, [id]: draft }));
+    dirty.current.set(id, draft);
+    if (!saving.current.has(id)) saving.current.set(id, saveLatest(id));
+  }
 
   const ordered = attempt.question_order
     .map((id) => questions.find((q) => q.id === id))
@@ -1714,15 +1744,24 @@ function PracticeRunner({
 
   // out of time: hand in what is saved (once)
   useEffect(() => {
-    if (timeUp && !submit.isPending && !submit.isSuccess) doSubmit();
+    if (timeUp) void finish();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeUp]);
 
-  if (questions.length === 0) return null;
+  if (questionsQuery.isLoading || answersQuery.isLoading) return <Skeleton className="h-24 w-full" />;
+  if (!answers || !ordered.length || ordered.length !== attempt.question_order.length) return (
+    <div role="alert" className="space-y-3 text-center">
+      <p>โหลดโจทย์หรือคำตอบไม่ครบ</p>
+      <Button onClick={() => { void questionsQuery.refetch(); void answersQuery.refetch(); }}>ลองอีกครั้ง</Button>
+      <Button variant="outline" onClick={onExit}>กลับไปหน้ารายการ</Button>
+    </div>
+  );
 
   // Same exam page as สอบออนไลน์ (ExamPaper); in practice mode each answer also carries its instant verdict.
   const paperQuestions: PaperQuestion[] = ordered.map((q) => {
-    const ans = answers?.get(q.id);
+    const ans = answers.get(q.id);
+    const draft = drafts[q.id];
+    const changed = draft && (draft.choice_id !== ans?.choice_id || draft.short_answer !== ans?.short_answer);
     const isShort = q.question_type === "short_answer";
     const key = isShort ? q.correct_answer : q.choices.find((c) => c.is_correct)?.label_json;
     return {
@@ -1730,7 +1769,7 @@ function PracticeRunner({
       prompt: <QuestionPromptView value={q.prompt_json} />,
       choices: isShort ? undefined : q.choices.map((c) => ({ id: c.id, label: <QuestionPromptView value={c.label_json} /> })),
       live:
-        scored || !ans || ans.is_correct == null
+        scored || changed || !ans || ans.is_correct == null
           ? undefined
           : {
               right: ans.is_correct,
@@ -1741,17 +1780,31 @@ function PracticeRunner({
   });
   const paperAnswers = Object.fromEntries(
     ordered.map((q) => {
-      const a = answers?.get(q.id);
-      return [q.id, { choiceId: a?.choice_id ?? null, text: typed[q.id] ?? a?.short_answer ?? "" }];
+      const a = drafts[q.id] ?? answers.get(q.id);
+      return [q.id, { choiceId: a?.choice_id ?? null, text: a?.short_answer ?? "" }];
     }),
   );
 
-  function doSubmit() {
-    submit.mutate(attempt.id, {
-      onSuccess: () => onSubmitted({ ...attempt, status: "submitted" }),
-      // past the deadline the server may have closed the try already: that is a submitted try, not a failure
-      onError: () => (timeUp ? onSubmitted({ ...attempt, status: "submitted" }) : toast("ส่งไม่สำเร็จ", "error")),
-    });
+  async function finish(leave = false) {
+    if (sending.current) return;
+    sending.current = true;
+    setSubmitting(true);
+    try {
+      // Retry failed saves before closing. At the deadline only server-accepted answers count.
+      if (!timeUp) {
+        for (const id of dirty.current.keys()) if (!saving.current.has(id)) saving.current.set(id, saveLatest(id));
+      }
+      await Promise.all(saving.current.values());
+      const unsaved = dirty.current.size > 0 && (deadline === null || serverNow() < deadline);
+      if (unsaved && (!scored || leave)) return;
+      if (leave) onExit();
+      else onSubmitted(await submit.mutateAsync({ attemptId: attempt.id, checkOnly: unsaved }));
+    } catch {
+      toast("ส่งไม่สำเร็จ กรุณาลองอีกครั้ง", "error");
+    } finally {
+      sending.current = false;
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -1760,14 +1813,11 @@ function PracticeRunner({
       hideNumber
       questions={paperQuestions}
       answers={paperAnswers}
-      onChoice={(qid, cid) => saveAnswer.mutate({ attempt_id: attempt.id, question_id: qid, choice_id: cid, short_answer: null })}
-      onText={(qid, text) => {
-        setTyped((t) => ({ ...t, [qid]: text }));
-        saveAnswer.mutate({ attempt_id: attempt.id, question_id: qid, choice_id: null, short_answer: text });
-      }}
-      onSubmit={doSubmit}
-      submitting={submit.isPending}
-      onLeave={onExit}
+      onChoice={(qid, cid) => edit(qid, cid, null)}
+      onText={(qid, text) => edit(qid, null, text)}
+      onSubmit={() => void finish()}
+      submitting={submitting}
+      onLeave={scored ? () => void finish(true) : onExit}
       leaveLabel={scored ? "ออกไปก่อน (ทำต่อได้ ชุดข้อเดิม)" : "ออก (กลับมาจะสุ่มโจทย์และเริ่มใหม่)"}
       hideLeave={deadline !== null}
       remainingSec={remainingSec}
@@ -1778,22 +1828,20 @@ function PracticeRunner({
 
 function AttemptSummary({
   attempt,
-  maxPoints,
   triesSoFar,
   onRetry,
   onExit,
 }: {
   attempt: PracticeAttempt;
-  maxPoints: number;
   triesSoFar: number;
   onRetry: () => void;
   onExit: () => void;
 }) {
-  const pct = maxPoints ? Math.round(((attempt.score ?? 0) / maxPoints) * 100) : 0;
+  const pct = attemptPct(attempt);
   return (
     <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-center">
       <div className="flex flex-1 flex-col items-center justify-center gap-6 py-6">
-        <ScoreRing pct={pct} score={attempt.score ?? 0} max={maxPoints} tone="accent" />
+        <ScoreRing pct={pct} score={attempt.score ?? 0} max={attempt.max_score} tone="accent" />
         <div className="space-y-1">
           <p className="font-heading text-2xl font-semibold">ฝึกเสร็จแล้ว</p>
           <p className="text-sm text-muted-foreground">ฝึกครั้งที่ {triesSoFar} · ฝึกซ้ำได้ไม่จำกัด</p>
