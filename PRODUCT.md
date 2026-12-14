@@ -7,7 +7,7 @@
 web
 
 ## Users
-Primary: teachers and school staff (เจ้าหน้าที่) using the back-office portal daily, on desktop and on phones/tablets in the classroom. Secondary: students and parents using a separate portal (`/student-login`) that sees only their own or their children's data. Administrators and department heads/directors manage their scope. One person can hold several roles at once.
+Primary: teachers and school staff (เจ้าหน้าที่) using the back-office portal daily, on desktop and on phones/tablets in the classroom. Secondary: students and parents using the same app (student home) that sees only their own or their children's data. Administrators and department heads/directors manage their scope. One person can hold several roles at once.
 
 ## Product Purpose
 Helix (ระบบจัดการสถานศึกษา) runs a school's daily operations in one installable PWA: timetable, attendance, scores, behavior, leave, documents, teaching plans, exam bank, curriculum, HR (time tracking, leave, duty roster). Success: staff finish routine tasks quickly, including offline, and students and parents see their own records without back-office access.
@@ -33,7 +33,7 @@ Used in classrooms and offices on phones, tablets and desktops, often on unrelia
 - Student portal is a separate pastel-pink, game-like world (see `docs/design/student-portal-login.md`), not a theme toggle.
 
 ## Evidence on Hand
-Logo and assets in `public/` (`logo.webp`, `game/*.webp`, `student-login-bg.webp`). No testimonials, customers or metrics exist; do not fabricate.
+Logo and assets in `public/` (`logo.webp`, `game/*.webp`). No testimonials, customers or metrics exist; do not fabricate.
 
 ## Product Principles
 1. Task speed over decoration in staff screens; brand lives in precise details.
