@@ -24,7 +24,6 @@ const ScoreRecording = lazy(() => import("@/routes/ScoreRecording").then((m) => 
 const Profile = lazy(() => import("@/routes/Profile").then((m) => ({ default: m.Profile })));
 const Dashboard = lazy(() => import("@/routes/Dashboard").then((m) => ({ default: m.Dashboard })));
 import { Login } from "@/routes/Login";
-const StudentLogin = lazy(() => import("@/routes/StudentLogin").then((m) => ({ default: m.StudentLogin })));
 const Onboarding = lazy(() => import("@/routes/Onboarding").then((m) => ({ default: m.Onboarding })));
 const Classrooms = lazy(() => import("@/routes/Classrooms").then((m) => ({ default: m.Classrooms })));
 const Curriculum = lazy(() => import("@/routes/Curriculum").then((m) => ({ default: m.Curriculum })));
@@ -91,7 +90,6 @@ function Gate() {
   }
 
   if (!session) {
-    if (location.pathname === "/student-login") return <StudentLogin />;
     if (location.pathname === "/pos-login") return <PosLogin />;
     // Logging out of the POS lands back on its own sign-in, not the shared one.
     if (location.pathname.startsWith("/card-topup")) return <Navigate to="/pos-login" replace />;

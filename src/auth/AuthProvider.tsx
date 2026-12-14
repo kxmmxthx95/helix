@@ -221,15 +221,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Two plain queries rather than one embedded select — the hand-written
     // Database type doesn't model Relationships, so embeds type as `never`.
-    const bail = (notice: string, wasStudent: boolean) => {
+    const bail = (notice: string) => {
       try {
         sessionStorage.setItem(SUSPENDED_KEY, notice);
       } catch {
         /* ignore private mode */
       }
-      void supabase.auth.signOut().then(() => {
-        if (wasStudent) window.location.replace("/student-login");
-      });
+      void supabase.auth.signOut();
     };
 
     (async () => {
@@ -244,15 +242,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         () => cancelled,
       );
       if (cancelled) return;
-      const wasStudent = pr.some((r) => r.role === "student");
-      // Suspended (profiles.is_active = false): no session, back to the right login page.
-      if (!p.is_active) return bail("1", wasStudent);
+      // Suspended (profiles.is_active = false): no session, back to the login page.
+      if (!p.is_active) return bail("1");
       const withRoles: ProfileWithRoles = { ...p, roles: pr.map((r) => r.role) };
       setProfile(withRoles);
       await loadOnboarding(withRoles);
     })().catch(() => {
       // Still failing after the retries: sign out with a "busy" notice rather than spin forever.
-      if (!cancelled) bail(new SignInBusyError().message, window.location.pathname === "/student-login");
+      if (!cancelled) bail(new SignInBusyError().message);
     });
 
     return () => {
