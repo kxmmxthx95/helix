@@ -253,7 +253,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
     return () => clearInterval(t);
   }, []);
   const now = Date.now();
-  const liveDot = (s: ExamSession) => isLive(s, now) && <span title="กำลังสอบ" className="mr-1.5 inline-block size-2 shrink-0 animate-pulse rounded-full bg-success" />;
+  const liveDot = (s: ExamSession) => isLive(s, now) && <span title="กำลังสอบ" className="absolute -left-3 top-1/2 size-2 -translate-y-1/2 animate-pulse rounded-full bg-success" />;
   const shown = sessions.filter((s) => {
     if (!s.opens_at) return false;
     if (when === "all") return true;
@@ -313,7 +313,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="font-medium text-muted-foreground">{new Date(s.opens_at!).toLocaleDateString("th-TH", { weekday: "short", day: "numeric", month: "short", year: "numeric" })}</p>
-            <p className="mt-0.5 flex items-center text-base font-semibold tabular-nums leading-6">{liveDot(s)}{fmtTime(s.opens_at!)}{s.closes_at ? ` – ${fmtTime(s.closes_at)}` : ""}</p>
+            <p className="relative mt-0.5 flex items-center text-base font-semibold tabular-nums leading-6">{liveDot(s)}{fmtTime(s.opens_at!)}{s.closes_at ? ` – ${fmtTime(s.closes_at)}` : ""}</p>
             <p className="mt-0.5 truncate text-muted-foreground">
               {s.exam_type ? <><span className="font-medium text-foreground">{s.exam_type}</span>{s.round ? ` · ครั้งที่ ${s.round}` : ""}</> : s.title}
             </p>
@@ -425,7 +425,9 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
       ) : mode === "table" ? (
         <div className="table-panel flex rounded-none border-t border-border shadow-none">
           <div className="table-panel-scroll scrollbar-hidden">
-            <table className="w-full min-w-[36rem] text-[13px]">
+            <table className="w-full min-w-[60rem] table-fixed text-[13px]">
+              {/* Fixed widths: column sizes must not depend on which 20 rows are on the page. */}
+              <colgroup>{["11%", "9%", "16%", "7%", "14%", "10%", "9%", "6%", "18%"].map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>
               <thead className="text-left text-xs">
                 <tr>
                   <th className="px-4 py-3">วันที่และเวลา</th>
@@ -444,7 +446,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
                   <tr key={s.id} onClick={() => setEditing(s)} className="h-12 cursor-pointer border-t border-border first:border-t-0">
                     <td className="whitespace-nowrap px-4 py-2">
                       <div>{s.opens_at ? new Date(s.opens_at).toLocaleDateString("th-TH", { dateStyle: "medium" }) : <span className="text-muted-foreground">ยังไม่กำหนด</span>}</div>
-                      <div className="flex items-center tabular-nums text-muted-foreground">{liveDot(s)}{s.opens_at ? `${fmtTime(s.opens_at)} – ${fmtTime(s.closes_at!)}` : "ตั้งเวลา"}</div>
+                      <div className="relative flex items-center tabular-nums text-muted-foreground">{liveDot(s)}{s.opens_at ? `${fmtTime(s.opens_at)} – ${fmtTime(s.closes_at!)}` : "ตั้งเวลา"}</div>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums">{subjectsOf(s).map((x) => <div key={x.id} className="flex h-8 items-center"><span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums", colors.shade(x.learning_area_id))}>{x.code}</span></div>)}</td>
                     <td className="px-4 py-3 font-medium">{subjectsOf(s).map((x) => <div key={x.id} className="flex h-8 items-center">{x.name_th}</div>)}</td>
@@ -465,7 +467,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
                     <td className="px-4 py-0">
                       <div className="flex min-w-0 items-center gap-2">
                         <Avatar name={ownerName(ownerById.get(s.teacher_id))} src={ownerById.get(s.teacher_id) ? avatarUrl(ownerById.get(s.teacher_id)!) : null} className="h-7 w-7 text-[10px]" />
-                        <span className="whitespace-nowrap">{ownerName(ownerById.get(s.teacher_id))}</span>
+                        <span className="truncate">{ownerName(ownerById.get(s.teacher_id))}</span>
                       </div>
                     </td>
                   </tr>
