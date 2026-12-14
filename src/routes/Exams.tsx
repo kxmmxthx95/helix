@@ -276,6 +276,9 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
       ];
       return texts.some((t) => t?.toLowerCase().includes(needle));
     });
+  const scheduled = shown.slice().sort((a, b) => a.opens_at!.localeCompare(b.opens_at!));
+  // Hook: must stay above the early return below.
+  const { page, setPage, pageCount, pageRows } = usePagination(scheduled, [scope, when, fGrade, fRoom, query]);
 
   if (sessions.length === 0) {
     return (
@@ -348,9 +351,7 @@ function ExamSchedule({ teacherId, canSeeAll }: { teacherId: string; canSeeAll: 
       </div>
     );
   };
-  const scheduled = shown.slice().sort((a, b) => a.opens_at!.localeCompare(b.opens_at!));
   const clashingIds = roomClashes(scheduled, roomIdsOf);
-  const { page, setPage, pageCount, pageRows } = usePagination(scheduled, [scope, when, fGrade, fRoom, query]);
   // Every scheduled round in scope (not just the filtered ones): the print drawer has its own day/grade/room choices.
   const printItems: ScheduleItem[] = sessions
     .filter((s) => !!s.opens_at)
