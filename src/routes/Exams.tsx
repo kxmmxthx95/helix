@@ -908,7 +908,7 @@ function TeacherExams({ teacherId, canSeeAll }: { teacherId: string | null; canS
                       <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">ยังไม่มีข้อสอบ</span>
                     )}
                   </div>
-                  <ul className="mt-2.5 divide-y divide-border border-y border-border">
+                  <ul className="mt-2.5">
                     {roomSubjects.map((x) => (
                       <li key={x.id} className="flex items-center gap-2.5 py-2">
                         <span className={cn("shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums", colors.shade(x.learning_area_id))}>{x.code}</span>
