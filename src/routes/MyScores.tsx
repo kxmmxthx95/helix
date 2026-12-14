@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
+import { ChevronDown } from "@/components/icons";
 import { Card, EmptyState, Skeleton } from "@/components/ui";
 import { useMyScores } from "@/hooks/useAssignments";
 import type { SubjectScore } from "@/lib/myScores";
@@ -84,18 +85,30 @@ function SubjectCard({ s }: { s: SubjectScore }) {
   const practice = s.items.filter((i) => s.practiceIds.has(i.id));
   const collect = s.items.filter((i) => i.kind !== "exam" && !s.practiceIds.has(i.id));
   const row = (i: Item) => <ItemRow key={i.id} item={i} score={s.scores.get(i.id)} subject={s} />;
-  return (
-    <Card className="space-y-2">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold">{s.name}</h2>
-          <p className="text-[11px] text-muted-foreground">{s.code}</p>
-        </div>
-        <Total s={s} />
+  const head = (
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <h2 className="text-sm font-semibold">{s.name}</h2>
+        <p className="text-[11px] text-muted-foreground">{s.code}</p>
       </div>
-      <Group title="สอบ" items={exams} has={has} row={row} />
-      <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
-      {practice.length > 0 && <PracticeGroup items={practice} scores={s.scores} row={row} />}
+      <Total s={s} />
+    </div>
+  );
+  // The card shows the total; tapping it opens the columns. A subject with nothing to list (pass/fail, no columns yet) is just the header.
+  if (s.items.length === 0) return <Card>{head}</Card>;
+  return (
+    <Card className="p-0">
+      <details className="group">
+        <summary className="tappable flex cursor-pointer list-none items-center gap-2 p-4 transition-transform duration-150 active:scale-[0.99] [&::-webkit-details-marker]:hidden">
+          <div className="min-w-0 flex-1">{head}</div>
+          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180" />
+        </summary>
+        <div className="space-y-2 px-4 pb-4">
+          <Group title="สอบ" items={exams} has={has} row={row} />
+          <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
+          {practice.length > 0 && <PracticeGroup items={practice} scores={s.scores} row={row} />}
+        </div>
+      </details>
     </Card>
   );
 }
