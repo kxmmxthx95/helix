@@ -98,3 +98,17 @@ export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectSco
     return { ...base, total, max, scoredPct: scoredMax > 0 ? Math.round((got / scoredMax) * 100) : null, scored: scoredItems.length, missing, grade, passFail: null };
   });
 }
+
+/**
+ * What a column is called on the page. Exam columns are labelled "สอบกลางภาค ครั้งที่ 1 อ33101 ภาษาอังกฤษพื้นฐาน · อ33203 ภาษาอังกฤษเพิ่มเติม ม.6/1"
+ * (the type, the round, then every subject and the room it is shared by); the page only needs the type and the round, and the subject is the card
+ * heading anyway. Cut from the first subject code on, then a trailing room.
+ */
+export function itemTitle(label: string): string {
+  const t = label
+    .replace("แบบฝึกหัด: ", "")
+    .replace(/\s*·?\s*[ก-ฮ]\d{5}.*$/u, "")
+    .replace(/\s*ม\.\d+\/\d+\s*$/u, "")
+    .trim();
+  return t || label;
+}

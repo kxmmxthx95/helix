@@ -4,7 +4,7 @@ import { ChevronDown, ChevronForward } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { useMyScores } from "@/hooks/useAssignments";
-import type { SubjectScore } from "@/lib/myScores";
+import { itemTitle, type SubjectScore } from "@/lib/myScores";
 import { useMyChildren } from "@/hooks/useAttendance";
 import type { Student } from "@/lib/database.types";
 import { cn } from "@/lib/utils";
@@ -143,7 +143,7 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
   const exams = s.items.filter((i) => i.kind === "exam");
   const practice = s.items.filter((i) => s.practiceIds.has(i.id));
   const collect = s.items.filter((i) => i.kind !== "exam" && !s.practiceIds.has(i.id));
-  const row = (i: Item) => <ItemRow key={i.id} item={i} score={s.scores.get(i.id)} subject={s} />;
+  const row = (i: Item) => <ItemRow key={i.id} item={i} score={s.scores.get(i.id)} />;
   const body = (
     <>
       <span
@@ -268,26 +268,11 @@ function PracticeGroup({
   );
 }
 
-function ItemRow({
-  item,
-  score,
-  subject,
-}: {
-  item: Item;
-  score: { score: number; feedback: string | null } | undefined;
-  subject: { name: string; code: string };
-}) {
-  // The subject is already the card heading — drop "<code> <name>" from the label, and any dangling " · ".
-  const label = item.label
-    .replace("แบบฝึกหัด: ", "")
-    .replace(`${subject.code} ${subject.name}`, "")
-    .replace(/^\s*·\s*|\s*·\s*$/g, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
+function ItemRow({ item, score }: { item: Item; score: { score: number; feedback: string | null } | undefined }) {
   return (
     <li className="py-1.5 text-sm">
       <div className="flex items-baseline justify-between gap-3">
-        <span className={cn("min-w-0", !score && "text-muted-foreground")}>{label || item.label}</span>
+        <span className={cn("min-w-0", !score && "text-muted-foreground")}>{itemTitle(item.label)}</span>
         <span className={cn("shrink-0 tabular-nums", !score && "text-xs text-muted-foreground")}>
           {score ? `${score.score}/${item.max_score}` : `รอคะแนน (เต็ม ${item.max_score})`}
         </span>

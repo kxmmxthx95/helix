@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { summarizeScores, type MyScoresRaw } from "./myScores";
+import { itemTitle, summarizeScores, type MyScoresRaw } from "./myScores";
 
 const raw = (over: Partial<MyScoresRaw> = {}): MyScoresRaw => ({
   assignments: [{ id: "a", subject_id: "s", term: null, code: "X1", name_th: "X", grading_method: "graded", score_collect_pct: 70, score_exam_pct: 30, practice_budget: null, dept_collect_pct: null, dept_exam_pct: null }],
@@ -45,5 +45,18 @@ describe("summarizeScores", () => {
   it("pass/fail subjects carry the teacher's result and no score", () => {
     const [s] = summarizeScores(raw({ assignments: [{ ...raw().assignments[0]!, grading_method: "pass_fail" }], passFail: [{ teaching_assignment_id: "a", passed: 1, feedback: null }] }), "stu");
     expect(s!.passFail?.passed).toBe(true);
+  });
+});
+
+describe("itemTitle", () => {
+  it("keeps the exam type and round, drops the shared subjects and the room", () => {
+    expect(itemTitle("สอบกลางภาค ครั้งที่ 1 · อ33203 ภาษาอังกฤษเพิ่มเติม ม.6/1")).toBe("สอบกลางภาค ครั้งที่ 1");
+    expect(itemTitle("สอบกลางภาค ครั้งที่ 1 อ33101 ภาษาอังกฤษพื้นฐาน · อ33203 ภาษาอังกฤษเพิ่มเติม ม.6/1")).toBe("สอบกลางภาค ครั้งที่ 1");
+    expect(itemTitle("สอบกลางภาค ครั้งที่ 3 ท33101 ภาษาไทยพื้นฐาน ม.6/1")).toBe("สอบกลางภาค ครั้งที่ 3");
+  });
+  it("leaves plain labels alone, strips the practice prefix, and never returns empty", () => {
+    expect(itemTitle("ใบงานที่ 2")).toBe("ใบงานที่ 2");
+    expect(itemTitle("แบบฝึกหัด: การรับรู้")).toBe("การรับรู้");
+    expect(itemTitle("อ33101 ภาษาอังกฤษ")).toBe("อ33101 ภาษาอังกฤษ");
   });
 });
