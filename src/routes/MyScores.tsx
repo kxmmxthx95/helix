@@ -97,7 +97,7 @@ function ScoreList({ student }: { student: Student }) {
           {empty.length > 0 && (
             <li>
               <details className="group">
-                <summary className="tappable flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-100 active:bg-muted [&::-webkit-details-marker]:hidden">
+                <summary className={cn("flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-100 active:bg-muted [&::-webkit-details-marker]:hidden", ROW_FOCUS)}>
                   <span className="min-w-0 flex-1">{`${waiting.length > 0 ? "อีก " : ""}${empty.length} วิชายังไม่มีรายการคะแนน`}</span>
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-open:rotate-180" />
                 </summary>
@@ -110,6 +110,10 @@ function ScoreList({ student }: { student: Student }) {
     </div>
   );
 }
+
+// List rows highlight on press (no .tappable scale: a row shrinking inside its rounded list looks broken). Keyboard focus is an inset ring, which the
+// list's rounded edge clips cleanly; a tap or click shows no ring.
+const ROW_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
 
 const hasResult = (s: SubjectScore) => s.passFail !== null || s.scored > 0 || s.grade !== null;
 
@@ -188,7 +192,7 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         // Feedback on press-down, instantly: the row highlights like a native list row.
-        className="tappable flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-100 active:bg-muted"
+        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-100 active:bg-muted", ROW_FOCUS)}
       >
         {body}
         <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground/60" />
