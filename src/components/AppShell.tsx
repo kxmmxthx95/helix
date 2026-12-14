@@ -44,7 +44,7 @@ import {
   WatchIcon,
 } from "@/components/icons";
 import { prefetchProps } from "@/lib/routePrefetch";
-import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
+import { Navigate, NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { GlyphTile, SECTION_TONE } from "@/components/IconTile";
 import { Sheet } from "@/components/Sheet";
@@ -548,6 +548,12 @@ const navDrawerTopLink = ({ isActive }: { isActive: boolean }) =>
     isActive ? "bg-muted text-foreground" : "text-foreground hover:bg-foreground/5",
   );
 
+/** Staff (ธุรการ)-only accounts: teaching, exam, game and tool sections and most of งานวิชาการ are off limits (menu and URL). */
+const STAFF_HIDDEN_SECTIONS = ["การสอนและห้องเรียน", "สอบและแบบฝึกหัด", "เกม", "เครื่องมือ"];
+const STAFF_ACADEMIC_ALLOWED = ["/curriculum", "/enrollment", "/academic-events"];
+const staffHides = (t: { section: string; to: string }) =>
+  STAFF_HIDDEN_SECTIONS.includes(t.section) || (t.section === "งานวิชาการ" && !STAFF_ACADEMIC_ALLOWED.includes(t.to));
+
 const pathDepth = (p: string) => p.split("/").filter(Boolean).length;
 
 /** iOS-style navigation transition (phones only): 1 = push, -1 = pop, 0 = crossfade. */
@@ -676,10 +682,7 @@ function AppShellInner() {
       (!t.orgWideOrParentOnly || (profile && (isOrgWide(profile.roles) || profile.roles.includes("parent")))) &&
       (!t.cardIssueOnly || (profile && canIssueBarcode(profile.roles))) &&
       (!t.cardTopupOnly || (profile && (isOrgWide(profile.roles) || profile.roles.includes("cashier") || profile.roles.includes("parent")))) &&
-      // A staff (ธุรการ)-only account doesn't use the teaching or exam sections.
-      (!profile || !profile.roles.every((r) => r === "staff") || (!["การสอนและห้องเรียน", "สอบและแบบฝึกหัด", "เกม", "เครื่องมือ"].includes(t.section))) &&
-      // ...and of งานวิชาการ only curriculum, enrollment and the events calendar.
-      (!profile || !profile.roles.every((r) => r === "staff") || t.section !== "งานวิชาการ" || ["/curriculum", "/enrollment", "/academic-events"].includes(t.to)) &&
+      (!profile || !profile.roles.every((r) => r === "staff") || !staffHides(t)) &&
       // A cashier-only account sees nothing but the POS screen.
       (!profile || !isCashierOnly(profile.roles) || t.to === "/card-topup") &&
       (!t.hideFromStudent || !profile || !profile.roles.includes("student")) &&
@@ -689,6 +692,13 @@ function AppShellInner() {
         (profile &&
           (canManage(profile.roles) || profile.roles.some((r) => schoolSettings?.time_tracking_roles.includes(r))))),
   );
+
+  // Direct URL to a section hidden from staff-only accounts: back to the home page.
+  const staffBlocked =
+    !!profile &&
+    profile.roles.every((r) => r === "staff") &&
+    TABS.some((t) => t.to !== "/" && staffHides(t) && (location.pathname === t.to || location.pathname.startsWith(`${t.to}/`)));
+  const page = staffBlocked ? <Navigate to="/" replace /> : outlet;
 
   const tabSections: { section: string; items: typeof tabs }[] = [];
   for (const tab of tabs) {
@@ -1114,7 +1124,7 @@ function AppShellInner() {
                   transition={navDir.current === 0 ? { duration: 0.18, ease: "easeOut" } : { duration: 0.38, ease: IOS_EASE }}
                   className="relative flex min-h-0 flex-1 flex-col bg-background pt-4"
                 >
-                  <Suspense fallback={<PageSpinner />}>{outlet}</Suspense>
+                  <Suspense fallback={<PageSpinner />}>{page}</Suspense>
                 </motion.div>
               </AnimatePresence>
             ) : (
@@ -1125,7 +1135,7 @@ function AppShellInner() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.18, ease: "easeOut" }}
               >
-                <Suspense fallback={<PageSpinner />}>{outlet}</Suspense>
+                <Suspense fallback={<PageSpinner />}>{page}</Suspense>
               </motion.div>
             )}
           </div>
