@@ -345,7 +345,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               </div>
           </nav>
           <div className="mt-auto flex flex-col gap-2 border-t border-border/60 p-3">
-            {profile && !isCashierOnly(profile.roles) && (
+            {profile && (
               <button type="button" className="tappable flex min-h-12 items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-left text-base font-semibold" onClick={() => navigate("/")}>
                 <HomeIcon className="h-6 w-6 shrink-0" />
                 <span className="truncate">กลับเมนูหลัก</span>
