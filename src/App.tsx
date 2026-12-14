@@ -17,6 +17,7 @@ const Exams = lazy(() => import("@/routes/Exams").then((m) => ({ default: m.Exam
 const ExamPractice = lazy(() => import("@/routes/Exams").then((m) => ({ default: m.ExamPractice })));
 const AMath = lazy(() => import("@/routes/AMath").then((m) => ({ default: m.AMath })));
 const Uno = lazy(() => import("@/routes/Uno").then((m) => ({ default: m.Uno })));
+const GiftDraw = lazy(() => import("@/routes/GiftDraw").then((m) => ({ default: m.GiftDraw })));
 const NoiseMeter = lazy(() => import("@/routes/NoiseMeter").then((m) => ({ default: m.NoiseMeter })));
 const Hos = lazy(() => import("@/routes/Hos").then((m) => ({ default: m.Hos })));
 const Makruk = lazy(() => import("@/routes/Makruk").then((m) => ({ default: m.Makruk })));
@@ -127,6 +128,7 @@ function Gate() {
         <Route path="games/hos" element={<Hos />} />
         <Route path="games/makruk" element={<Makruk />} />
         <Route path="tools/noise" element={<NoiseMeter />} />
+        <Route path="tools/gift-draw" element={<GiftDraw />} />
         <Route path="attendance" element={<Attendance />} />
         <Route path="period-attendance" element={<PeriodAttendance />} />
         <Route path="behavior" element={<BehaviorScore />} />
