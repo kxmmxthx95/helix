@@ -78,9 +78,9 @@ function ScoreList({ student }: { student: Student }) {
   const row = (s: SubjectScore) => <SubjectRow key={s.id} s={s} showTerm={dup.has(s.code)} />;
   return (
     <div className="space-y-6 pb-8">
-      {done.length > 0 && <Section title={`มีคะแนนแล้ว · ${done.length}`}>{done.map(row)}</Section>}
+      {done.length > 0 && <Section title={`มีคะแนนแล้ว ${done.length}`}>{done.map(row)}</Section>}
       {(waiting.length > 0 || empty.length > 0) && (
-        <Section title={`รอคะแนน · ${waiting.length + empty.length}`}>
+        <Section title={`รอคะแนน ${waiting.length + empty.length}`}>
           {waiting.map(row)}
           {empty.length > 0 && (
             <li>
