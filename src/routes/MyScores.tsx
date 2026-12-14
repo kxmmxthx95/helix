@@ -13,11 +13,13 @@ import { cn } from "@/lib/utils";
 export function MyScores() {
   const { profile, myStudent } = useAuth();
   const isParent = profile?.roles.includes("parent") ?? false;
-  const { data: children = [] } = useMyChildren(isParent ? (profile?.id ?? null) : null);
+  const { data: children = [], isLoading: childrenLoading } = useMyChildren(isParent ? (profile?.id ?? null) : null);
   const options = [...(myStudent ? [myStudent] : []), ...children];
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const current = options.find((s) => s.id === selectedId) ?? options[0] ?? null;
 
+  // A parent's children arrive after the first render: without this the page flashed the empty state, then the child picker pushed the list down.
+  if (childrenLoading) return <div className="mx-auto w-full max-w-xl"><ListSkeleton /></div>;
   if (options.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center">
@@ -50,24 +52,34 @@ export function MyScores() {
   );
 }
 
-function ScoreList({ student }: { student: Student }) {
-  const { data: subjects, isLoading, isError } = useMyScores(student.id);
-
-  if (isLoading) {
-    return (
-      <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card" role="status" aria-label="กำลังโหลด">
+/** Same structure as the loaded page (heading, then rows with a tile and two lines) so the content lands where the placeholder was. */
+function ListSkeleton() {
+  return (
+    <section role="status" aria-label="กำลังโหลด">
+      <div className="h-[1.375rem] px-1 pt-0.5"> {/* the heading's height: 1rem line + 0.375rem padding */}
+        <Skeleton className="h-3 w-24" />
+      </div>
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card">
         {[0, 1, 2, 3, 4].map((i) => (
-          <li key={i} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
-            <div className="space-y-1.5">
+          <li key={i} className="flex min-h-14 items-center gap-3 px-4 py-3">
+            <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+            <div className="min-w-0 flex-1 space-y-1.5">
               <Skeleton className="h-3.5 w-36" />
               <Skeleton className="h-2.5 w-14" />
             </div>
             <Skeleton className="h-4 w-16" />
+            <span className="h-4 w-4 shrink-0" aria-hidden />
           </li>
         ))}
       </ul>
-    );
-  }
+    </section>
+  );
+}
+
+function ScoreList({ student }: { student: Student }) {
+  const { data: subjects, isLoading, isError } = useMyScores(student.id);
+
+  if (isLoading) return <ListSkeleton />;
   if (isError || !subjects) return <EmptyState title="โหลดคะแนนไม่สำเร็จ" description="ลองเปิดหน้านี้อีกครั้ง" />;
   if (subjects.length === 0) return <EmptyState title="ยังไม่มีวิชา" description="ยังไม่พบวิชาของห้องเรียนนี้" />;
   // Subjects with a result come first; the ones still waiting on the teacher sit in a quieter list below instead of repeating "ยังไม่มีคะแนน" as full cards.
