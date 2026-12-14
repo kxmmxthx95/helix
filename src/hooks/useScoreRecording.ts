@@ -394,8 +394,8 @@ export function sumItemScores(
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
- * The column as the grade sees it: the student's share of the kind's item max, weighted by the kind's
- * ratio (e.g. 70/30), so the two columns always add up to 100 whatever the items' max scores sum to.
+ * The column as the grade sees it, weighted by the kind's ratio (e.g. 70/30) so the two columns always add up to 100
+ * whatever the items' max scores sum to. Collect: the student's share of the summed item max. Exam: the mean share per round.
  * Without a ratio (none set on the class or the department) it is the plain sum.
  */
 export function weightedItemScores(
@@ -407,6 +407,12 @@ export function weightedItemScores(
 ): ItemTotals {
   const raw = sumItemScores(items, scores, studentId, kind);
   if (pct === null) return raw;
+  if (kind === "exam") {
+    // Every exam round weighs the same: mean of score/max over the rounds, whatever each round's max is.
+    const rounds = items.filter((i) => i.kind === "exam" && i.max_score > 0);
+    const share = rounds.reduce((n, i) => n + (scores.find((x) => x.student_id === studentId && x.score_item_id === i.id)?.score ?? 0) / i.max_score, 0);
+    return { score: rounds.length ? round2((share / rounds.length) * pct) : 0, max: pct };
+  }
   return { score: raw.max > 0 ? round2((raw.score / raw.max) * pct) : 0, max: pct };
 }
 

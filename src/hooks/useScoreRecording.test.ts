@@ -61,6 +61,14 @@ describe("weightedItemScores", () => {
     expect(weightedItemScores(items, scores, "s1", "collect", 70)).toEqual({ score: 52.5, max: 70 });
     expect(weightedItemScores(items, scores, "s1", "exam", 30)).toEqual({ score: 4.5, max: 30 });
   });
+  it("weighs every exam round the same whatever its max", () => {
+    const rounds: ScoreItem[] = [
+      { ...base, id: "e1", kind: "exam", label: "mid", max_score: 20 },
+      { ...base, id: "e2", kind: "exam", label: "final", max_score: 30 },
+    ];
+    expect(weightedItemScores(rounds, [sc("e1", 6), sc("e2", 15)], "s1", "exam", 30)).toEqual({ score: 12, max: 30 });
+    expect(weightedItemScores(rounds, [sc("e1", 6)], "s1", "exam", 30)).toEqual({ score: 4.5, max: 30 });
+  });
   it("a kind without items is 0 out of its ratio; without a ratio it is the plain sum", () => {
     expect(weightedItemScores([], [], "s1", "collect", 70)).toEqual({ score: 0, max: 70 });
     expect(weightedItemScores(items, [sc("i1", 20)], "s1", "collect", null)).toEqual({ score: 20, max: 40 });
