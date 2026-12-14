@@ -194,10 +194,18 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
         <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground/60" />
       </button>
       <Sheet open={open} onOpenChange={setOpen} title={s.name} description={showTerm && s.term ? `${s.code} · เทอม ${s.term}` : s.code} headerEnd={<Total s={s} detail />}>
-        <div className="space-y-2">
-          <Group title="สอบ" items={exams} has={has} row={row} />
-          <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
-          {practice.length > 0 && <PracticeGroup items={practice} scores={s.scores} row={row} />}
+        <div className="space-y-3">
+          {exams.length > 0 && (
+            <Block title="สอบ" share={s.ratio?.exam ?? null} got={s.exam}>
+              <ul className="divide-y divide-border">{sorted(exams, has).map(row)}</ul>
+            </Block>
+          )}
+          {(collect.length > 0 || practice.length > 0) && (
+            <Block title="คะแนนเก็บ" share={s.ratio?.collect ?? null} got={s.collect}>
+              {collect.length > 0 && <ul className="divide-y divide-border">{sorted(collect, has).map(row)}</ul>}
+              {practice.length > 0 && <PracticeGroup items={practice} scores={s.scores} row={row} />}
+            </Block>
+          )}
         </div>
       </Sheet>
     </li>
@@ -239,12 +247,17 @@ function sorted(items: Item[], has: (id: string) => boolean) {
   return [...items].sort((a, b) => Number(has(b.id)) - Number(has(a.id)));
 }
 
-function Group({ title, items, has, row }: { title: string; items: Item[]; has: (id: string) => boolean; row: Row }) {
-  if (items.length === 0) return null;
+/** A column of the total: its name (with its share of the 100 when the class has a ratio), the points earned in it, then its rows. */
+function Block({ title, share, got, children }: { title: string; share: number | null; got: { score: number; max: number }; children: ReactNode }) {
   return (
     <div>
-      <p className="pt-1 text-[11px] font-medium text-muted-foreground">{title}</p>
-      <ul className="divide-y divide-border">{sorted(items, has).map(row)}</ul>
+      <div className="flex items-baseline justify-between gap-3 pt-1 text-xs font-medium text-muted-foreground">
+        <p>{share === null ? title : `${title} ${share}%`}</p>
+        <p className="tabular-nums">
+          {round(got.score)} / {got.max}
+        </p>
+      </div>
+      {children}
     </div>
   );
 }

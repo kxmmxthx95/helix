@@ -20,6 +20,7 @@ describe("summarizeScores", () => {
     const [s] = summarizeScores(raw({ scores: [{ score_item_id: "e1", score: 20, feedback: null }] }), "stu");
     expect([s!.total, s!.max, s!.missing, s!.grade]).toEqual([15, 100, 1, null]); // exam 20/40 x 30; collect unscored = 0
     expect(s!.scoredPct).toBe(50);
+    expect([s!.ratio, s!.collect.max, s!.exam.score, s!.exam.max]).toEqual([{ collect: 70, exam: 30 }, 70, 15, 30]);
   });
   it("gives the 0-4 grade once complete", () => {
     const [s] = summarizeScores(raw({ scores: [{ score_item_id: "c1", score: 9, feedback: null }, { score_item_id: "e1", score: 32, feedback: null }] }), "stu");
