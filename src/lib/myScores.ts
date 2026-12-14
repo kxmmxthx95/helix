@@ -17,6 +17,7 @@ export type MyScoresRaw = {
   assignments: {
     id: string;
     subject_id: string;
+    term: number | null;
     code: string;
     name_th: string;
     grading_method: "graded" | "pass_fail";
@@ -44,6 +45,8 @@ export type SubjectScore = {
   id: string;
   code: string;
   name: string;
+  /** Set when the room has this subject once per term, so the page can tell the rows apart. */
+  term: number | null;
   items: MyScoresRaw["items"];
   scores: Map<string, { score: number; feedback: string | null }>;
   /** Practice column ids (shown as one expandable row). */
@@ -70,7 +73,7 @@ export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectSco
   return raw.assignments.map((a): SubjectScore => {
     const items = raw.items.filter((i) => i.teaching_assignment_id === a.id);
     const cfgs = raw.practice.filter((p) => p.teaching_assignment_id === a.id);
-    const base = { id: a.id, code: a.code, name: a.name_th, items, scores: scoreById, practiceIds: new Set(cfgs.map((p) => p.score_item_id)) };
+    const base = { id: a.id, code: a.code, name: a.name_th, term: a.term, items, scores: scoreById, practiceIds: new Set(cfgs.map((p) => p.score_item_id)) };
     if (a.grading_method === "pass_fail") {
       const pf = raw.passFail.find((p) => p.teaching_assignment_id === a.id);
       return { ...base, total: 0, max: 0, scoredPct: null, scored: 0, missing: 0, grade: null, passFail: pf ? { passed: !!pf.passed, feedback: pf.feedback } : null };

@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronForward } from "@/components/icons";
+import { ChevronDown, ChevronForward } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
-import { Card, EmptyState, Skeleton } from "@/components/ui";
+import { EmptyState, Skeleton } from "@/components/ui";
 import { useMyScores } from "@/hooks/useAssignments";
 import type { SubjectScore } from "@/lib/myScores";
 import { useMyChildren } from "@/hooks/useAttendance";
@@ -55,36 +55,44 @@ function ScoreList({ student }: { student: Student }) {
 
   if (isLoading) {
     return (
-      <div className="space-y-2" role="status" aria-label="กำลังโหลด">
-        {[0, 1].map((i) => (
-          <Card key={i} className="space-y-2">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-3 w-full" />
-          </Card>
+      <ul className="divide-y divide-border overflow-hidden rounded-2xl bg-card shadow-card" role="status" aria-label="กำลังโหลด">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <li key={i} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
+            <div className="space-y-1.5">
+              <Skeleton className="h-3.5 w-36" />
+              <Skeleton className="h-2.5 w-14" />
+            </div>
+            <Skeleton className="h-4 w-16" />
+          </li>
         ))}
-      </div>
+      </ul>
     );
   }
   if (isError || !subjects) return <EmptyState title="โหลดคะแนนไม่สำเร็จ" description="ลองเปิดหน้านี้อีกครั้ง" />;
   if (subjects.length === 0) return <EmptyState title="ยังไม่มีวิชา" description="ยังไม่พบวิชาของห้องเรียนนี้" />;
   // Subjects with a result come first; the ones still waiting on the teacher sit in a quieter list below instead of repeating "ยังไม่มีคะแนน" as full cards.
   const done = subjects.filter(hasResult);
-  const waiting = subjects.filter((s) => !hasResult(s));
+  const waiting = subjects.filter((s) => !hasResult(s) && s.items.length > 0);
+  const empty = subjects.filter((s) => !hasResult(s) && s.items.length === 0); // nothing to show yet: folded into one row
+  const dup = new Set(subjects.filter((s, _, all) => all.some((o) => o !== s && o.code === s.code)).map((s) => s.code));
+  const row = (s: SubjectScore) => <SubjectRow key={s.id} s={s} showTerm={dup.has(s.code)} />;
   return (
-    <div className="space-y-6">
-      {done.length > 0 && (
-        <Section title={`มีคะแนนแล้ว · ${done.length}`}>
-          {done.map((s) => (
-            <SubjectRow key={s.id} s={s} />
-          ))}
-        </Section>
-      )}
-      {waiting.length > 0 && (
-        <Section title={`รอคะแนน · ${waiting.length}`}>
-          {waiting.map((s) => (
-            <SubjectRow key={s.id} s={s} />
-          ))}
+    <div className="space-y-6 pb-8">
+      {done.length > 0 && <Section title={`มีคะแนนแล้ว · ${done.length}`}>{done.map(row)}</Section>}
+      {(waiting.length > 0 || empty.length > 0) && (
+        <Section title={`รอคะแนน · ${waiting.length + empty.length}`}>
+          {waiting.map(row)}
+          {empty.length > 0 && (
+            <li>
+              <details className="group">
+                <summary className="tappable flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-100 active:bg-muted [&::-webkit-details-marker]:hidden">
+                  <span className="min-w-0 flex-1">{`${waiting.length > 0 ? "อีก " : ""}${empty.length} วิชายังไม่มีรายการคะแนน`}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-open:rotate-180" />
+                </summary>
+                <ul className="divide-y divide-border border-t border-border">{empty.map(row)}</ul>
+              </details>
+            </li>
+          )}
         </Section>
       )}
     </div>
@@ -106,7 +114,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 const round = (n: number) => Math.round(n * 100) / 100;
 type Item = SubjectScore["items"][number];
 
-function SubjectRow({ s }: { s: SubjectScore }) {
+function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
   const [open, setOpen] = useState(false);
   const has = (id: string) => s.scores.has(id);
   const exams = s.items.filter((i) => i.kind === "exam");
@@ -117,13 +125,20 @@ function SubjectRow({ s }: { s: SubjectScore }) {
     <>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium leading-snug">{s.name}</p>
-        <p className="text-xs text-muted-foreground">{s.code}</p>
+        <p className="text-xs text-muted-foreground">{showTerm && s.term ? `${s.code} · เทอม ${s.term}` : s.code}</p>
       </div>
       <Total s={s} />
     </>
   );
   // Tapping a row opens its columns in a Sheet (drawer); a subject with nothing to list (pass/fail, no columns yet) is a plain row.
-  if (s.items.length === 0) return <li className="flex min-h-14 items-center gap-3 px-4 py-3">{body}</li>;
+  if (s.items.length === 0) {
+    return (
+      <li className="flex min-h-14 items-center gap-3 px-4 py-3">
+        {body}
+        <span className="h-4 w-4 shrink-0" aria-hidden /> {/* the chevron's width, so every row's right edge lines up */}
+      </li>
+    );
+  }
   return (
     <li>
       <button
@@ -136,7 +151,7 @@ function SubjectRow({ s }: { s: SubjectScore }) {
         {body}
         <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground/60" />
       </button>
-      <Sheet open={open} onOpenChange={setOpen} title={s.name} description={s.code} headerEnd={<Total s={s} />}>
+      <Sheet open={open} onOpenChange={setOpen} title={s.name} description={showTerm && s.term ? `${s.code} · เทอม ${s.term}` : s.code} headerEnd={<Total s={s} detail />}>
         <div className="space-y-2">
           <Group title="สอบ" items={exams} has={has} row={row} />
           <Group title="คะแนนเก็บ" items={collect} has={has} row={row} />
@@ -148,7 +163,7 @@ function SubjectRow({ s }: { s: SubjectScore }) {
 }
 
 /** x / 100 with the grade beside it once complete; before that the share of what is scored and how many columns are still open. */
-function Total({ s }: { s: SubjectScore }) {
+function Total({ s, detail = false }: { s: SubjectScore; detail?: boolean }) {
   if (s.passFail) {
     return <p className="shrink-0 text-sm font-semibold">{s.passFail.passed ? "ผ่าน" : "ไม่ผ่าน"}</p>;
   }
@@ -159,14 +174,17 @@ function Total({ s }: { s: SubjectScore }) {
   return (
     <div className="shrink-0 text-right">
       <p className="flex items-baseline justify-end gap-2">
-        {s.grade && <span className="rounded-full bg-accent/15 px-2 py-0.5 text-xs font-semibold text-accent">เกรด {s.grade}</span>}
+        {s.grade && (
+          // A failing grade (0, ร, มส) must not look like good news.
+          <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", ["0", "ร", "มส"].includes(s.grade) ? "bg-warning/15 text-warning" : "bg-accent/15 text-accent")}>เกรด {s.grade}</span>
+        )}
         <span className="text-lg font-semibold tabular-nums">
           {round(s.total)} <span className="text-xs font-normal text-muted-foreground">/ {s.max}</span>
         </span>
       </p>
       {s.missing > 0 && (
-        <p className="text-[11px] text-muted-foreground">
-          {s.scoredPct !== null && `จากที่ตรวจแล้ว ${s.scoredPct}% · `}ยังไม่ครบ {s.missing} ช่อง
+        <p className="text-xs text-muted-foreground">
+          {detail && s.scoredPct !== null && `จากที่ตรวจแล้ว ${s.scoredPct}% · `}ยังไม่ครบ {s.missing} ช่อง
         </p>
       )}
     </div>

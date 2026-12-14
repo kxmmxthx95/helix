@@ -21,7 +21,7 @@ export const myScores: Record<string, Rpc> = {
     const q = (sql: string, ...extra: unknown[]): Sql => ({ sql: `${WITH} ${sql}`, params: [c.who.uid, asked, ...extra] });
     const [who, assignments, items, scores, practice, hiddenTopics, statuses, passFail] = await c.read([
       q(`SELECT id FROM t`),
-      q(`SELECT ta.id, ta.subject_id, s.code, s.name_th, s.grading_method, ta.score_collect_pct, ta.score_exam_pct, ta.practice_budget,
+      q(`SELECT ta.id, ta.subject_id, ta.term, s.code, s.name_th, s.grading_method, ta.score_collect_pct, ta.score_exam_pct, ta.practice_budget,
                 ds.score_collect_pct AS dept_collect_pct, ds.score_exam_pct AS dept_exam_pct
            FROM ta JOIN subjects s ON s.id = ta.subject_id LEFT JOIN department_settings ds ON ds.department_id = (SELECT department_id FROM cur)
           ORDER BY s.code`),

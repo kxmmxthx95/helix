@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { summarizeScores, type MyScoresRaw } from "./myScores";
 
 const raw = (over: Partial<MyScoresRaw> = {}): MyScoresRaw => ({
-  assignments: [{ id: "a", subject_id: "s", code: "X1", name_th: "X", grading_method: "graded", score_collect_pct: 70, score_exam_pct: 30, practice_budget: null, dept_collect_pct: null, dept_exam_pct: null }],
+  assignments: [{ id: "a", subject_id: "s", term: null, code: "X1", name_th: "X", grading_method: "graded", score_collect_pct: 70, score_exam_pct: 30, practice_budget: null, dept_collect_pct: null, dept_exam_pct: null }],
   items: [
     { id: "c1", teaching_assignment_id: "a", kind: "collect", label: "งาน", max_score: 10 },
     { id: "e1", teaching_assignment_id: "a", kind: "exam", label: "สอบ", max_score: 40 },
