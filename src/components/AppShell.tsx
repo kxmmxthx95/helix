@@ -375,6 +375,18 @@ const TABS = [
     studentOrParentOnly: true,
   },
   {
+    to: "/my-scores",
+    label: "ดูคะแนน",
+    icon: RibbonIcon,
+    section: "สอบและแบบฝึกหัด",
+    managerOnly: false,
+    orgWideOnly: false,
+    deptManagerOnly: false,
+    academicManagerOnly: false,
+    teacherOrManagerOnly: false,
+    studentOrParentOnly: true,
+  },
+  {
     to: "/games/amath",
     label: "เอแมท",
     icon: AppsIcon,

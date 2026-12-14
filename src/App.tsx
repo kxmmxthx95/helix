@@ -8,6 +8,7 @@ import { prefetchIdle } from "@/lib/routePrefetch";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/Toast";
 import { Spinner } from "@/components/ui";
+const MyScores = lazy(() => import("@/routes/MyScores").then((m) => ({ default: m.MyScores })));
 const Assignments = lazy(() => import("@/routes/Assignments").then((m) => ({ default: m.Assignments })));
 const Attendance = lazy(() => import("@/routes/Attendance").then((m) => ({ default: m.Attendance })));
 const BehaviorScore = lazy(() => import("@/routes/BehaviorScore").then((m) => ({ default: m.BehaviorScore })));
@@ -116,6 +117,7 @@ function Gate() {
         <Route path="classrooms" element={<Classrooms />} />
         <Route path="score-recording" element={<ScoreRecording />} />
         <Route path="assignments" element={<Assignments />} />
+        <Route path="my-scores" element={<MyScores />} />
         <Route path="exam-bank" element={<ExamBank />} />
         <Route path="exams" element={<Exams />} />
         <Route path="exams/practice/:sessionId" element={<ExamPractice />} />

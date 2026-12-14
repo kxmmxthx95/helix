@@ -27,6 +27,7 @@ const loaders: Record<string, () => Promise<unknown>> = {
   "/games/amath": () => import("@/routes/AMath"),
   "/games/uno": () => import("@/routes/Uno"),
   "/assignments": () => import("@/routes/Assignments"),
+  "/my-scores": () => import("@/routes/MyScores"),
   "/time-tracking": () => import("@/routes/TimeTracking"),
   "/leave": () => import("@/routes/Leave"),
   "/employees": () => import("@/routes/Employees"),

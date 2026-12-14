@@ -42,33 +42,45 @@ async function currentClassroomFor(studentId: string): Promise<{ classroomId: st
 
 export type MyAssignment = ScoreItem & { subjectId: string | null; subjectCode: string; subjectName: string };
 
+/** Published score_items of the student's current classroom; `assignmentsOnly` keeps just posted assignments (description set). */
+async function fetchClassroomItems(studentId: string, assignmentsOnly: boolean): Promise<MyAssignment[]> {
+  const classroom = await currentClassroomFor(studentId);
+  if (!classroom) return [];
+  let q = supabase
+    .from("score_items")
+    .select(
+      "*, teaching_assignment:teaching_assignments!inner(classroom_id, academic_year, subject:subjects(id, code, name_th))",
+    )
+    .eq("teaching_assignment.classroom_id", classroom.classroomId)
+    .eq("teaching_assignment.academic_year", classroom.academicYear)
+    .lte("publish_at", new Date().toISOString());
+  if (assignmentsOnly) q = q.not("description", "is", null);
+  const { data, error } = await q.order("due_date", { ascending: true, nullsFirst: false });
+  if (error) throw error;
+  type Row = ScoreItem & { teaching_assignment: { subject: { id: string; code: string; name_th: string } | null } };
+  return (data as unknown as Row[]).map(({ teaching_assignment, ...row }) => ({
+    ...row,
+    subjectId: teaching_assignment.subject?.id ?? null,
+    subjectCode: teaching_assignment.subject?.code ?? "—",
+    subjectName: teaching_assignment.subject?.name_th ?? "—",
+  }));
+}
+
 /** Cross-subject to-do list for one student (self or a parent's child) — grilled: no per-class stream, one combined list. */
 export function useMyAssignments(studentId: string | null) {
   return useQuery({
     queryKey: ["assignments", "my", studentId],
     enabled: !!studentId,
-    queryFn: async (): Promise<MyAssignment[]> => {
-      const classroom = await currentClassroomFor(studentId!);
-      if (!classroom) return [];
-      const { data, error } = await supabase
-        .from("score_items")
-        .select(
-          "*, teaching_assignment:teaching_assignments!inner(classroom_id, academic_year, subject:subjects(id, code, name_th))",
-        )
-        .eq("teaching_assignment.classroom_id", classroom.classroomId)
-        .eq("teaching_assignment.academic_year", classroom.academicYear)
-        .not("description", "is", null)
-        .lte("publish_at", new Date().toISOString())
-        .order("due_date", { ascending: true, nullsFirst: false });
-      if (error) throw error;
-      type Row = ScoreItem & { teaching_assignment: { subject: { id: string; code: string; name_th: string } | null } };
-      return (data as unknown as Row[]).map(({ teaching_assignment, ...row }) => ({
-        ...row,
-        subjectId: teaching_assignment.subject?.id ?? null,
-        subjectCode: teaching_assignment.subject?.code ?? "—",
-        subjectName: teaching_assignment.subject?.name_th ?? "—",
-      }));
-    },
+    queryFn: () => fetchClassroomItems(studentId!, true),
+  });
+}
+
+/** Every published score column (assignments, exams, ...) for the "ดูคะแนน" page. */
+export function useMyScoreItems(studentId: string | null) {
+  return useQuery({
+    queryKey: ["assignments", "my_score_items", studentId],
+    enabled: !!studentId,
+    queryFn: () => fetchClassroomItems(studentId!, false),
   });
 }
 
