@@ -644,6 +644,8 @@ function AppShellInner() {
   const maySeeSettings = !!profile && (isOrgWide(profile.roles) || isDeptHead(profile.roles));
   const { data: schoolSettings } = useSchoolSettings();
   // Student and teacher homepages carry no title text or header divider (see Dashboard.tsx).
+  // Gift draw paints its own dark green page: the phone header matches it instead of showing the white glass bar.
+  const darkHeader = location.pathname.startsWith("/tools/gift-draw");
   const isStudentHome = !!profile && (profile.roles.includes("student") || profile.roles.includes("teacher")) && location.pathname === "/";
 
   const canPickAvatar = !!profile && !profile.roles.includes("student");
@@ -829,7 +831,7 @@ function AppShellInner() {
   );
 
   const menuButton = (
-    <Button variant="ghost" size="icon" onClick={() => setNavOpen(true)} aria-label="เมนู" title="เมนู">
+    <Button variant="ghost" size="icon" onClick={() => setNavOpen(true)} aria-label="เมนู" title="เมนู" className={cn(darkHeader && "text-white hover:bg-white/10 hover:text-white")}>
       <MenuIcon className="h-3 w-3" />
     </Button>
   );
@@ -1001,14 +1003,15 @@ function AppShellInner() {
       <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden bg-background max-lg:rounded-none max-lg:shadow-none lg:rounded-2xl lg:shadow-card [@media(pointer:coarse)]:rounded-none [@media(pointer:coarse)]:shadow-none">
         <header
           className={cn(
-            "glass sticky top-0 z-20 shrink-0 pt-safe lg:hidden",
+            "sticky top-0 z-20 shrink-0 pt-safe lg:hidden",
+            darkHeader ? "bg-[#002717] text-white" : "glass",
           )}
         >
           {/* Title centered between the menu and the end slot; pt-safe on the header keeps it clear of the Dynamic Island */}
           <div className="relative flex h-12 items-center gap-2 px-shell">
             {menuButton}
             {!isStudentHome && (
-              <p className="font-heading pointer-events-none absolute inset-x-0 mx-auto max-w-[60%] truncate text-center text-[17px] font-semibold tracking-[-0.01em] text-foreground">
+              <p className={cn("font-heading pointer-events-none absolute inset-x-0 mx-auto max-w-[60%] truncate text-center text-[17px] font-semibold tracking-[-0.01em]", darkHeader ? "text-white" : "text-foreground")}>
                 {pageTitle}
               </p>
             )}
