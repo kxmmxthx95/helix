@@ -1,6 +1,18 @@
 import { useState, type ReactNode } from "react";
 import { useAuth } from "@/auth/AuthProvider";
-import { ChevronDown, ChevronForward } from "@/components/icons";
+import {
+  BookIcon,
+  BriefcaseIcon,
+  ChevronDown,
+  ChevronForward,
+  FlaskIcon,
+  FormulaIcon,
+  GlobeIcon,
+  LanguageIcon,
+  PaletteIcon,
+  PeopleIcon,
+  SportIcon,
+} from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
 import { EmptyState, Skeleton } from "@/components/ui";
 import { useMyScores } from "@/hooks/useAssignments";
@@ -127,20 +139,20 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-// Thai subject codes start with the learning area's letter (ท ภาษาไทย, ค คณิต, ว วิทย์ ...). The tile carries that letter in the same
-// gradient palette as the student home tiles, so colour tells the area at a glance instead of decorating.
-const AREA_TILE: Record<string, string> = {
-  ท: "linear-gradient(160deg,#ff7a7a,#ff3b30)",
-  ค: "linear-gradient(160deg,#5ac8fa,#007aff)",
-  ว: "linear-gradient(160deg,#6ee08a,#34c759)",
-  ส: "linear-gradient(160deg,#ffb84d,#ff9500)",
-  พ: "linear-gradient(160deg,#5de0b8,#30b0a0)",
-  ศ: "linear-gradient(160deg,#d58bff,#af52de)",
-  ง: "linear-gradient(160deg,#b08f6e,#8e6e53)",
-  อ: "linear-gradient(160deg,#ff8aa8,#ff2d55)",
-  ต: "linear-gradient(160deg,#a78bfa,#7c3aed)",
+// Thai subject codes start with the learning area's letter (ท ภาษาไทย, ค คณิต, ว วิทย์ ...). The tile shows that area's icon (the same icons as the
+// subject pages) on a gradient from the same palette as the student home tiles, so colour and picture both tell the area at a glance.
+const AREA_TILE: Record<string, { icon: typeof BookIcon; bg: string }> = {
+  ท: { icon: BookIcon, bg: "linear-gradient(160deg,#ff7a7a,#ff3b30)" },
+  ค: { icon: FormulaIcon, bg: "linear-gradient(160deg,#5ac8fa,#007aff)" },
+  ว: { icon: FlaskIcon, bg: "linear-gradient(160deg,#6ee08a,#34c759)" },
+  ส: { icon: GlobeIcon, bg: "linear-gradient(160deg,#ffb84d,#ff9500)" },
+  พ: { icon: SportIcon, bg: "linear-gradient(160deg,#5de0b8,#30b0a0)" },
+  ศ: { icon: PaletteIcon, bg: "linear-gradient(160deg,#d58bff,#af52de)" },
+  ง: { icon: BriefcaseIcon, bg: "linear-gradient(160deg,#b08f6e,#8e6e53)" },
+  อ: { icon: LanguageIcon, bg: "linear-gradient(160deg,#ff8aa8,#ff2d55)" },
+  ต: { icon: LanguageIcon, bg: "linear-gradient(160deg,#a78bfa,#7c3aed)" },
 };
-const FALLBACK_TILE = "linear-gradient(160deg,#a8a8b0,#6e6e78)";
+const FALLBACK_TILE = { icon: PeopleIcon, bg: "linear-gradient(160deg,#a8a8b0,#6e6e78)" }; // กิจกรรมพัฒนาผู้เรียน (ก) and anything unknown
 
 /** A passing grade reads green / blue; 0, ร and มส stay warning. Only complete subjects have a grade, so a partial total is never coloured as good or bad. */
 function gradeTone(grade: string) {
@@ -154,6 +166,7 @@ type Item = SubjectScore["items"][number];
 
 function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
   const dim = !hasResult(s); // still waiting on the teacher: the colour steps back
+  const area = AREA_TILE[s.code[0] ?? ""] ?? FALLBACK_TILE;
   const [open, setOpen] = useState(false);
   const has = (id: string) => s.scores.has(id);
   const exams = s.items.filter((i) => i.kind === "exam");
@@ -164,10 +177,10 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
     <>
       <span
         aria-hidden
-        className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-base font-semibold text-white shadow-sm", dim && "opacity-45")}
-        style={{ background: AREA_TILE[s.code[0] ?? ""] ?? FALLBACK_TILE }}
+        className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white shadow-sm", dim && "opacity-45")}
+        style={{ background: area.bg }}
       >
-        {s.code[0]}
+        <area.icon className="h-5 w-5" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium leading-snug">{s.name}</p>
