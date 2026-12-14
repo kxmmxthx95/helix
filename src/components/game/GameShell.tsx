@@ -1,4 +1,5 @@
 import { MotionConfig } from "framer-motion";
+import { isXmasSeason } from "@/lib/xmas";
 import { prefetchProps } from "@/lib/routePrefetch";
 import { Fragment, Suspense, useEffect, useState } from "react";
 import { FiSidebar } from "react-icons/fi";
@@ -106,6 +107,7 @@ function GameShellInner() {
   const location = useLocation();
   const navigate = useNavigate();
   const isHome = location.pathname === "/";
+  const xmas = isHome && isXmasSeason(new Date(), location.search); // skin covers the whole pane incl. the top bar
   // Pages that lay out their own full-width canvas (no centred max-width column).
   const isTopupForm = location.pathname.startsWith("/card-topup/");
   // Practice mode returns to the exam list with the filters the student had (passed via location.state).
@@ -154,7 +156,7 @@ function GameShellInner() {
       </div>
       <Sidebar pathname={location.pathname} collapsed={collapsed} />
 
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden bg-background lg:rounded-2xl lg:shadow-card">
+      <div className={cn("relative z-10 flex min-w-0 flex-1 flex-col overflow-hidden bg-background lg:rounded-2xl lg:shadow-card", xmas && "xmas-home")}>
         {!online && (
           <div className="relative z-20 flex items-center justify-center gap-2 bg-warning/90 py-1 text-xs font-bold text-white">
             <CloudOff className="h-3.5 w-3.5" />
@@ -174,7 +176,7 @@ function GameShellInner() {
           className={cn(
             "z-20 shrink-0 border-b-[0.5px] pt-safe transition-colors duration-200",
             isHome ? "relative lg:hidden" : "relative",
-            scrolled ? "pointer-events-auto border-border bg-card/80 backdrop-blur-xl backdrop-saturate-150" : "border-transparent bg-background lg:border-border",
+            scrolled ? cn("pointer-events-auto bg-card/80 backdrop-blur-xl backdrop-saturate-150", xmas ? "border-transparent [mask-image:linear-gradient(to_bottom,#000_55%,transparent)]" : "border-border") : xmas ? "border-transparent bg-transparent" : "border-transparent bg-background lg:border-border",
           )}
         >
           <div className="relative flex h-12 items-center justify-center px-shell">

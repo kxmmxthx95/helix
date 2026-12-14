@@ -952,3 +952,30 @@
   .mk-sq:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
   @media (prefers-reduced-motion: reduce) { .mk-hot::after { animation: none; } }
 }
+
+/* Christmas skin for the student home (src/lib/xmas.ts). Scoped to .xmas-home so other pages keep the normal tokens. */
+.xmas-home {
+  --card: 40 60% 98%;
+  --card-foreground: 150 40% 10%;
+  --muted-foreground: 150 14% 34%;
+  --border: 150 25% 78%;
+  background: linear-gradient(180deg, #fbeee8 0%, #eef6ee 55%, #fbf6e8 100%);
+}
+.dark .xmas-home {
+  --card: 150 28% 11%;
+  --card-foreground: 40 40% 94%;
+  --muted-foreground: 40 38% 66%;
+  --border: 150 22% 22%;
+  background: linear-gradient(180deg, #1a0d10 0%, #0c1f15 60%, #0a1710 100%);
+}
+.xmas-home .xmas-card { box-shadow: 0 0 0 1.5px #2f7d4f55, 0 4px 14px rgb(20 83 45 / 0.12); }
+.xmas-home .xmas-h { color: #9b1c2c; }
+.dark .xmas-home .xmas-h { color: #e9c46a; }
+@keyframes xmas-fall { from { transform: translate3d(0, -4vh, 0); } 50% { transform: translate3d(var(--sway), 52vh, 0); } to { transform: translate3d(0, 104vh, 0); } }
+@keyframes xmas-blink { 0%, 100% { opacity: 1; box-shadow: 0 0 8px 2px currentColor; } 50% { opacity: 0.35; box-shadow: none; } }
+.xmas-snow { animation: xmas-fall linear infinite; will-change: transform; }
+.xmas-bulb { animation: xmas-blink 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snow { display: none; }
+  .xmas-bulb { animation: none; }
+}

@@ -47,6 +47,8 @@ import { gradeShortLabel } from "@/lib/gradeLevels";
 import { BannerUpload } from "@/components/BannerUpload";
 import { BannerAdjustOverlay, useBannerAdjust } from "@/components/BannerAdjust";
 import { BANNER_PRESETS, bannerBackground, bannerStyle, useBannerColors } from "@/routes/TeacherHome";
+import { XmasLights, XmasSnow } from "@/components/game/XmasDecor";
+import { XMAS_COVER, isXmasSeason } from "@/lib/xmas";
 import {
   AttendanceSummarySection,
   BehaviorScoreSection,
@@ -143,6 +145,7 @@ function IconSquare({ icon: I, color, className, glyph = "h-7 w-7" }: { icon: Ic
 
 /** Student home: gradient hero (next due work), stat cards, icon menu, due-work and subject carousels. */
 const MENU_GROUPS = ["เรียน", "เช็คชื่อและลา", "เกม", "ของฉัน"];
+const XMAS_GROUP_ICON = ["🎄", "⭐", "🎁", "🔔"];
 
 export function GameHud() {
   const { profile, myStudent } = useAuth();
@@ -164,6 +167,9 @@ export function GameHud() {
   const gradeLevel = gradeLevels.find((g) => g.id === myStudent?.grade_level_id);
   const [bannerColors, setBannerColors] = useBannerColors(profile);
   const adjust = useBannerAdjust(profile);
+  const xmas = isXmasSeason(new Date(), window.location.search);
+  // Christmas cover only for students who never picked their own cover.
+  const coverColors = xmas && !profile?.banner_colors?.length && !profile?.banner_path ? XMAS_COVER : bannerColors;
 
   const studentId = myStudent?.id ?? null;
   const month = currentMonthRange();
@@ -238,11 +244,13 @@ export function GameHud() {
   const focusIsland = () => navigate("/assignments");
 
   return (
-    <div className="pb-8">
+    <div className={"pb-8"}>
+      {xmas && <XmasSnow />}
       <div className="mx-auto max-w-5xl px-4 lg:px-8">
         {/* ===== Profile card (same look as the teacher home) ===== */}
-        <header className="mt-4 overflow-hidden rounded-[24px] bg-card text-card-foreground shadow-card lg:mt-8">
-          <div className="relative h-24 sm:h-32" style={profile ? bannerStyle(profile, bannerColors, adjust.draft ?? undefined) : bannerBackground(bannerColors)} {...adjust.dragProps}>
+        <header className={cn("mt-4 overflow-hidden rounded-[24px] bg-card text-card-foreground shadow-card lg:mt-8", xmas && "xmas-card")}>
+          <div className="relative h-24 sm:h-32" style={profile ? bannerStyle(profile, coverColors, adjust.draft ?? undefined) : bannerBackground(coverColors)} {...adjust.dragProps}>
+            {xmas && <XmasLights />}
             {profile && (
               <>
                 <BannerAdjustOverlay adjust={adjust} />
@@ -324,8 +332,11 @@ export function GameHud() {
             <nav aria-label="เมนูลัด" className="mt-6 space-y-5">
               {MENU_GROUPS.map((group) => (
                 <section key={group} aria-label={group}>
-                  <h2 className="mb-2 px-3 text-[13px] font-semibold text-muted-foreground">{group}</h2>
-                  <ul className="grid grid-cols-4 gap-y-4 rounded-[22px] bg-card px-2 py-4 shadow-card lg:grid-cols-6">
+                  <h2 className="xmas-h mb-2 px-3 text-[13px] font-semibold text-muted-foreground">
+                    {xmas && <span aria-hidden className="mr-1">{XMAS_GROUP_ICON[MENU_GROUPS.indexOf(group)]}</span>}
+                    {group}
+                  </h2>
+                  <ul className={cn("grid grid-cols-4 gap-y-4 rounded-[22px] bg-card px-2 py-4 shadow-card lg:grid-cols-6", xmas && "xmas-card")}>
                     {menu.filter((m) => m.group === group).map((m) => (
                       <li key={m.label} className="flex justify-center">
                         <button
