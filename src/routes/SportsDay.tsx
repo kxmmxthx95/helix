@@ -73,13 +73,14 @@ export function SportsDay() {
         <EmptyState title="ยังไม่มีงานกีฬาสี" description="สร้างงานของปีการศึกษานี้ แล้วเริ่มจากเพิ่มสี" />
       ) : (
         <>
-          <div role="tablist" aria-label="ส่วนของงานกีฬาสี" className="flex gap-1 border-b border-border">
+          <div role="tablist" aria-label="ส่วนของงานกีฬาสี" className="relative flex border-b border-border">
             {TABS.map((t) => (
-              <button key={t.key} id={`sd-tab-${t.key}`} role="tab" aria-selected={active === t.key} aria-controls="sd-panel" onClick={() => go(t.key)} className={cn("-mb-px flex flex-1 flex-col items-center justify-center gap-1 border-b-2 px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", active === t.key ? "border-foreground font-semibold text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+              <button key={t.key} id={`sd-tab-${t.key}`} role="tab" aria-selected={active === t.key} aria-controls="sd-panel" onClick={() => go(t.key)} className={cn("-mb-px flex flex-1 flex-col items-center justify-center gap-1 px-3 py-2 text-sm outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring", active === t.key ? "font-semibold text-foreground" : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground")}>
                 <t.Icon className="h-4 w-4" />
                 {t.label}
               </button>
             ))}
+            <span aria-hidden className="pointer-events-none absolute -bottom-px left-0 h-0.5 bg-foreground transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none" style={{ width: `${100 / TABS.length}%`, transform: `translateX(${TABS.findIndex((t) => t.key === active) * 100}%)` }} />
           </div>
           <div id="sd-panel" role="tabpanel" aria-labelledby={`sd-tab-${active}`}>
             {dataLoading || !data ? (
