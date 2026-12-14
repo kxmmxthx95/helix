@@ -101,7 +101,7 @@ function ScoreList({ student }: { student: Student }) {
   const dup = new Set(subjects.filter((s, _, all) => all.some((o) => o !== s && o.code === s.code)).map((s) => s.code));
   const row = (s: SubjectScore) => <SubjectRow key={s.id} s={s} showTerm={dup.has(s.code)} />;
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-6 pb-[max(2rem,env(safe-area-inset-bottom))]">
       {done.length > 0 && <Section title={`มีคะแนนแล้ว ${done.length}`}>{done.map(row)}</Section>}
       {(waiting.length > 0 || empty.length > 0) && (
         <Section title={`รอคะแนน ${waiting.length + empty.length}`}>
@@ -109,7 +109,7 @@ function ScoreList({ student }: { student: Student }) {
           {empty.length > 0 && (
             <li>
               <details className="group">
-                <summary className={cn("flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-100 active:bg-muted [&::-webkit-details-marker]:hidden", ROW_FOCUS)}>
+                <summary className={cn("flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 text-sm text-muted-foreground transition-colors duration-150 active:bg-muted active:duration-0 [&::-webkit-details-marker]:hidden", ROW_FOCUS)}>
                   <span className="min-w-0 flex-1">{`${waiting.length > 0 ? "อีก " : ""}${empty.length} วิชายังไม่มีรายการคะแนน`}</span>
                   <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground/60 transition-transform duration-150 group-open:rotate-180" />
                 </summary>
@@ -123,9 +123,10 @@ function ScoreList({ student }: { student: Student }) {
   );
 }
 
-// List rows highlight on press (no .tappable scale: a row shrinking inside its rounded list looks broken). Keyboard focus is an inset ring, which the
+// List rows highlight the instant the finger lands (active:duration-0) and fade on release, like a native list row; `touch-manipulation` drops the tap delay.
+// No .tappable scale: a row shrinking inside its rounded list looks broken. Keyboard focus is an inset ring, which the
 // list's rounded edge clips cleanly; a tap or click shows no ring.
-const ROW_FOCUS = "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
+const ROW_FOCUS = "touch-manipulation outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent";
 
 const hasResult = (s: SubjectScore) => s.passFail !== null || s.scored > 0 || s.grade !== null;
 
@@ -205,7 +206,7 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         // Feedback on press-down, instantly: the row highlights like a native list row.
-        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-100 active:bg-muted", ROW_FOCUS)}
+        className={cn("flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left transition-colors duration-150 active:bg-muted active:duration-0", ROW_FOCUS)}
       >
         {body}
         <ChevronForward className="h-4 w-4 shrink-0 text-muted-foreground/60" />
