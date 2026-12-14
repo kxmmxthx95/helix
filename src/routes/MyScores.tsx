@@ -214,20 +214,19 @@ function Total({ s, detail = false }: { s: SubjectScore; detail?: boolean }) {
     return <p className="shrink-0 text-xs text-muted-foreground">{s.items.length === 0 ? "ยังไม่มีรายการ" : `รอคะแนน ${s.items.length} ช่อง`}</p>;
   }
   return (
-    <div className="shrink-0 text-right">
-      <p className="flex items-baseline justify-end gap-2">
-        {s.grade && (
-          // A failing grade (0, ร, มส) must not look like good news.
-          <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", gradeTone(s.grade))}>เกรด {s.grade}</span>
-        )}
-        <span className="text-lg font-semibold tabular-nums">
-          {round(s.total)} <span className="text-xs font-normal text-muted-foreground">/ {s.max}</span>
-        </span>
+    <div className="shrink-0 space-y-0.5 text-right">
+      <p className="text-lg font-semibold tabular-nums">
+        {round(s.total)} <span className="text-xs font-normal text-muted-foreground">/ {s.max}</span>
       </p>
-      {s.missing > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {detail && s.scoredPct !== null && `จากที่ตรวจแล้ว ${s.scoredPct}% · `}ยังไม่ครบ {s.missing} ช่อง
-        </p>
+      {s.grade ? (
+        // A failing grade (0, ร, มส) must not look like good news.
+        <span className={cn("inline-block rounded-full px-2 py-0.5 text-xs font-semibold", gradeTone(s.grade))}>เกรด {s.grade}</span>
+      ) : (
+        s.missing > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {detail && s.scoredPct !== null && `จากที่ตรวจแล้ว ${s.scoredPct}% · `}ยังไม่ครบ {s.missing} ช่อง
+          </p>
+        )
       )}
     </div>
   );
