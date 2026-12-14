@@ -111,10 +111,33 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+// Thai subject codes start with the learning area's letter (ท ภาษาไทย, ค คณิต, ว วิทย์ ...). The tile carries that letter in the same
+// gradient palette as the student home tiles, so colour tells the area at a glance instead of decorating.
+const AREA_TILE: Record<string, string> = {
+  ท: "linear-gradient(160deg,#ff7a7a,#ff3b30)",
+  ค: "linear-gradient(160deg,#5ac8fa,#007aff)",
+  ว: "linear-gradient(160deg,#6ee08a,#34c759)",
+  ส: "linear-gradient(160deg,#ffb84d,#ff9500)",
+  พ: "linear-gradient(160deg,#5de0b8,#30b0a0)",
+  ศ: "linear-gradient(160deg,#d58bff,#af52de)",
+  ง: "linear-gradient(160deg,#b08f6e,#8e6e53)",
+  อ: "linear-gradient(160deg,#ff8aa8,#ff2d55)",
+  ต: "linear-gradient(160deg,#a78bfa,#7c3aed)",
+};
+const FALLBACK_TILE = "linear-gradient(160deg,#a8a8b0,#6e6e78)";
+
+/** A passing grade reads green / blue; 0, ร and มส stay warning. Only complete subjects have a grade, so a partial total is never coloured as good or bad. */
+function gradeTone(grade: string) {
+  const n = Number(grade);
+  if (Number.isNaN(n) || n < 1) return "bg-warning/15 text-warning";
+  return n >= 3 ? "bg-success/15 text-success" : "bg-accent/15 text-accent";
+}
+
 const round = (n: number) => Math.round(n * 100) / 100;
 type Item = SubjectScore["items"][number];
 
 function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
+  const dim = !hasResult(s); // still waiting on the teacher: the colour steps back
   const [open, setOpen] = useState(false);
   const has = (id: string) => s.scores.has(id);
   const exams = s.items.filter((i) => i.kind === "exam");
@@ -123,6 +146,13 @@ function SubjectRow({ s, showTerm }: { s: SubjectScore; showTerm: boolean }) {
   const row = (i: Item) => <ItemRow key={i.id} item={i} score={s.scores.get(i.id)} subject={s} />;
   const body = (
     <>
+      <span
+        aria-hidden
+        className={cn("grid h-10 w-10 shrink-0 place-items-center rounded-xl text-base font-semibold text-white shadow-sm", dim && "opacity-45")}
+        style={{ background: AREA_TILE[s.code[0] ?? ""] ?? FALLBACK_TILE }}
+      >
+        {s.code[0]}
+      </span>
       <div className="min-w-0 flex-1">
         <p className="text-[15px] font-medium leading-snug">{s.name}</p>
         <p className="text-xs text-muted-foreground">{showTerm && s.term ? `${s.code} · เทอม ${s.term}` : s.code}</p>
@@ -176,7 +206,7 @@ function Total({ s, detail = false }: { s: SubjectScore; detail?: boolean }) {
       <p className="flex items-baseline justify-end gap-2">
         {s.grade && (
           // A failing grade (0, ร, มส) must not look like good news.
-          <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", ["0", "ร", "มส"].includes(s.grade) ? "bg-warning/15 text-warning" : "bg-accent/15 text-accent")}>เกรด {s.grade}</span>
+          <span className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", gradeTone(s.grade))}>เกรด {s.grade}</span>
         )}
         <span className="text-lg font-semibold tabular-nums">
           {round(s.total)} <span className="text-xs font-normal text-muted-foreground">/ {s.max}</span>
