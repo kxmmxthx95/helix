@@ -41,6 +41,23 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("score items shared by linked classes", () => {
+  it.each(["schema", "migration"])("counts a linked worksheet for ร only after it is published (%s)", async (source) => {
+    if (source === "migration") raw.exec(readFileSync(new URL("../../d1/migrations/0026_grade_status_publish_at.sql", import.meta.url), "utf8"));
+    await link();
+    ins("students", { id: "s1", student_code: "1", department_id: "d" });
+    ins("student_classroom_enrollments", { student_id: "s1", classroom_id: "c2", academic_year: 2569 });
+    ins("score_items", { id: "w", teaching_assignment_id: "ta1", kind: "collect", label: "ใบงาน", description: "งาน", max_score: 10, publish_at: "2099-01-01T00:00:00Z" });
+    const statuses = () => rows("SELECT status, is_manual FROM resolved_grade_status WHERE teaching_assignment_id = 'ta2' AND student_id = 's1'");
+    expect(statuses()).toEqual([]);
+    ins("student_grade_status", { teaching_assignment_id: "ta2", student_id: "s1", status: "มส" });
+    expect(statuses()).toEqual([{ status: "มส", is_manual: 1 }]);
+    run("DELETE FROM student_grade_status");
+    run("UPDATE score_items SET publish_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = 'w'");
+    expect(statuses()).toEqual([{ status: "ร", is_manual: 0 }]);
+    run("INSERT INTO student_item_scores (student_id, score_item_id, score) SELECT 's1', id, 0 FROM score_items WHERE teaching_assignment_id = 'ta2'");
+    expect(statuses()).toEqual([]);
+  });
+
   it("linking copies the items and ratio into an empty class, pairs same-named items in a class that has its own, never overwrites", async () => {
     ins("score_items", { id: "i1", teaching_assignment_id: "ta1", kind: "collect", label: "ใบงาน 1", max_score: 10 });
     ins("score_items", { id: "i2", teaching_assignment_id: "ta1", kind: "exam", label: "กลางภาค", max_score: 20 });

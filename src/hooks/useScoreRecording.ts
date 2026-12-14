@@ -17,18 +17,33 @@ import { storage } from "@/lib/storage";
 // lets a teacher manage several kind='exam' items or keeps exactly one
 // app-managed item — that's a UI-level rule, not enforced here.
 
+// The API returns at most 1,000 rows. Continue after the last ID so concurrent
+// writes cannot shift an offset and cause a score to be counted twice.
+const PAGE_SIZE = 1000;
+async function scorePages<T extends { id: string }>(
+  read: (after?: string) => PromiseLike<{ data: T[] | null; error: unknown }>,
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (;;) {
+    const { data, error } = await read(rows.at(-1)?.id);
+    if (error) throw error;
+    if (!data) throw new Error("โหลดข้อมูลคะแนนไม่สำเร็จ");
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return rows;
+  }
+}
+
 export function useScoreItems(teachingAssignmentId: string | null) {
   return useQuery({
     queryKey: ["score_items", teachingAssignmentId],
     enabled: !!teachingAssignmentId,
     queryFn: async (): Promise<ScoreItem[]> => {
-      const { data, error } = await supabase
-        .from("score_items")
-        .select("*")
-        .eq("teaching_assignment_id", teachingAssignmentId!)
-        .order("created_at");
-      if (error) throw error;
-      return data;
+      const items = await scorePages<ScoreItem>((after) => {
+        const query = supabase.from("score_items").select("*")
+          .eq("teaching_assignment_id", teachingAssignmentId!).order("id").limit(PAGE_SIZE);
+        return after ? query.gt("id", after) : query;
+      });
+      return items.sort((a, b) => a.created_at.localeCompare(b.created_at));
     },
   });
 }
@@ -62,6 +77,12 @@ export function useScoreLink(assignmentId: string, planGroupId: string | null) {
   });
 }
 
+// A worksheet can change automatic ร in this class and in linked classes.
+function refreshScoreItems(qc: ReturnType<typeof useQueryClient>) {
+  void qc.invalidateQueries({ queryKey: ["score_items"] });
+  void qc.invalidateQueries({ queryKey: ["resolved_grade_status"] });
+}
+
 /**
  * Same insert either way — a draft with `description` set is a posted
  * Google Classroom–style assignment (see migration 0039); the plain
@@ -85,7 +106,7 @@ export function useCreateScoreItem() {
       if (error) throw error;
       return data;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["score_items"] }),
+    onSettled: () => refreshScoreItems(qc),
   });
 }
 
@@ -107,7 +128,7 @@ export function useUpdateScoreItem() {
       const { error } = await supabase.from("score_items").update(draft).eq("id", id);
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["score_items"] }),
+    onSettled: () => refreshScoreItems(qc),
   });
 }
 
@@ -177,7 +198,7 @@ export function useDeleteScoreItem() {
       if (error) throw error;
     },
     onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ["score_items"] });
+      refreshScoreItems(qc);
       void qc.invalidateQueries({ queryKey: ["student_item_scores"] });
     },
   });
@@ -190,14 +211,16 @@ export function useStudentItemScores(teachingAssignmentId: string | null) {
     queryKey: ["student_item_scores", teachingAssignmentId],
     enabled: !!teachingAssignmentId,
     queryFn: async (): Promise<StudentItemScore[]> => {
-      const { data, error } = await supabase
-        .from("student_item_scores")
-        .select("*, score_item:score_items!inner(teaching_assignment_id)")
-        .eq("score_item.teaching_assignment_id", teachingAssignmentId!);
-      if (error) throw error;
-      return (data as unknown as (StudentItemScore & { score_item: unknown })[]).map(
-        ({ score_item: _score_item, ...row }) => row,
-      );
+      const rows = await scorePages<StudentItemScore & { score_item: unknown }>((after) => {
+        const query = supabase
+          .from("student_item_scores")
+          .select("*, score_item:score_items!inner(teaching_assignment_id)")
+          .eq("score_item.teaching_assignment_id", teachingAssignmentId!)
+          .order("id")
+          .limit(PAGE_SIZE);
+        return after ? query.gt("id", after) : query;
+      });
+      return rows.map(({ score_item: _score_item, ...row }) => row);
     },
   });
 }
@@ -217,7 +240,10 @@ export function useSaveStudentItemScore() {
         .upsert(draft, { onConflict: "score_item_id,student_id" });
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["student_item_scores"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["student_item_scores"] });
+      void qc.invalidateQueries({ queryKey: ["resolved_grade_status"] });
+    },
   });
 }
 
@@ -240,16 +266,27 @@ export function useGradeStatuses(teachingAssignmentId: string | null) {
   });
 }
 
+/** Clearing a manual grade lets the server resolve attendance and missing work again. */
 export function useSetGradeStatus() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (draft: { teaching_assignment_id: string; student_id: string; status: GradeStatusCode }) => {
-      const { error } = await supabase
-        .from("student_grade_status")
-        .upsert(draft, { onConflict: "teaching_assignment_id,student_id" });
+    mutationFn: async ({ teaching_assignment_id, student_id, status }: {
+      teaching_assignment_id: string;
+      student_id: string;
+      status: GradeStatusCode | null;
+    }) => {
+      const table = supabase.from("student_grade_status");
+      const { error } = status === null
+        ? await table.delete().eq("teaching_assignment_id", teaching_assignment_id).eq("student_id", student_id)
+        : await table.upsert({ teaching_assignment_id, student_id, status }, { onConflict: "teaching_assignment_id,student_id" });
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["student_grade_status"] }),
+    onSettled: async (_data, _error, { teaching_assignment_id }) => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["student_grade_status", teaching_assignment_id] }),
+        qc.invalidateQueries({ queryKey: ["resolved_grade_status", teaching_assignment_id] }),
+      ]);
+    },
   });
 }
 
@@ -257,6 +294,8 @@ export function useSetGradeStatus() {
 export function useResolvedGradeStatuses(teachingAssignmentId: string | null) {
   return useQuery({
     queryKey: ["resolved_grade_status", teachingAssignmentId],
+    // The publication deadline may have passed while the gradebook was closed.
+    staleTime: 0,
     enabled: !!teachingAssignmentId,
     queryFn: async (): Promise<{ student_id: string; status: GradeStatusCode; is_manual: boolean }[]> => {
       const { data, error } = await supabase
@@ -266,21 +305,6 @@ export function useResolvedGradeStatuses(teachingAssignmentId: string | null) {
       if (error) throw error;
       return data;
     },
-  });
-}
-
-export function useClearGradeStatus() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ teachingAssignmentId, studentId }: { teachingAssignmentId: string; studentId: string }) => {
-      const { error } = await supabase
-        .from("student_grade_status")
-        .delete()
-        .eq("teaching_assignment_id", teachingAssignmentId)
-        .eq("student_id", studentId);
-      if (error) throw error;
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["student_grade_status"] }),
   });
 }
 

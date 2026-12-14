@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { serverNow } from "@/lib/serverClock";
 import { useAuth } from "@/auth/AuthProvider";
 import { ICON } from "@/lib/iconButton";
 import { ChevronBack, LinkIcon, PeopleIcon, PersonIcon, Plus, PrintIcon, Search, SettingsIcon } from "@/components/icons";
@@ -29,7 +30,6 @@ import {
   weightedItemScores,
   useAddAssignmentAttachment,
   useAssignmentAttachments,
-  useClearGradeStatus,
   useCreateScoreItem,
   useDeleteAssignmentAttachment,
   useDeleteScoreItem,
@@ -386,6 +386,55 @@ export function ScoreRecording() {
 
 // ---------------------------------------------------------------- assignment
 
+function useGradebook(assignment: TeachingAssignment, departmentId: string, enabled: boolean) {
+  const id = enabled ? assignment.id : null;
+  const items = useScoreItems(id);
+  const scores = useStudentItemScores(id);
+  const statuses = useResolvedGradeStatuses(id);
+  const department = useDepartmentSettings(enabled && assignment.score_collect_pct === null ? departmentId : null);
+  const configs = useAssignmentPracticeConfigs(assignment.practice_budget ? id : null);
+  const topics = useHiddenTopics(assignment.practice_budget ? id : null);
+  // Keep scheduled work visible to teachers, but exclude it from both earned and possible points.
+  const now = serverNow();
+  let nextPublication = Infinity;
+  const countedItems = (items.data ?? []).filter((item) => {
+    if (item.kind !== "collect") return true;
+    const publishAt = Date.parse(item.publish_at);
+    if (!Number.isFinite(publishAt)) return false;
+    if (publishAt <= now) return true;
+    nextPublication = Math.min(nextPublication, publishAt);
+    return false;
+  });
+
+  const { refetch } = statuses;
+  useEffect(() => {
+    if (!Number.isFinite(nextPublication)) return;
+    // One wake-up per publication, including when the teacher leaves the sheet open.
+    let timer: number;
+    function refreshAtPublication() {
+      const remaining = nextPublication - serverNow();
+      if (remaining <= 0) void refetch();
+      else timer = window.setTimeout(refreshAtPublication, Math.min(Math.ceil(remaining), 2_147_483_647));
+    }
+    refreshAtPublication();
+    return () => window.clearTimeout(timer);
+  }, [nextPublication, refetch]);
+
+  const required = [items, scores, statuses, department, configs, topics].filter((q) => q.isEnabled);
+  return {
+    items: items.data ?? [],
+    countedItems,
+    itemScores: scores.data ?? [],
+    resolvedStatuses: statuses.data ?? [],
+    pct: resolveScorePct(assignment, department.data),
+    practiceConfigs: configs.data ?? [],
+    hiddenTopics: topics.data,
+    pending: required.some((q) => q.isPending),
+    refreshing: required.some((q) => q.isFetching),
+    failed: required.filter((q) => q.isError),
+  };
+}
+
 function AssignmentPanel({
   assignment,
   subject,
@@ -411,6 +460,10 @@ function AssignmentPanel({
 }) {
   const { data: roster = [], isLoading } = useClassroomRoster(assignment.classroom_id, assignment.academic_year);
   const graded = !isLoading && roster.length > 0 && subject?.grading_method !== "pass_fail";
+
+  const gradebook = useGradebook(assignment, departmentId, graded);
+  const ready = !gradebook.pending && gradebook.failed.length === 0;
+  const canPrint = ready && !gradebook.refreshing;
 
   const [itemsOpen, setItemsOpen] = useState(false);
   const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice">("score");
@@ -459,7 +512,7 @@ function AssignmentPanel({
         {graded && (
           <>
             {tab === "score" && (
-              <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
+              <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" disabled={!canPrint} onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
                 <PrintIcon className={ICON} />
               </Button>
             )}
@@ -468,6 +521,7 @@ function AssignmentPanel({
                 variant={itemsOpen ? "default" : "outline"}
                 size="sm"
                 className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
+                disabled={!ready}
                 onClick={() => setItemsOpen(true)}
                 aria-label="ตั้งค่าสัดส่วนคะแนน"
                 title="ตั้งค่าสัดส่วนคะแนน"
@@ -478,6 +532,7 @@ function AssignmentPanel({
               <Button
                 size="sm"
                 className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
+                disabled={!ready}
                 onClick={() => setCreating(true)}
                 aria-label={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
                 title={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
@@ -553,11 +608,22 @@ function AssignmentPanel({
         </div>
       ) : subject?.grading_method === "pass_fail" ? (
         <PassFailPanel assignment={assignment} roster={roster} />
+      ) : gradebook.failed.length ? (
+        <div role="alert" className="flex flex-1 flex-col items-center justify-center gap-3 text-sm">
+          โหลดข้อมูลคะแนนไม่ครบ กรุณาลองอีกครั้ง
+          <Button size="sm" disabled={gradebook.refreshing} onClick={() => gradebook.failed.forEach((q) => void q.refetch())}>
+            ลองใหม่
+          </Button>
+        </div>
+      ) : gradebook.pending ? (
+        <div role="status" className="flex flex-1 items-center justify-center gap-2 text-sm">
+          <Spinner className="h-4 w-4" /> กำลังโหลดคะแนน
+        </div>
       ) : (
         <GradedPanel
           assignment={assignment}
           roster={roster}
-          departmentId={departmentId}
+          gradebook={gradebook}
           tab={tab}
           itemsOpen={itemsOpen}
           onItemsOpenChange={setItemsOpen}
@@ -565,7 +631,7 @@ function AssignmentPanel({
           onCreatingChange={setCreating}
           siblings={siblings}
           gradeLevelId={gradeLevelId}
-          printing={printing && tab === "score"}
+          printing={printing && canPrint && tab === "score"}
           onPrintDone={() => setPrinting(false)}
           printInfo={{ subject: `${subject?.code ?? ""} ${subject?.name_th ?? ""}`.trim(), room: classroomLabel, teacher: teacherName }}
         />
@@ -648,7 +714,7 @@ function PassFailPanel({ assignment, roster }: { assignment: TeachingAssignment;
 function GradedPanel({
   assignment,
   roster,
-  departmentId,
+  gradebook,
   tab,
   itemsOpen,
   onItemsOpenChange,
@@ -662,7 +728,7 @@ function GradedPanel({
 }: {
   assignment: TeachingAssignment;
   roster: StudentListItem[];
-  departmentId: string;
+  gradebook: ReturnType<typeof useGradebook>;
   printing: boolean;
   onPrintDone: () => void;
   printInfo: { subject: string; room: string; teacher: string | null };
@@ -674,18 +740,12 @@ function GradedPanel({
   creating: boolean;
   onCreatingChange: (v: boolean) => void;
 }) {
-  const { data: deptSettings } = useDepartmentSettings(departmentId);
+  const { items, countedItems, itemScores, resolvedStatuses, pct, practiceConfigs, hiddenTopics } = gradebook;
   const { data: schoolSettings } = useSchoolSettings();
-  const { data: items = [] } = useScoreItems(assignment.id);
-  const { data: itemScores = [] } = useStudentItemScores(assignment.id);
-  const { data: resolvedStatuses = [] } = useResolvedGradeStatuses(assignment.id);
   const [avatarStudent, setAvatarStudent] = useState<StudentListItem | null>(null);
   const [statusStudent, setStatusStudent] = useState<StudentListItem | null>(null);
 
-  const pct = resolveScorePct(assignment, deptSettings);
   // With a practice budget, the shown topics average into one collect share (see weightedCollectScores).
-  const { data: practiceConfigs = [] } = useAssignmentPracticeConfigs(assignment.id);
-  const { data: hiddenTopics } = useHiddenTopics(assignment.id);
   const practice = assignment.practice_budget
     ? {
         budget: assignment.practice_budget,
@@ -696,31 +756,34 @@ function GradedPanel({
   const statusByStudent = new Map(resolvedStatuses.map((g) => [g.student_id, g.status]));
   const manualByStudent = new Set(resolvedStatuses.filter((g) => g.is_manual).map((g) => g.student_id));
 
-  const printRows = roster.map((s) => {
-    const collect = weightedCollectScores(items, itemScores, s.id, pct?.collectPct ?? null, practice);
-    const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
+  // Calculate once per student for the mobile, desktop and print views.
+  const byStudent = Map.groupBy(itemScores, (score) => score.student_id);
+  const rows = roster.map((student) => {
+    const scores = byStudent.get(student.id) ?? [];
+    const collect = weightedCollectScores(countedItems, scores, student.id, pct?.collectPct ?? null, practice);
+    const exam = weightedItemScores(items, scores, student.id, "exam", pct?.examPct ?? null);
     const total = Math.round((collect.score + exam.score) * 100) / 100;
-    return { code: s.student_code, name: `${s.prefix ?? ""}${s.first_name} ${s.last_name}`, collect: collect.score, exam: exam.score, total, grade: String(statusByStudent.get(s.id) ?? scoreToGrade(total)) };
+    const grade = String(statusByStudent.get(student.id) ?? scoreToGrade(total));
+    return { student, collect, exam, total, grade };
   });
-  const maxes = roster[0] && { collect: weightedCollectScores(items, itemScores, roster[0].id, pct?.collectPct ?? null, practice).max, exam: weightedItemScores(items, itemScores, roster[0].id, "exam", pct?.examPct ?? null).max };
+  const maxes = rows[0] && { collect: rows[0].collect.max, exam: rows[0].exam.max };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {printing && maxes && (
         <ScoreSheetPrint
           info={{ ...printInfo, year: assignment.academic_year, term: assignment.term, collectMax: maxes.collect, examMax: maxes.exam }}
-          rows={printRows}
+          rows={rows.map(({ student, collect, exam, total, grade }) => ({
+            code: student.student_code, name: `${student.prefix ?? ""}${student.first_name} ${student.last_name}`,
+            collect: collect.score, exam: exam.score, total, grade,
+          }))}
           onDone={onPrintDone}
         />
       )}
       {tab === "score" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
           <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 lg:hidden">
-            {roster.map((s) => {
-              const collect = weightedCollectScores(items, itemScores, s.id, pct?.collectPct ?? null, practice);
-              const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
-              const total = Math.round((collect.score + exam.score) * 100) / 100;
-              const status = statusByStudent.get(s.id);
+            {rows.map(({ student: s, collect, exam, total, grade }) => {
               return (
                 <li key={s.id} className="rounded-xl bg-card p-3.5 shadow-card">
                   <div className="flex items-center gap-3">
@@ -736,7 +799,7 @@ function GradedPanel({
                       onClick={() => setStatusStudent(s)}
                       className={cn("tappable rounded-lg bg-muted px-3 py-1 text-base font-semibold", manualByStudent.has(s.id) && "underline decoration-dotted underline-offset-2")}
                     >
-                      {status ?? scoreToGrade(total)}
+                      {grade}
                     </button>
                   </div>
                   <dl className="mt-3 grid grid-cols-3 gap-2 text-center">
@@ -771,11 +834,7 @@ function GradedPanel({
                   </tr>
                 </thead>
                 <tbody>
-                  {roster.map((s) => {
-                    const collect = weightedCollectScores(items, itemScores, s.id, pct?.collectPct ?? null, practice);
-                    const exam = weightedItemScores(items, itemScores, s.id, "exam", pct?.examPct ?? null);
-                    const total = Math.round((collect.score + exam.score) * 100) / 100;
-                    const status = statusByStudent.get(s.id);
+                  {rows.map(({ student: s, collect, exam, total, grade }) => {
                     return (
                       <tr key={s.id} className="h-14 even:bg-muted/50">
                         <td className="px-4 py-0">{s.student_code}</td>
@@ -805,7 +864,7 @@ function GradedPanel({
                               manualByStudent.has(s.id) && "underline decoration-dotted underline-offset-2",
                             )}
                           >
-                            {status ?? scoreToGrade(total)}
+                            {grade}
                           </button>
                         </td>
                       </tr>
@@ -1824,19 +1883,22 @@ function GradeStatusPopup({
   onClose: () => void;
 }) {
   const setStatus = useSetGradeStatus();
-  const clearStatus = useClearGradeStatus();
   if (!student) return null;
+  const save = (status: GradeStatusCode | null) =>
+    setStatus.mutate({ teaching_assignment_id: assignmentId, student_id: student.id, status });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm" onClick={() => { if (setStatus.isError) setStatus.reset(); onClose(); }}>
       <div
+        role="dialog"
+        aria-label="สถานะเกรด"
         className="glass-sidebar flex w-full max-w-xs flex-col gap-3 rounded-2xl bg-white/[0.85] p-4 dark:bg-white/[0.06]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="font-heading text-sm font-semibold">
           {student.first_name} {student.last_name}
         </div>
-        <p className="text-xs text-muted-foreground">
+        <p aria-live="polite" className="text-xs text-muted-foreground">
           {computedStatus
             ? `สถานะปัจจุบัน: ${computedStatus}${isManual ? " (ตั้งเอง)" : " (คำนวณอัตโนมัติ)"}`
             : "สถานะปัจจุบัน: ปกติ"}
@@ -1849,7 +1911,8 @@ function GradeStatusPopup({
                 variant={isManual && computedStatus === code ? "default" : "outline"}
                 size="sm"
                 className="flex-1"
-                onClick={() => setStatus.mutate({ teaching_assignment_id: assignmentId, student_id: student.id, status: code })}
+                disabled={setStatus.isPending}
+                onClick={() => save(code)}
               >
                 {code}
               </Button>
@@ -1857,13 +1920,16 @@ function GradeStatusPopup({
             <Button
               variant="ghost"
               size="sm"
-              disabled={!isManual}
-              onClick={() => clearStatus.mutate({ teachingAssignmentId: assignmentId, studentId: student.id })}
+              disabled={!isManual || setStatus.isPending}
+              onClick={() => save(null)}
             >
               ล้าง
             </Button>
           </div>
         </Field>
+        {setStatus.isError && setStatus.variables.student_id === student.id && (
+          <p role="alert" className="text-xs text-destructive">บันทึกสถานะไม่สำเร็จ กรุณาลองใหม่</p>
+        )}
       </div>
     </div>
   );

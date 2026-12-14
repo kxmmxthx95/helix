@@ -211,6 +211,7 @@ ddl[:] = [l for l in ddl if not l.startswith("CREATE VIEW resolved_grade_status 
 cgs = lambda ta, st: (
     "(SELECT CASE WHEN m.marked >= 5 AND m.rate < 0.8 THEN 'มส' "
     f"WHEN EXISTS (SELECT 1 FROM score_items si WHERE si.teaching_assignment_id = {ta} AND si.kind = 'collect' "
+    "AND julianday(si.publish_at) <= julianday('now') "
     f"AND NOT EXISTS (SELECT 1 FROM assignment_submissions sub WHERE sub.score_item_id = si.id AND sub.student_id = {st}) "
     f"AND NOT EXISTS (SELECT 1 FROM student_item_scores sis WHERE sis.score_item_id = si.id AND sis.student_id = {st})) THEN 'ร' END "
     "FROM (SELECT COUNT(*) AS marked, CASE WHEN COUNT(*) = 0 THEN NULL ELSE 1.0 * SUM(par.status IN ('present', 'late', 'leave')) / COUNT(*) END AS rate "
