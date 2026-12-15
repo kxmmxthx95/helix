@@ -1,11 +1,12 @@
 import JsBarcode from "jsbarcode";
 import { fromThaiLayout } from "@/lib/scanText";
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { FiSidebar } from "react-icons/fi";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import "./CardTopupPos.css";
+import { FiArrowRight, FiCreditCard, FiDelete, FiGrid, FiList, FiMenu, FiPlus, FiShoppingCart, FiWifi, FiWifiOff, FiX, FiCheck, FiCornerUpLeft } from "react-icons/fi";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
-import { AlertTriangle, HomeIcon, BarChartIcon, BarcodeIcon, CartIcon, CheckmarkCircleIcon, CoinIcon, DesktopIcon, ListIcon, LogOut, Moon, Monitor, Search, Sun } from "@/components/icons";
+import { AlertTriangle, BarChartIcon, BarcodeIcon, CartIcon, CheckmarkCircleIcon, CoinIcon, DesktopIcon, ListIcon, LogOut, Moon, Monitor, Search, Sun } from "@/components/icons";
 import { Modal } from "@/components/Modal";
 import { useToast } from "@/components/Toast";
 import { useTheme } from "@/components/ThemeProvider";
@@ -71,15 +72,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
   const { data: terminals = [], isLoading: terminalsLoading } = useTerminals();
-  // org-wide only: the other card-top-up tabs live in a sidebar (collapsible like the portal's; a drawer below lg).
   const [view, setView] = useState<View>("sale");
   const onSale = isCounterView(view);
   const { preference, cycle } = useTheme();
   const roleSubtitle = useRoleSubtitle(profile?.id, profile?.roles ?? []);
-  // Tablet-first: the menu is a drawer at every width, opened from the labelled "เมนู" button in the top bar.
   const [drawer, setDrawer] = useState(false);
-  const sidebarOpen = drawer;
-  const toggleSidebar = () => setDrawer((v) => !v);
   const [student, setStudent] = useState<(PosStudent & { card_uid?: string }) | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [looking, setLooking] = useState(false);
@@ -112,7 +109,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const [keyed, setKeyed] = useState("");
   const [category, setCategory] = useState<string | null>(null);
   const { data: allProducts = [], isLoading: productsLoading, error: productsError } = usePosProducts();
-  const products = allProducts.filter((p) => p.active);
+  const products = useMemo(() => allProducts.filter((p) => p.active), [allProducts]);
   const capture = useRef<HTMLInputElement>(null);
   // Idempotency key for the sale on screen: a retry after a lost response reuses it, so the server never charges twice.
   const saleKey = useRef(crypto.randomUUID());
@@ -127,7 +124,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
     return () => document.documentElement.classList.remove("pos-large");
   }, []);
 
-  const modalOpen = confirmOpen || todayOpen || codeOpen || testOpen || rfidTestOpen || historyOpen;
+  const modalOpen = drawer || leaveOpen || confirmOpen || todayOpen || codeOpen || testOpen || rfidTestOpen || historyOpen;
   useEffect(() => {
     if (onSale && !terminalsLoading && !modalOpen) capture.current?.focus();
   }, [terminalsLoading, onSale, modalOpen, student, done, looking]); // looking: a disabled input drops focus, so re-take it when the lookup ends (also after a failed one)
@@ -244,9 +241,6 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   }
 
   const topupValue = parseAmount(topupAmount, TOPUP_MIN, TOPUP_MAX);
-  function openTopup() {
-    setView("topup");
-  }
   async function confirmTopup() {
     if (!student || topupValue === null) return;
     try {
@@ -291,94 +285,97 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const toggleButton = (
     <button
       type="button"
-      onClick={toggleSidebar}
-      aria-expanded={sidebarOpen}
+      onClick={() => setDrawer(true)}
+      aria-expanded={drawer}
+      aria-haspopup="dialog"
       aria-label="เมนู"
-      className="tappable flex h-12 shrink-0 items-center gap-2 rounded-xl border-2 border-border bg-card px-3 text-xl font-semibold transition-colors hover:bg-muted active:bg-fill-strong sm:h-14 sm:px-4"
+      className="tappable flex h-12 shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-3 text-base font-semibold"
     >
-      <FiSidebar className="h-5 w-5" />
-      <span className="hidden sm:inline">เมนู</span>
+      <FiMenu className="size-6" />
+      เมนู
     </button>
   );
-  const itemClass = (active = false) =>
-    cn(
-      "group font-ui tappable flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-lg font-semibold transition-colors",
-      active ? "bg-card text-foreground shadow-card" : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
-    );
-  const footerIconClass = "tappable flex h-14 flex-1 items-center justify-center gap-2 rounded-xl border border-border text-base font-semibold text-foreground transition-colors hover:bg-foreground/5";
+  const leaveLabel = profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ";
   const themeLabel = preference === "system" ? "ตามระบบ" : preference === "dark" ? "โหมดมืด" : "โหมดสว่าง";
-  // Same frame as the portal's AppShell: shell-coloured sidebar, toggle pinned top-left, logo top-right,
-  // user card + icon row at the foot. Collapsed = zero width; below lg it is a drawer.
-  const sidebar = (
-    <>
-      {drawer && <button type="button" aria-label="ปิดเมนู" className="absolute inset-0 z-20 bg-black/40" onClick={() => setDrawer(false)} />}
-      <aside
-        inert={!sidebarOpen || paymentVisible}
-        className={cn(
-          "font-ui absolute inset-y-0 left-0 z-30 shrink-0 overflow-hidden bg-shell shadow-card transition-[width] duration-200 ease-ios",
-          sidebarOpen ? "w-80" : "w-0",
-        )}
-      >
-        <div className="flex h-full w-80 flex-col">
-          <div className="flex h-[4.5rem] shrink-0 items-center gap-3 px-4">
-            <button type="button" onClick={() => setDrawer(false)} className="tappable flex h-12 items-center rounded-xl border border-border bg-card px-4 text-base font-semibold">
-              ปิดเมนู
+  const ThemeIcon = preference === "system" ? Monitor : preference === "dark" ? Moon : Sun;
+  const userName = profile ? profileFullName(profile) : "Helix";
+  const sidebar = drawer && (
+    <dialog
+      ref={(el) => {
+        if (el && !el.open) el.showModal();
+      }}
+      aria-label="เมนูบัตรเติมเงิน"
+      className="pos-drawer"
+      onCancel={() => setDrawer(false)}
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          const { left, top, right, bottom } = e.currentTarget.getBoundingClientRect();
+          if (e.clientX < left || e.clientX >= right || e.clientY < top || e.clientY >= bottom) setDrawer(false);
+        }
+      }}
+    >
+      <div className="pos-drawer-panel">
+        <div className="pos-drawer-id">
+          <div className="flex items-center gap-3">
+            <img src="/logo.webp" alt="Helix" className="h-6 w-auto" />
+            <span className="min-w-0 flex-1 truncate border-l border-current/30 pl-3 font-semibold">{terminal?.name || "POS"}</span>
+            <button type="button" aria-label="ปิดเมนู" onClick={() => setDrawer(false)} className="grid size-11 place-items-center rounded-full bg-white/10 active:bg-white/20">
+              <FiX size={24} />
             </button>
-            <img src="/logo.webp" alt="Helix" className="ml-auto h-7 w-auto dark:invert" />
           </div>
-          <nav className="scrollbar-hidden flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 py-2" aria-label="เมนูบัตรเติมเงิน">
-              <div>
-                <div className="flex flex-col gap-0.5">
-                  {VIEWS.filter((v) => orgWide || isCounterView(v.key)).map(({ key, label, icon: Icon }) => (
-                    <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => (key === "topup" ? openTopup() : setView(key), setDrawer(false))} className={itemClass(view === key)}>
-                      <Icon className="h-6 w-6 shrink-0" />
-                      <span className="truncate">{label}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-          </nav>
-          <div className="mt-auto flex flex-col gap-2 border-t border-border/60 p-3">
-            {profile && (
-              <button type="button" className="tappable flex min-h-12 items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-left text-base font-semibold" onClick={() => navigate("/")}>
-                <HomeIcon className="h-6 w-6 shrink-0" />
-                <span className="truncate">กลับเมนูหลัก</span>
-              </button>
-            )}
-            {terminal && (
-              <div className="flex min-h-12 items-center gap-2 rounded-xl border border-border bg-card px-4 py-1 text-base font-semibold">
-                <span className="min-w-0 flex-1 truncate">{terminal.name}</span>
-              </div>
-            )}
-            <div className="flex items-center gap-2.5 rounded-xl bg-card p-2.5 shadow-card">
-              {/* Connection status: pulsing ring around the photo — green online, red offline. */}
-              <span className="relative flex shrink-0 rounded-full" role="status" aria-label={online ? "ออนไลน์" : "ออฟไลน์"} title={online ? "ออนไลน์" : "ออฟไลน์"}>
-                <span aria-hidden className={cn("absolute -inset-1 rounded-full border-2", online ? "border-success" : "border-destructive")} />
-                <Avatar name={profile ? profileFullName(profile) : "Helix"} src={profile ? avatarUrl(profile) : null} className="h-12 w-12 text-sm" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-base font-semibold leading-tight">{profile ? profileFullName(profile) : ""}</p>
-                {profile && <p className="truncate text-base leading-tight text-muted-foreground">{roleSubtitle}</p>}
-              </div>
+          <div className="flex items-center gap-3 py-3">
+            <Avatar name={userName} src={profile ? avatarUrl(profile) : null} className="size-12 shrink-0 bg-muted text-base text-foreground" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-lg font-bold">{userName}</p>
+              {profile && <p className="truncate text-sm opacity-80">{roleSubtitle}</p>}
             </div>
-            <div className="flex gap-2">
-              <button type="button" onClick={cycle} title={themeLabel} aria-label={`Theme: ${preference}. Tap to cycle.`} className={footerIconClass}>
-                {preference === "system" ? <Monitor className="h-5 w-5" /> : preference === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-                {themeLabel}
-              </button>
-              <button type="button" onClick={() => void signOut()} title="ออกจากระบบ" aria-label="ออกจากระบบ" className={cn(footerIconClass, "hover:bg-destructive/10 hover:text-destructive")}>
-                <LogOut className="h-5 w-5" />
-                ออกจากระบบ
-              </button>
-            </div>
+            <span role="status" data-offline={!online} className="flex items-center gap-1 text-sm font-semibold">
+              {online ? <FiWifi /> : <FiWifiOff />}
+              {online ? "ออนไลน์" : "ออฟไลน์"}
+            </span>
           </div>
         </div>
-      </aside>
-    </>
+        <nav aria-label="เมนูบัตรเติมเงิน" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
+          {VIEWS.filter(({ key }) => orgWide || isCounterView(key)).map(({ key, label, icon: Icon }) => (
+            <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => (setView(key), setDrawer(false))}>
+              <Icon size={23} />
+              {label}
+              {view === key && <FiCheck className="ml-auto" size={22} />}
+            </button>
+          ))}
+          {onSale && (
+            <button type="button" onClick={() => (setDrawer(false), setTodayOpen(true))}>
+              <FiList size={23} />
+              รายการวันนี้
+            </button>
+          )}
+          {profile && (
+            <button type="button" onClick={() => navigate("/")}>
+              <FiCornerUpLeft size={23} />
+              กลับเมนูหลัก
+            </button>
+          )}
+        </nav>
+        <div className="pos-drawer-actions">
+          <button type="button" onClick={cycle} aria-label={`เปลี่ยนธีม ตอนนี้ใช้${themeLabel}`}>
+            <ThemeIcon size={20} />
+            {themeLabel}
+          </button>
+          <button type="button" onClick={() => (setDrawer(false), setLeaveOpen(true))} className="text-destructive">
+            <LogOut size={20} />
+            {leaveLabel}
+          </button>
+        </div>
+      </div>
+    </dialog>
   );
 
   const adminView = (
-    <div className="min-h-0 flex-1 overflow-y-auto p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto p-3">
+      <div className="mb-3 flex items-center gap-3">
+        {toggleButton}
+        <h1 className="font-heading text-2xl font-semibold">{VIEWS.find((v) => v.key === view)?.label}</h1>
+      </div>
       <Suspense fallback={<PageSpinner />}>
       {view === "slips" && <SlipsTab />}
       {view === "sales" && <SalesHistoryTab />}
@@ -391,7 +388,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   );
 
   const keypad = (
-    <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-[repeat(4,minmax(0,1fr))] gap-2 tall:gap-3">
+    <div className="register-keys">
       {KEYS.map((k) => (
         <button
           key={k}
@@ -399,9 +396,9 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           aria-label={k === "⌫" ? "ลบ" : k === "C" ? "ล้าง" : k}
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => press(k)}
-          className={cn("tappable pos-key min-h-0 rounded-2xl border-2 border-border bg-card text-3xl font-bold tall:text-4xl tabular-nums transition-colors active:bg-muted", k === "C" && "pos-key-clear border-destructive/50 text-destructive", k === "⌫" && "bg-muted")}
+          className={cn("register-key", k === "C" && "register-key-clear", k === "⌫" && "register-key-delete")}
         >
-          {k}
+          <span>{k === "⌫" ? <FiDelete size={26} aria-hidden /> : k}</span>
         </button>
       ))}
     </div>
@@ -417,7 +414,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         aria-label="สแกนบัตรนักเรียน สินค้า หรือพิมพ์ยอดเงิน"
         autoComplete="off"
         value={entry}
-        disabled={looking}
+        disabled={looking || modalOpen}
         readOnly={paying || topup.isPending}
         onChange={(e) => setEntry(e.target.value)}
         onKeyDown={(e) => {
@@ -436,141 +433,116 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         }}
       />
 
-      <div inert={paymentVisible} className="grid min-h-0 flex-1 gap-3 overflow-y-auto overscroll-contain p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] tall:gap-4 tall:p-4 md:overflow-visible md:grid-cols-[minmax(0,1fr)_21rem] lg:grid-cols-[minmax(0,1fr)_25rem]">
-        {/* Customer panel */}
-        <section className={cn("flex min-h-[14rem] flex-col items-center justify-center overflow-y-auto rounded-2xl border p-4 text-center md:min-h-0 md:p-6", done ? "border-success/40 bg-success/10" : "border-border bg-card")}>
-          {looking ? (
-            <Spinner className="size-8" />
-          ) : done ? (
-            <div role="status" className="flex flex-col items-center gap-2">
-              <span className="flex size-24 items-center justify-center rounded-full bg-success text-white shadow-lg" aria-hidden>
-                <CheckmarkCircleIcon className="size-14" />
-              </span>
-              <p className="pt-2 text-3xl font-bold text-success">{done.kind === "sale" ? "ตัดเงินสำเร็จ" : "เติมเงินสำเร็จ"}</p>
-              <p className="font-heading text-7xl font-semibold tabular-nums">{formatBaht(done.amount)} ฿</p>
-              <p className="pt-6 text-xl text-muted-foreground">ยอดคงเหลือ</p>
-              <p className="font-heading text-5xl font-semibold tabular-nums">{formatBaht(done.balance)} ฿</p>
-              <Button size="lg" variant="outline" className="mt-6 h-14 px-8 text-lg" onClick={() => setDone(null)}>
-                ทำรายการต่อไป
-              </Button>
-            </div>
-          ) : student && mode === "sale" ? (
-            <div className="flex h-full min-h-0 w-full flex-col gap-4">
-              <ProductGrid products={products} loading={productsLoading} error={productsError} canManage={orgWide} category={category} onCategory={setCategory} onPick={pickProduct} />
-            </div>
-          ) : student ? (
-            <div className="w-full max-w-xl space-y-6">
-              <div className="flex items-center justify-center gap-5">
-                <Avatar
-                  name={student.name}
-                  src={studentAvatarUrl({ avatar_path: student.avatar_path, updated_at: student.avatar_updated_at })}
-                  className="size-28 text-3xl"
-                />
-                <div className="min-w-0 text-left">
-                  <p className="truncate font-heading text-4xl font-semibold">{student.name}</p>
-                  {student.department && <span className="mt-1 inline-block rounded-full bg-primary/10 px-3 py-0.5 text-base font-medium text-primary">{student.department}</span>}
-                  <p className="text-xl text-muted-foreground">
-                    {student.student_code}
-                    {student.classroom ? ` · ${student.classroom}` : ""}
-                  </p>
+      <div inert={paymentVisible} className="register">
+        <section className="flex min-h-0 min-w-0 flex-col gap-2 p-2">
+          <div className="flex items-center gap-2">
+            {toggleButton}
+            {mode === "sale" && !done && <Categories products={products} category={category} onCategory={setCategory} />}
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto text-center [&>*]:my-auto">
+            {looking ? (
+              <Spinner className="size-8" />
+            ) : done ? (
+              <div role="status" className="flex flex-col items-center gap-2">
+                <span className="flex size-16 items-center justify-center rounded-full bg-success text-white dark:text-black shadow-lg" aria-hidden>
+                  <CheckmarkCircleIcon className="size-10" />
+                </span>
+                <p className="pt-2 text-3xl font-bold text-success">{done.kind === "sale" ? "ตัดเงินสำเร็จ" : "เติมเงินสำเร็จ"}</p>
+                <p className="font-heading text-5xl font-semibold tabular-nums">{formatBaht(done.amount)} ฿</p>
+                <p className="pt-1 text-xl text-muted-foreground">ยอดคงเหลือ</p>
+                <p className="font-heading text-4xl font-semibold tabular-nums">{formatBaht(done.balance)} ฿</p>
+                <Button size="lg" variant="outline" className="mt-1 h-14 px-8 text-lg" onClick={() => setDone(null)}>
+                  ทำรายการต่อไป
+                </Button>
+              </div>
+            ) : mode === "sale" ? (
+              <ProductGrid cart={cart} products={products} loading={productsLoading} error={productsError} canManage={orgWide} category={category} onPick={pickProduct} />
+            ) : student ? (
+              <div className="w-full max-w-xl space-y-3">
+                <div className="flex items-center justify-center gap-5">
+                  <Avatar
+                    name={student.name}
+                    src={studentAvatarUrl({ avatar_path: student.avatar_path, updated_at: student.avatar_updated_at })}
+                    className="size-20 text-3xl"
+                  />
+                  <div className="min-w-0 text-left">
+                    <p className="truncate font-heading text-3xl font-semibold">{student.name}</p>
+                    {student.department && <span className="mt-1 inline-block rounded-full bg-primary/10 px-3 py-0.5 text-base font-medium text-primary">{student.department}</span>}
+                    <p className="text-xl text-muted-foreground">
+                      {student.student_code}
+                      {student.classroom ? ` · ${student.classroom}` : ""}
+                    </p>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xl text-muted-foreground">ยอดคงเหลือ</p>
+                  <p className="font-heading text-5xl font-semibold tabular-nums">{formatBaht(student.balance)} ฿</p>
+                  {student.daily_limit !== null && (
+                    <p className="mt-1 text-lg text-muted-foreground">
+                      วงเงินต่อวัน {formatBaht(student.daily_limit)} · ใช้ไปแล้ววันนี้ {formatBaht(student.spent_today)}
+                    </p>
+                  )}
+                </div>
+                {student.card_status === "frozen" && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-xl font-semibold text-destructive">บัตรนี้ถูกระงับ — ขายไม่ได้</p>}
+                {student.card_status === null && <p className="rounded-xl bg-warning/15 px-4 py-3 text-lg font-medium">นักเรียนยังไม่ได้ผูกบัตร — เติมเงินได้ แต่ขายไม่ได้</p>}
+                <div className="flex justify-center gap-2">
+                  <Button variant="outline" size="lg" className="h-14 px-8 text-lg" onClick={() => setHistoryOpen(true)}>
+                    ดูประวัติเติมเงิน
+                  </Button>
+                  <Button variant="outline" size="lg" className="h-14 px-8 text-lg font-bold text-destructive" onClick={() => (setStudent(null), setEntry(""))}>
+                    ยกเลิก
+                  </Button>
                 </div>
               </div>
-              <div>
-                <p className="text-xl text-muted-foreground">ยอดคงเหลือ</p>
-                <p className="font-heading text-7xl font-semibold tabular-nums">{formatBaht(student.balance)} ฿</p>
-                {student.daily_limit !== null && (
-                  <p className="mt-1 text-lg text-muted-foreground">
-                    วงเงินต่อวัน {formatBaht(student.daily_limit)} · ใช้ไปแล้ววันนี้ {formatBaht(student.spent_today)}
-                  </p>
-                )}
+            ) : (
+              <div className="flex w-full flex-col items-center gap-4">
+                <div className="scan-card" aria-hidden>
+                  <FiCreditCard size={44} />
+                  <BarcodeIcon size={54} />
+                </div>
+                <h2 className="text-2xl font-bold" role="status">สแกนบัตรนักเรียนเพื่อเติมเงิน</h2>
+                <div className="flex justify-center">
+                  <Button variant="outline" size="lg" className="h-14 px-8 text-lg" onClick={() => setCodeOpen(true)}>
+                    <Search className="mr-2 size-5" />
+                    ค้นหาข้อมูลนักเรียน
+                  </Button>
+                </div>
               </div>
-              {price !== null && canSell && (
-                <p className={cn("text-3xl font-semibold tabular-nums", over && "rounded-xl bg-destructive/10 px-4 py-3 text-destructive")} role={over ? "alert" : undefined}>
-                  ยอดชำระ {formatBaht(price)} ฿{over && " — ยอดคงเหลือไม่พอหรือเกินวงเงิน"}
-                </p>
-              )}
-              {student.card_status === "frozen" && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-xl font-semibold text-destructive">บัตรนี้ถูกระงับ — ขายไม่ได้</p>}
-              {student.card_status === null && <p className="rounded-xl bg-warning/15 px-4 py-3 text-lg font-medium">นักเรียนยังไม่ได้ผูกบัตร — เติมเงินได้ แต่ขายไม่ได้</p>}
-              <div className="flex justify-center gap-2">
-                <Button variant="outline" size="lg" className="h-14 px-8 text-lg" onClick={() => setHistoryOpen(true)}>
-                  ดูประวัติเติมเงิน
-                </Button>
-                <Button variant="outline" size="lg" className="h-14 px-8 text-lg font-bold text-destructive" onClick={() => (setStudent(null), setEntry(""))}>
-                  ยกเลิก
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className={cn("flex h-full min-h-0 w-full flex-col gap-4", mode === "topup" && "justify-center")}>
-              {mode === "topup" && (
-                <>
-                  <div className="flex items-center justify-center gap-4">
-                    <svg viewBox="0 0 120 76" className="w-14 shrink-0 text-accent" aria-hidden>
-                      <rect x="1.5" y="1.5" width="117" height="73" rx="9" fill="none" stroke="currentColor" strokeWidth="3" />
-                      <rect x="1.5" y="14" width="117" height="14" fill="currentColor" opacity="0.5" />
-                      <rect x="12" y="44" width="20" height="14" rx="3" fill="currentColor" opacity="0.35" />
-                    </svg>
-                    {/* Blinking blue light = reader is waiting for the student's barcode. */}
-                    <span className="relative flex size-4 shrink-0" role="status" aria-label="รอสแกนบาร์โค้ดนักเรียน">
-                      <span className="relative inline-flex size-4 rounded-full bg-accent motion-safe:animate-pulse" />
-                    </span>
-                    <p className="text-left font-heading text-3xl font-semibold">สแกนบัตรนักเรียนเพื่อเติมเงิน</p>
-                  </div>
-                  <div className="flex justify-center">
-                    <Button variant="outline" size="lg" className="h-14 px-8 text-lg" onClick={() => setCodeOpen(true)}>
-                      <Search className="mr-2 size-5" />
-                      ค้นหาข้อมูลนักเรียน
-                    </Button>
-                  </div>
-                </>
-              )}
-              {mode === "sale" && <ProductGrid products={products} loading={productsLoading} error={productsError} canManage={orgWide} category={category} onCategory={setCategory} onPick={pickProduct} />}
-            </div>
-          )}
+            )}
+          </div>
         </section>
 
         {/* Amount keypad: sale amount / cart, or the cash top-up amount while mode === "topup" */}
-        <section className={cn("flex min-h-[28rem] flex-col gap-2 overflow-hidden rounded-2xl border-2 p-3 md:min-h-0 tall:gap-3 tall:p-4", mode === "topup" ? "border-accent bg-accent-soft" : "border-border bg-background")}>
+        <section className="register-console flex min-h-0 min-w-0 flex-col gap-2 p-2">
+          <div className="register-display">
+            <span className="flex items-center gap-1.5">
+              {mode === "topup" ? <FiCreditCard size={20} /> : <FiShoppingCart size={20} />}
+              {mode === "topup" ? "ยอดเติม" : "ยอดรวม"}
+            </span>
+            <output className={mode === "sale" && price !== null && price >= 10000 ? "large-total" : undefined} aria-live="polite">
+              {mode === "topup" ? topupAmount || "0" : cart.length ? price : keyed || "0"} <small>฿</small>
+            </output>
+          </div>
+          {mode === "sale" && cart.length ? (
+            <CartPanel cart={cart} onQty={(id, q) => editCart(setQty(cart, id, q))} onClear={() => editCart([])} />
+          ) : keypad}
           {mode === "topup" ? (
-            <>
-              <div className="rounded-xl border-2 border-border bg-card px-4 py-1 text-right tall:py-3">
-                <p className="font-heading text-5xl font-bold tabular-nums tall:text-7xl">{topupAmount || "0"} ฿</p>
-              </div>
-              {keypad}
-              <Button size="lg" variant="accent" className="pos-cta h-14 text-2xl font-bold tall:h-20 tall:text-3xl" disabled={!student || topupValue === null || !online || topup.isPending} onClick={() => setConfirmOpen(true)}>
-                ยืนยันเติมเงิน
-              </Button>
-              <Button variant="outline" className="h-14 text-lg" onClick={() => (setStudent(null), setEntry(""), setTopupAmount(""))}>
+            <div className="flex gap-2">
+              <button type="button" className="tappable rounded-lg border border-border bg-background px-2 text-base font-semibold" onClick={() => (setStudent(null), setEntry(""), setTopupAmount(""))}>
                 ล้างทั้งหมด
-              </Button>
-            </>
+              </button>
+              <button type="button" className="register-confirm flex-1" disabled={!student || topupValue === null || !online || topup.isPending} onClick={() => setConfirmOpen(true)}>
+                ยืนยันเติมเงิน
+              </button>
+            </div>
           ) : (
             <>
-              {cart.length ? (
-                <CartPanel cart={cart} onQty={(id, q) => editCart(setQty(cart, id, q))} onClear={() => editCart([])} />
-              ) : (
-                <>
-                  <div className="rounded-xl border-2 border-border bg-card px-4 py-1 text-right tall:py-3">
-                    <p className="font-heading text-5xl font-bold tabular-nums tall:text-7xl">{keyed || "0"} ฿</p>
-                  </div>
-                  {keypad}
-                </>
+              {(price ?? Number(keyed)) > SALE_MAX && (
+                <p role="alert" className="text-center font-semibold text-destructive">ยอดรวมเกิน {SALE_MAX} บาท</p>
               )}
-              <Button size="lg" className="pos-cta h-14 text-2xl font-bold tall:h-20 tall:text-3xl" disabled={!priceOk || paying || !online} onClick={() => setPayOpen(true)}>
-                {paying ? <Spinner /> : "ยืนยันตัดเงิน"}
-              </Button>
-              {/* Fixed-height slot (same as the top-up clear button) so the keypad is the same size on both screens. */}
-              <div className="flex h-14 items-center justify-center" aria-live="polite">
-                {price !== null && price > SALE_MAX ? (
-                  <p className="text-center text-base font-medium text-destructive">ยอดรวมเกิน {SALE_MAX} บาทต่อรายการ — ลดสินค้า</p>
-                ) : (
-                  !paying && (
-                    <p className="text-center text-base font-medium text-muted-foreground tall:text-lg">
-                      {!online ? "ออฟไลน์ — รอเชื่อมต่ออินเทอร์เน็ต" : !priceOk ? "① เลือกสินค้า หรือกดยอดเงิน" : "② กดปุ่มด้านบน แล้วแตะบัตรนักเรียน"}
-                    </p>
-                  )
-                )}
-              </div>
+              <button type="button" className="register-confirm" disabled={!priceOk || paying || !online} onClick={() => setPayOpen(true)}>
+                {paying ? <Spinner /> : <>ยืนยันตัดเงิน <FiArrowRight size={24} /></>}
+              </button>
             </>
           )}
         </section>
@@ -690,86 +662,25 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   // Portalled to <body>: AppShell's sidebar toggle sits in a higher stacking context than the page area.
   return createPortal(
     <div
-      className="fixed inset-0 z-40 flex overflow-hidden"
-      onClick={(e) => onSale && !(e.target as HTMLElement).closest("input,select,textarea,dialog") && capture.current?.focus()}
+      className="pos-terminal fixed inset-0 z-40 flex overflow-hidden"
+      onClick={(e) => onSale && !modalOpen && !(e.target as HTMLElement).closest("input,select,textarea,dialog") && capture.current?.focus()}
     >
       <div className="absolute inset-0 z-0 bg-shell" aria-hidden />
       {sidebar}
-      <div className={cn("relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden", view === "topup" ? "bg-accent-soft" : "bg-background")}>
-        <header inert={paymentVisible} className={cn("relative flex h-16 shrink-0 tall:h-[5rem] items-center gap-2 border-b px-3 pt-safe sm:gap-3 sm:px-4", view === "topup" ? "border-accent/30 bg-accent-soft" : "border-border bg-card")}>
-          {toggleButton}
-          {onSale ? (
-            <div role="tablist" aria-label="งานหน้าเคาน์เตอร์" className={cn("flex min-w-0 gap-1 rounded-2xl p-1 lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2", view === "topup" ? "bg-card" : "bg-muted")}>
-              {VIEWS.filter((v) => isCounterView(v.key)).map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === key}
-                  onClick={() => (key === "topup" ? openTopup() : setView(key))}
-                  className={cn(
-                    "tappable flex h-11 min-w-0 items-center gap-1.5 rounded-xl px-3 text-lg font-semibold transition-colors sm:h-12 sm:gap-2 sm:px-6 sm:text-xl",
-                    view === key
-                      ? key === "topup"
-                        ? "bg-accent text-accent-foreground shadow-card" // top-up = blue, so it never reads as the green sale tab
-                        : "bg-primary text-primary-foreground shadow-card"
-                      : "text-foreground hover:bg-fill-strong",
-                  )}
-                >
-                  <Icon className="h-6 w-6 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="font-heading truncate text-2xl font-semibold lg:absolute lg:left-1/2 lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2">{VIEWS.find((v) => v.key === view)?.label}</p>
-          )}
-          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <span
-              role="status"
-              className={cn(
-                "hidden h-12 items-center gap-2 rounded-full px-4 text-base font-semibold md:flex",
-                online ? (view === "topup" ? "bg-accent text-accent-foreground" : "bg-success text-white") : "bg-destructive text-white",
-              )}
-            >
-              <span className="size-3 rounded-full bg-white" aria-hidden />
-              {online ? "ออนไลน์" : "ออฟไลน์"}
-            </span>
-            {onSale && (
-              <button
-                type="button"
-                onClick={() => setTodayOpen(true)}
-                aria-label="รายการวันนี้"
-                className="tappable flex h-12 items-center rounded-xl border-2 border-border bg-card px-3 text-xl font-semibold transition-colors hover:bg-muted sm:h-14 sm:px-4"
-              >
-                <ListIcon className="h-5 w-5 sm:hidden" />
-                <span className="hidden sm:inline">รายการวันนี้</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setLeaveOpen(true)}
-              aria-label={profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ"}
-              className="tappable flex h-12 items-center gap-2 rounded-xl border-2 border-border bg-card px-3 text-xl font-semibold transition-colors hover:bg-muted sm:h-14 sm:px-4"
-            >
-              <LogOut className="h-5 w-5" />
-              <span className="hidden sm:inline">{profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ"}</span>
-            </button>
-          </div>
-        </header>
+      <div inert={drawer} className={cn("relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pt-safe pb-safe", view === "topup" ? "bg-accent-soft" : "bg-background")}>
         {!online && onSale && (
           <p className="flex items-center gap-3 bg-destructive/10 px-4 py-3 text-lg font-semibold text-destructive" role="alert">
             <AlertTriangle className="size-6" />
             ออฟไลน์ — ขายและเติมเงินไม่ได้จนกว่าจะเชื่อมต่ออินเทอร์เน็ต
           </p>
         )}
-        {!onSale ? adminView : terminalsLoading ? <Spinner className="m-auto size-8" /> : saleBody}
+        {!onSale ? adminView : terminalsLoading ? <div className="flex flex-1 p-2">{toggleButton}<Spinner className="m-auto size-8" /></div> : saleBody}
       </div>
 
       <Modal
         open={leaveOpen}
         onOpenChange={setLeaveOpen}
-        title={profile && isCashierOnly(profile.roles) ? "เปลี่ยนเครื่อง" : "ออกจากระบบ"}
+        title={leaveLabel}
         className="max-w-md"
         centered
         footer={
@@ -897,23 +808,45 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   );
 }
 
+const Categories = memo(function Categories({ products, category, onCategory }: {
+  products: PosProduct[];
+  category: string | null;
+  onCategory: (c: string | null) => void;
+}) {
+  const cats = [...new Set(products.map(categoryOf))].sort();
+  const chip = (active: boolean) =>
+    cn("tappable flex h-12 shrink-0 items-center gap-2 rounded-lg px-3 text-base font-bold", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card");
+  return (
+    <div className="scrollbar-hidden flex min-w-0 gap-1.5 overflow-x-auto" role="tablist" aria-label="หมวดหมู่สินค้า">
+      <button type="button" role="tab" aria-selected={!category} className={chip(!category)} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(null)}>
+        <FiGrid size={18} /> ทั้งหมด
+      </button>
+      {cats.map((c) => (
+        <button key={c} type="button" role="tab" aria-selected={category === c} className={chip(category === c)} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(c)}>
+          {c}
+        </button>
+      ))}
+    </div>
+  );
+});
+
 /** Tap-to-add tiles for the active catalogue, filtered by category chip. */
 const ProductGrid = memo(ProductGridImpl);
 function ProductGridImpl({
+  cart,
   products,
   loading,
   error,
   canManage,
   category,
-  onCategory,
   onPick,
 }: {
+  cart: CartLine[];
   products: PosProduct[];
   loading: boolean;
   error: unknown;
   canManage: boolean;
   category: string | null;
-  onCategory: (c: string | null) => void;
   onPick: (p: PosProduct) => void;
 }) {
   if (loading) return <Spinner className="mx-auto size-8" />;
@@ -922,64 +855,49 @@ function ProductGridImpl({
     return (
       <p className="m-auto text-lg text-muted-foreground">ยังไม่มีสินค้าที่เปิดขาย{canManage ? ' — เพิ่มได้ที่แท็บ "สินค้า" ในแถบด้านข้าง' : " — แจ้งผู้ดูแลเพื่อเพิ่มสินค้า"}</p>
     );
-  const cats = [...new Set(products.map(categoryOf))].sort();
   const shown = products.filter((p) => !category || categoryOf(p) === category);
-  const chip = (active: boolean) =>
-    cn("tappable flex h-12 shrink-0 items-center rounded-full border-2 px-6 text-xl font-semibold tall:h-14", active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card");
+  const quantities = new Map(cart.map(({ product, qty }) => [product.id, qty]));
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 text-left">
-      <div className="scrollbar-hidden flex shrink-0 gap-2 overflow-x-auto pb-1" role="tablist" aria-label="หมวดหมู่สินค้า">
-        <button type="button" role="tab" aria-selected={!category} className={chip(!category)} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(null)}>
-          ทั้งหมด
-        </button>
-        {cats.map((c) => (
-          <button key={c} type="button" role="tab" aria-selected={category === c} className={chip(category === c)} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(c)}>
-            {c}
-          </button>
-        ))}
-      </div>
-      <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] content-start gap-2 overflow-y-auto">
-        {shown.map((p) => (
+    <div className="ticket-grid">
+      {shown.map((p) => {
+        const qty = quantities.get(p.id);
+        const image = productImageUrl(p);
+        return (
           <button
             key={p.id}
             type="button"
+            className="product-ticket"
+            data-selected={!!qty}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => onPick(p)}
-            className="tappable pos-key flex flex-col overflow-hidden rounded-2xl border-2 border-border bg-card text-left transition-colors active:bg-muted"
           >
-            <div className="aspect-[2/1] w-full bg-muted">
-              {productImageUrl(p) ? (
-                <img src={productImageUrl(p)!} alt="" loading="lazy" className="size-full object-cover" />
-              ) : (
-                <span className="flex size-full items-center justify-center text-base text-muted-foreground">ไม่มีรูป</span>
-              )}
-            </div>
-            <span className="flex flex-col px-3 pb-2.5 pt-2">
-              <span className="line-clamp-2 text-lg font-semibold leading-snug">{p.name}</span>
-              <span className="text-2xl font-bold tabular-nums text-primary">{p.price} ฿</span>
-              <span className="truncate text-base text-muted-foreground">{categoryOf(p)}</span>
+            {image && <img src={image} alt="" loading="lazy" className="h-16 w-full object-cover" />}
+            <span className="line-clamp-2 break-words">{p.name}</span>
+            <span className="ticket-price">
+              <strong>{p.price} ฿</strong>
+              {qty ? <span aria-label={qty + " ชิ้น"}>×{qty}</span> : <FiPlus size={19} aria-hidden />}
             </span>
           </button>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }
 
 /** Cart lines with quantity steppers; replaces the keypad while the cart has items. */
 function CartPanel({ cart, onQty, onClear }: { cart: CartLine[]; onQty: (productId: string, qty: number) => void; onClear: () => void }) {
-  const step = "tappable pos-key size-14 shrink-0 rounded-xl border-2 border-border bg-card text-3xl font-bold active:bg-muted";
+  const step = "pos-key size-11 shrink-0 text-2xl font-bold";
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="flex items-center justify-between">
-        <p className="font-ui text-xl font-semibold">ตะกร้า ({cart.reduce((n, l) => n + l.qty, 0)} ชิ้น)</p>
-        <button type="button" className="tappable h-12 rounded-xl border border-border px-4 text-base font-semibold text-destructive" onMouseDown={(e) => e.preventDefault()} onClick={onClear}>
+        <p className="font-ui text-base font-semibold">ตะกร้า ({cart.reduce((n, l) => n + l.qty, 0)} ชิ้น)</p>
+        <button type="button" className="tappable h-11 rounded-xl border border-border px-2 text-base font-semibold text-destructive" onMouseDown={(e) => e.preventDefault()} onClick={onClear}>
           ล้างตะกร้า
         </button>
       </div>
       <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">
         {cart.map((l) => (
-          <li key={l.product.id} className="flex items-center gap-2 py-2.5">
+          <li key={l.product.id} className="flex items-center gap-1 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-semibold">{l.product.name}</p>
               <p className="text-base tabular-nums text-muted-foreground">
@@ -996,10 +914,6 @@ function CartPanel({ cart, onQty, onClear }: { cart: CartLine[]; onQty: (product
           </li>
         ))}
       </ul>
-      <div className="rounded-xl border-2 border-border bg-card px-4 py-1 text-right tall:py-3">
-        <p className="text-lg text-muted-foreground">ยอดรวม</p>
-        <p className="font-heading text-5xl font-semibold tabular-nums">{cartTotal(cart)} ฿</p>
-      </div>
     </div>
   );
 }
@@ -1013,7 +927,7 @@ function StudentHits({ term, onPick }: { term: string; onPick: (id: string) => v
       {hits.map((h) => (
         <li key={h.id}>
           <button type="button" className="flex min-h-16 w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-left text-lg hover:bg-foreground/5" onClick={() => onPick(h.id)}>
-            <Avatar name={`${h.first_name} ${h.last_name}`} src={studentAvatarUrl(h)} className="size-12 shrink-0 text-base" />
+            <Avatar name={`${h.first_name} ${h.last_name}`} src={studentAvatarUrl(h)} className="size-12 shrink-0 bg-muted text-base text-foreground" />
             <span className="min-w-0">
               <span className="block truncate font-semibold">
                 {h.prefix ?? ""}
@@ -1210,7 +1124,7 @@ function ScannerTest() {
           </>
         ) : result.kind === "ok" ? (
           <>
-            <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-success text-white" aria-hidden>
+            <span className="flex size-14 shrink-0 items-center justify-center rounded-full bg-success text-white dark:text-black" aria-hidden>
               <CheckmarkCircleIcon className="h-9 w-9" />
             </span>
             <div className="min-w-0">
@@ -1343,10 +1257,10 @@ function TodayPanel() {
   const chip = (active: boolean) =>
     cn(
       "tappable flex h-12 shrink-0 items-center rounded-full border px-5 text-lg font-semibold transition-colors",
-      active ? "border-foreground bg-foreground text-background" : "border-border bg-card hover:bg-foreground/5",
+      active ? "border-transparent bg-primary text-primary-foreground" : "border-border bg-background hover:bg-secondary/20",
     );
   const typeBadge = (type: string) =>
-    type === "sale" ? "bg-sky-500/15 text-sky-700 dark:text-sky-300" : type === "topup_cash" ? "bg-success/15 text-success" : "bg-muted text-muted-foreground";
+    type === "sale" ? "bg-primary text-primary-foreground" : type === "topup_cash" ? "bg-secondary text-secondary-foreground" : "bg-muted text-muted-foreground";
 
   return (
     <div className="space-y-4">
@@ -1355,12 +1269,12 @@ function TodayPanel() {
       {data && (
         <>
           <dl className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <dt className="text-lg text-muted-foreground">ขายสินค้า · {data.sales_count} ครั้ง</dt>
+            <div className="rounded-2xl border border-primary bg-primary p-4 text-primary-foreground">
+              <dt className="text-lg">ขายสินค้า · {data.sales_count} ครั้ง</dt>
               <dd className="text-3xl font-bold tabular-nums">{formatBaht(data.sales_total)} ฿</dd>
             </div>
-            <div className="rounded-2xl border border-border bg-card p-4">
-              <dt className="text-lg text-muted-foreground">เติมเงินสด</dt>
+            <div className="rounded-2xl border border-secondary bg-secondary p-4 text-secondary-foreground">
+              <dt className="text-lg">เติมเงินสด</dt>
               <dd className="text-3xl font-bold tabular-nums">{formatBaht(data.topup_total)} ฿</dd>
             </div>
           </dl>
@@ -1411,7 +1325,7 @@ function TodayPanel() {
                 </li>
               );
             })}
-            {shown.length === 0 && <li className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-lg text-muted-foreground">ยังไม่มีรายการ</li>}
+            {shown.length === 0 && <li className="rounded-2xl border border-dashed border-border bg-background px-4 py-10 text-center text-lg text-muted-foreground">ยังไม่มีรายการ</li>}
           </ul>
           <p className="text-base text-muted-foreground">ยกเลิกได้เฉพาะรายการของตัวเองในวันนี้</p>
         </>
