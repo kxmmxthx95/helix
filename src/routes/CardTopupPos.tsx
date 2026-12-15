@@ -347,7 +347,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               รายการวันนี้
             </button>
           )}
-          {profile && (
+          {profile && orgWide && ( // a cashier has no other page to go back to
             <button type="button" onClick={() => navigate("/")}>
               <FiCornerUpLeft size={23} />
               กลับเมนูหลัก
