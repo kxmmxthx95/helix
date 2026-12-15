@@ -77,7 +77,7 @@ export function useSaveTerminal() {
         : await supabase.from("pos_terminals").insert({ name: patch.name! });
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }).then(() => qc.invalidateQueries({ queryKey: ["pos_boot"] })),
   });
 }
 
@@ -86,11 +86,19 @@ export function useSetTerminalPin() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (a: { terminal_id: string; pin?: string }) => posPin<{ pin: string }>({ action: "set_pin", ...a }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }).then(() => qc.invalidateQueries({ queryKey: ["pos_boot"] })),
   });
 }
 
 // --------------------------------------------------------------------- POS
+
+/** Everything the sale screen needs to open, in one call: the signed-in account's own terminal and the products on sale. */
+export function usePosBoot() {
+  return useQuery({
+    queryKey: ["pos_boot"],
+    queryFn: () => rpc<{ terminals: PosTerminal[]; products: PosProduct[] }>(() => supabase.rpc("pos_boot")),
+  });
+}
 
 export const posLookup = (a: { card_uid?: string; student_id?: string }) =>
   rpc<PosStudent>(() => supabase.rpc("pos_lookup", { p_card_uid: a.card_uid ?? null, p_student_id: a.student_id ?? null }));
@@ -153,14 +161,14 @@ export function usePosSaleItems() {
       rpc<PosSaleResult>(() =>
         supabase.rpc("pos_sale_items", { p_card_uid: a.card_uid, p_items: a.items, p_terminal_id: a.terminal_id, p_client_tx_id: a.client_tx_id, p_pin: a.pin ?? null }),
       ),
-    onError: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }),
+    onError: () => void qc.invalidateQueries({ queryKey: ["pos_boot"] }),
     onSettled: refresh,
   });
 }
 
 // ----------------------------------------------------------------- products
 
-/** Cashiers and org-wide read the whole catalogue; the POS filters to `active`. */
+/** Cashiers and org-wide read the whole catalogue (the admin tab); the sale screen gets only what is on sale from usePosBoot. */
 export function usePosProducts() {
   return useQuery({
     queryKey: ["pos_products"],
@@ -198,7 +206,7 @@ export function useSaveProduct() {
         if (error) throw error;
       }
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }).then(() => qc.invalidateQueries({ queryKey: ["pos_boot"] })),
   });
 }
 

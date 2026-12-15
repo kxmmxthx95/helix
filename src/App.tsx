@@ -48,7 +48,7 @@ const TeachingPlan = lazy(() => import("@/routes/TeachingPlan").then((m) => ({ d
 const TeachingPlanCalendar = lazy(() => import("@/routes/TeachingPlanCalendar").then((m) => ({ default: m.TeachingPlanCalendar })));
 const Timetable = lazy(() => import("@/routes/Timetable").then((m) => ({ default: m.Timetable })));
 const TimeTracking = lazy(() => import("@/routes/TimeTracking").then((m) => ({ default: m.TimeTracking })));
-import { canUsePos, POS_DENIED_KEY } from "@/lib/roles";
+import { canUsePos, POS_DENIED_KEY, showsPos } from "@/lib/roles";
 const CardTopupForm = lazy(() => import("@/routes/CardTopupForm").then((m) => ({ default: m.CardTopupForm })));
 const StudentCards = lazy(() => import("@/routes/StudentCards").then((m) => ({ default: m.StudentCards })));
 const Tuition = lazy(() => import("@/routes/Tuition").then((m) => ({ default: m.Tuition })));
@@ -80,8 +80,9 @@ function Gate() {
   const location = useLocation();
   const signedIn = !!session;
   useEffect(() => {
-    if (signedIn) prefetchIdle(["/practice", "/assignments", "/exams"]);
-  }, [signedIn]);
+    // The POS terminal never visits these, so do not spend its bandwidth on them.
+    if (signedIn && profile && !canUsePos(profile.roles)) prefetchIdle(["/practice", "/assignments", "/exams"]);
+  }, [signedIn, profile]);
 
   if (loading || (session && !profile) || (session && onboardingLoading)) {
     return (
@@ -106,6 +107,9 @@ function Gate() {
   // their password changed — regardless of which path they're on. See
   // migration 0022 / src/lib/onboarding.ts.
   if (onboardingStep) return <Onboarding step={onboardingStep} />;
+
+  // The POS is a full-screen overlay: skip the shell (sidebar, settings query, outbox sync) it would only hide.
+  if (location.pathname === "/card-topup" && showsPos(profile!.roles)) return <CardTopup />;
 
   const isStudent = profile?.roles.includes("student") ?? false;
 
