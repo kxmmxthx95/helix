@@ -56,14 +56,11 @@ export function useOnline() {
 
 // ---------------------------------------------------------------- terminals
 
-/** `profileId` narrows to that account's own terminal (the cashier screen); omit for the admin list. */
-export function useTerminals(profileId?: string) {
+export function useTerminals() {
   return useQuery({
-    queryKey: profileId ? ["pos_terminals", profileId] : ["pos_terminals"],
+    queryKey: ["pos_terminals"],
     queryFn: async (): Promise<PosTerminal[]> => {
-      let q = supabase.from("pos_terminals").select("*");
-      if (profileId) q = q.eq("profile_id", profileId);
-      const { data, error } = await q;
+      const { data, error } = await supabase.from("pos_terminals").select("*");
       if (error) throw error;
       return data.sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true })); // จุดที่ 2 before จุดที่ 10
     },
@@ -80,7 +77,7 @@ export function useSaveTerminal() {
         : await supabase.from("pos_terminals").insert({ name: patch.name! });
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }).then(() => qc.invalidateQueries({ queryKey: ["pos_boot"] })),
   });
 }
 
@@ -89,11 +86,19 @@ export function useSetTerminalPin() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (a: { terminal_id: string; pin?: string }) => posPin<{ pin: string }>({ action: "set_pin", ...a }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_terminals"] }).then(() => qc.invalidateQueries({ queryKey: ["pos_boot"] })),
   });
 }
 
 // --------------------------------------------------------------------- POS
+
+/** Everything the sale screen needs to open, in one call: the signed-in account's own terminal and the products on sale. */
+export function usePosBoot() {
+  return useQuery({
+    queryKey: ["pos_boot"],
+    queryFn: () => rpc<{ terminals: PosTerminal[]; products: PosProduct[] }>(() => supabase.rpc("pos_boot")),
+  });
+}
 
 export const posLookup = (a: { card_uid?: string; student_id?: string }) =>
   rpc<PosStudent>(() => supabase.rpc("pos_lookup", { p_card_uid: a.card_uid ?? null, p_student_id: a.student_id ?? null }));
@@ -156,22 +161,19 @@ export function usePosSaleItems() {
       rpc<PosSaleResult>(() =>
         supabase.rpc("pos_sale_items", { p_card_uid: a.card_uid, p_items: a.items, p_terminal_id: a.terminal_id, p_client_tx_id: a.client_tx_id, p_pin: a.pin ?? null }),
       ),
-    onError: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }),
+    onError: () => void qc.invalidateQueries({ queryKey: ["pos_boot"] }),
     onSettled: refresh,
   });
 }
 
 // ----------------------------------------------------------------- products
 
-/** Cashiers and org-wide read the whole catalogue; the POS filters to `active`. */
-/** `activeOnly`: the sale screen never shows products that are off sale, so do not fetch them. */
-export function usePosProducts(activeOnly = false) {
+/** Cashiers and org-wide read the whole catalogue (the admin tab); the sale screen gets only what is on sale from usePosBoot. */
+export function usePosProducts() {
   return useQuery({
-    queryKey: activeOnly ? ["pos_products", "active"] : ["pos_products"],
+    queryKey: ["pos_products"],
     queryFn: async (): Promise<PosProduct[]> => {
-      let q = supabase.from("pos_products").select("*");
-      if (activeOnly) q = q.eq("active", true);
-      const { data, error } = await q.order("category", { nullsFirst: false }).order("name");
+      const { data, error } = await supabase.from("pos_products").select("*").order("category", { nullsFirst: false }).order("name");
       if (error) throw error;
       return data;
     },
@@ -204,7 +206,7 @@ export function useSaveProduct() {
         if (error) throw error;
       }
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }),
+    onSettled: () => void qc.invalidateQueries({ queryKey: ["pos_products"] }).then(() => qc.invalidateQueries({ queryKey: ["pos_boot"] })),
   });
 }
 

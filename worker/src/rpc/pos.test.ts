@@ -214,3 +214,21 @@ describe("lookups", () => {
     expect(await rpc("pos_lookup", "nobody", { p_card_uid: "CARD1" })).toMatchObject({ ok: false });
   });
 });
+
+describe("pos_boot", () => {
+  it("gives a cashier only their own terminal and the products on sale, active as booleans, sorted by category then name", async () => {
+    ins("pos_terminals", { id: "T2", name: "t2", profile_id: "cash1" });
+    ins("pos_products", { id: "p1", code: "P-000001", name: "B milk", price: 12, category: "drink" });
+    ins("pos_products", { id: "p2", code: "P-000002", name: "A milk", price: 12, category: "drink" });
+    ins("pos_products", { id: "p3", code: "P-000003", name: "Z pen", price: 5, category: null });
+    ins("pos_products", { id: "p4", code: "P-000004", name: "off sale", price: 5, active: 0 });
+    const r = await rpc("pos_boot", "cash1");
+    expect(r.ok && r.data.terminals.map((t: any) => [t.id, t.active])).toEqual([["T2", true]]); // T (no cashier) is not theirs
+    expect(r.ok && r.data.products.map((p: any) => [p.id, p.active])).toEqual([["p2", true], ["p1", true], ["p3", true]]); // no category last, off sale left out
+  });
+
+  it("an account that may not use the POS gets the same error as the other pos_* calls", async () => {
+    const r = await rpc("pos_boot", "nobody");
+    expect(!r.ok && r.message).toBe("ไม่มีสิทธิ์ใช้งานบัตรเติมเงิน");
+  });
+});

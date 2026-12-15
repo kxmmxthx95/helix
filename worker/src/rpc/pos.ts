@@ -132,6 +132,19 @@ async function sale(c: Ctx, args: { card_uid: unknown; amount: unknown; terminal
 }
 
 export const pos: Record<string, Rpc> = {
+  /** What the sale screen needs to open, in ONE D1 call (D1 serves one call at a time, ~110 ms each): the permission check, the caller's own terminal and the products on sale. */
+  async pos_boot(c) {
+    const h = c.helper("can_pos");
+    const [ok, terminals, products] = await c.read([
+      { sql: `SELECT ${h.sql} AS v`, params: h.params },
+      { sql: `SELECT id, name, active, profile_id, created_at, updated_at FROM pos_terminals WHERE profile_id = ?`, params: [c.who.uid] },
+      { sql: `SELECT id, code, name, price, category, active, image_path, created_at, updated_at FROM pos_products WHERE active = 1 ORDER BY category IS NULL, category, name`, params: [] },
+    ]);
+    if (!ok![0]?.v) fail(NO_RIGHT);
+    const flag = (r: Record<string, unknown>) => ({ ...r, active: r.active === 1 });
+    return { terminals: terminals!.map(flag), products: products!.map(flag) };
+  },
+
   async pos_sale(c) {
     return sale(c, { card_uid: c.args.p_card_uid, amount: c.args.p_amount, terminal: str(c.args.p_terminal_id), clientTx: str(c.args.p_client_tx_id), pin: str(c.args.p_pin) });
   },

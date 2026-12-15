@@ -2394,6 +2394,10 @@ export type Database = {
         Args: { p_from: string; p_to: string };
         Returns: CardReport;
       };
+      pos_boot: {
+        Args: Record<string, never>;
+        Returns: { terminals: PosTerminal[]; products: PosProduct[] };
+      };
       pos_my_today: {
         Args: Record<string, never>;
         Returns: PosMyToday;

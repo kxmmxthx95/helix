@@ -1,5 +1,5 @@
 import { fromThaiLayout } from "@/lib/scanText";
-import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import "./CardTopupPos.css";
 import { FiArrowRight, FiCreditCard, FiDelete, FiGrid, FiList, FiMenu, FiPlus, FiShoppingCart, FiWifi, FiWifiOff, FiX, FiCheck, FiCornerUpLeft } from "react-icons/fi";
 import { createPortal } from "react-dom";
@@ -16,14 +16,13 @@ import {
   useOnline,
   productImageUrl,
   usePosMyToday,
-  usePosProducts,
   usePosStudentTopups,
   usePosSale,
   usePosSaleItems,
   usePosTopupCash,
   usePosVoid,
   useStudentSearch,
-  useTerminals,
+  usePosBoot,
 } from "@/hooks/useCardTopup";
 import { avatarUrl, studentAvatarUrl } from "@/hooks/useAvatar";
 import { isCashierOnly } from "@/lib/roles";
@@ -70,7 +69,8 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const online = useOnline();
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
-  const { data: terminals = [], isLoading: terminalsLoading } = useTerminals(profile?.id);
+  const { data: boot, isLoading: terminalsLoading, error: productsError } = usePosBoot();
+  const terminals = boot?.terminals ?? [];
   const [view, setView] = useState<View>("sale");
   const onSale = isCounterView(view);
   const { preference, cycle } = useTheme();
@@ -107,8 +107,8 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [keyed, setKeyed] = useState("");
   const [category, setCategory] = useState<string | null>(null);
-  const { data: allProducts = [], isLoading: productsLoading, error: productsError } = usePosProducts(true);
-  const products = allProducts;
+  const productsLoading = terminalsLoading;
+  const products = useMemo(() => boot?.products ?? [], [boot]);
   const capture = useRef<HTMLInputElement>(null);
   // Idempotency key for the sale on screen: a retry after a lost response reuses it, so the server never charges twice.
   const saleKey = useRef(crypto.randomUUID());

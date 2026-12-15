@@ -19,8 +19,7 @@ vi.mock("@/hooks/useCardTopup", async () => {
   const { useState } = await import("react");
   return {
     useOnline: () => true,
-    useTerminals: () => ({}),
-    usePosProducts: () => ({ data: [{ id: "milk", name: "Milk", active: true, code: "P-000001", price: 12 }] }),
+    usePosBoot: () => ({ data: { terminals: [], products: [{ id: "milk", name: "Milk", active: true, code: "P-000001", price: 12 }] } }),
     productImageUrl: () => null,
     usePosSale: () => {
       const [isPending, setPending] = useState(false);
