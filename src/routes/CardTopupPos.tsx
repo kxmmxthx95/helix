@@ -25,7 +25,7 @@ import {
   usePosBoot,
 } from "@/hooks/useCardTopup";
 import { avatarUrl, studentAvatarUrl } from "@/hooks/useAvatar";
-import { isCashierOnly } from "@/lib/roles";
+import { isCashierOnly, type Role } from "@/lib/roles";
 import { useRoleSubtitle } from "@/hooks/useProfiles";
 import { addToCart, cartTotal, categoryOf, isProductCode, setQty, type CartLine } from "@/lib/posCart";
 import { parseAmount, SALE_MAX, SALE_MIN, TOPUP_MAX, TOPUP_MIN, TX_TYPE_LABEL } from "@/lib/cardTopup";
@@ -74,7 +74,6 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const [view, setView] = useState<View>("sale");
   const onSale = isCounterView(view);
   const { preference, cycle } = useTheme();
-  const roleSubtitle = useRoleSubtitle(profile?.id, profile?.roles ?? []);
   const [drawer, setDrawer] = useState(false);
   const [student, setStudent] = useState<(PosStudent & { card_uid?: string }) | null>(null);
   const [done, setDone] = useState<Done | null>(null);
@@ -326,7 +325,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
             <Avatar name={userName} src={profile ? avatarUrl(profile) : null} className="size-12 shrink-0 bg-muted text-base text-foreground" />
             <div className="min-w-0 flex-1">
               <p className="truncate text-lg font-bold">{userName}</p>
-              {profile && <p className="truncate text-sm opacity-80">{roleSubtitle}</p>}
+              {profile && <RoleSubtitle id={profile.id} roles={profile.roles} />}
             </div>
             <span role="status" data-offline={!online} className="flex items-center gap-1 text-sm font-semibold">
               {online ? <FiWifi /> : <FiWifiOff />}
@@ -699,7 +698,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         </p>
       </Modal>
       <Modal open={todayOpen} onOpenChange={setTodayOpen} title="รายการวันนี้" className="max-w-2xl" centered>
-        <TodayPanel />
+        {todayOpen && <TodayPanel />}
       </Modal>
       <Modal open={historyOpen && !!student} onOpenChange={setHistoryOpen} title="ประวัติเติมเงิน" className="max-w-lg" centered>
         {student && <TopupHistory studentId={student.student_id} />}
@@ -738,10 +737,10 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         )}
       </Modal>
       <Modal open={rfidTestOpen} onOpenChange={setRfidTestOpen} title="ทดสอบเครื่องอ่านบัตร RFID">
-        <RfidTest />
+        {rfidTestOpen && <RfidTest />}
       </Modal>
       <Modal open={testOpen} onOpenChange={setTestOpen} title="ทดสอบเครื่องอ่านบาร์โค้ด">
-        <ScannerTest />
+        {testOpen && <ScannerTest />}
       </Modal>
       <Modal
         open={confirmOpen && !!student && topupValue !== null}
@@ -1221,6 +1220,11 @@ function TopupHistory({ studentId }: { studentId: string }) {
       ))}
     </ul>
   );
+}
+
+/** Only the menu drawer shows this, so its two lookups run when the drawer opens, not when the sale screen does. */
+function RoleSubtitle({ id, roles }: { id: string; roles: Role[] }) {
+  return <p className="truncate text-sm opacity-80">{useRoleSubtitle(id, roles)}</p>;
 }
 
 function TodayPanel() {
