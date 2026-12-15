@@ -190,6 +190,23 @@ describe("save_exam_answers / submit_exam_attempt", () => {
     run("UPDATE exam_attempts SET status = 'submitted'");
     expect(await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1" })).toMatchObject({ ok: false });
   });
+  it("keeps the graded answer when a pending autosave reaches D1 after submission", async () => {
+    const db = env.DB!;
+    const batch = db.batch.bind(db);
+    const delayed = vi.spyOn(db, "batch").mockImplementationOnce(async (list) => {
+      delayed.mockRestore();
+      const submitted = await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-right" }] });
+      expect(submitted.ok).toBe(true);
+      return batch(list);
+    });
+    await rpc("save_exam_answers", stu, { p_attempt_id: "a1", p_answers: [{ question_id: "q1", choice_id: "c-wrong" }] });
+    expect(answers()).toEqual([{ q: "q1", c: "c-right", s: null, ok: 1, p: 2 }]);
+  });
+  it("uses only the room closing time when no duration is set", async () => {
+    run("UPDATE exam_sessions SET duration_minutes = NULL, closes_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day')");
+    run("UPDATE exam_attempts SET started_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-90 days')");
+    expect((await rpc("submit_exam_attempt", stu, { p_attempt_id: "a1" })).ok).toBe(true);
+  });
   it("time up: answers are still taken for a minute after the deadline (the device's own submit), then refused", async () => {
     const at = (mins: number) => `strftime('%Y-%m-%dT%H:%M:%fZ','now','${mins} minutes')`;
     run(`UPDATE exam_sessions SET closes_at = ${at(+60)}, duration_minutes = 30`);
