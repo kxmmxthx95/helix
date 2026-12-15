@@ -24,7 +24,8 @@ export function logEvent(c: Pick<Ctx, "headers">, session: unknown, attempt: unk
 
 
 /** When an attempt's time is up: the earlier of the room's closing time and start + duration (`ea` = exam_attempts, `es` = its exam_sessions row). */
-export const DEADLINE = `MIN(es.closes_at, strftime('%Y-%m-%dT%H:%M:%fZ', ea.started_at, '+' || COALESCE(es.duration_minutes, 100000) || ' minutes'))`;
+export const DEADLINE = `CASE WHEN es.duration_minutes IS NULL THEN es.closes_at
+  ELSE MIN(es.closes_at, strftime('%Y-%m-%dT%H:%M:%fZ', ea.started_at, '+' || es.duration_minutes || ' minutes')) END`;
 /** Answers still count this long after the deadline: the device's own deadline submit (retried under load) must land. The cron closes the rest a minute later. */
 const GRACE = "'+1 minute'";
 
@@ -48,7 +49,7 @@ function answerStatements(attempt: string, answers: unknown): Sql[] {
           SELECT ?, json_extract(j.value, '$.question_id'), c.id, substr(json_extract(j.value, '$.short_answer'), 1, 2000), ${NOW}
           FROM json_each(?) j
           LEFT JOIN exam_question_choices c ON c.id = json_extract(j.value, '$.choice_id') AND c.question_id = json_extract(j.value, '$.question_id')
-          WHERE json_extract(j.value, '$.question_id') IN (SELECT value FROM json_each((SELECT question_order FROM exam_attempts WHERE id = ?)))
+          WHERE json_extract(j.value, '$.question_id') IN (SELECT value FROM json_each((SELECT question_order FROM exam_attempts WHERE id = ? AND status = 'in_progress')))
           ON CONFLICT (attempt_id, question_id) DO UPDATE SET choice_id = excluded.choice_id, short_answer = excluded.short_answer, answered_at = excluded.answered_at`,
     params: [attempt, JSON.stringify(answers), attempt],
   }];
