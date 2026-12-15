@@ -1,4 +1,5 @@
 import { motion, useReducedMotion } from "framer-motion";
+import { FiDelete, FiLock } from "react-icons/fi";
 import { useCallback, useEffect, useState } from "react";
 import { Select, Spinner } from "@/components/ui";
 import { POS_TERMINAL_KEY, posPin } from "@/lib/posPin";
@@ -74,35 +75,17 @@ export function PosLogin() {
   const selected = terminals?.find((t) => t.id === terminalId) ?? null;
 
   return (
-    <div className="fixed inset-0 flex flex-col overflow-y-auto overscroll-none bg-background text-foreground">
-      <header className="flex h-20 shrink-0 items-center justify-between border-b border-border bg-card px-5">
-        <span className="flex items-center gap-3">
-          <img src="/logo.webp" alt="Helix" className="h-7 w-auto dark:invert" />
-          <span className="rounded-lg bg-primary px-3 py-1 text-lg font-bold tracking-wide text-primary-foreground">POS</span>
-        </span>
-        <span className="flex h-12 items-center gap-2 rounded-full bg-success px-4 text-base font-semibold text-white">
-          <span className="size-3 rounded-full bg-white" aria-hidden />
-          พร้อมใช้งาน
-        </span>
-      </header>
-
-      <div className="flex min-h-0 flex-1 items-center justify-center p-4">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-          className="flex h-full max-h-[46rem] w-full max-w-md items-center landscape:max-w-3xl"
-        >
-          {offline ? (
-            <p className="rounded-xl bg-destructive/10 px-4 py-3 text-center text-xl text-destructive">เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วโหลดหน้าใหม่</p>
-          ) : terminals === undefined ? (
-            <Spinner className="mx-auto size-8 text-muted-foreground" />
-          ) : (
-            <PinEntry terminals={terminals} selected={selected} onPick={pick} initialError={error} />
-          )}
-        </motion.div>
-      </div>
-    </div>
+    <main className="fixed inset-0 flex flex-col overflow-y-auto overscroll-none bg-background px-2 py-2 text-foreground sm:px-4">
+      {offline ? (
+        <p role="alert" className="m-auto rounded-lg bg-destructive/10 p-4 text-center text-lg text-destructive">
+          เชื่อมต่อไม่ได้ กรุณาตรวจอินเทอร์เน็ตแล้วโหลดหน้าใหม่
+        </p>
+      ) : terminals === undefined ? (
+        <Spinner className="m-auto size-8 text-muted-foreground" />
+      ) : (
+        <PinEntry terminals={terminals} selected={selected} onPick={pick} initialError={error} />
+      )}
+    </main>
   );
 }
 
@@ -173,77 +156,78 @@ function PinEntry({ terminals, selected, onPick, initialError }: { terminals: Te
 
   const hint = terminals.length === 0 ? "ยังไม่มีเครื่องที่เปิดใช้งาน — ติดต่อผู้ดูแล" : !selected ? "เลือกเครื่องก่อน แล้วใส่ PIN" : !selected.has_pin ? "ยังไม่ได้ตั้ง PIN — ติดต่อผู้ดูแล" : "ใส่ PIN 6 หลัก";
 
-  // One card that always fits the screen: portrait = one column whose keys stretch to the height left over,
-  // landscape = form on the left, key pad on the right. Nothing scrolls.
   return (
-    <div className="flex h-full min-h-0 w-full flex-col gap-4 rounded-3xl border-2 border-border bg-card p-4 shadow-card landscape:flex-row landscape:gap-5">
-      <div className="flex flex-col justify-center gap-3 landscape:flex-1">
-      <label className="block space-y-2">
-        <span className="block text-lg font-semibold text-muted-foreground">เครื่อง</span>
-        <Select
-          className="h-16 border-2 text-2xl font-semibold md:text-2xl"
-          placeholder="เลือกเครื่อง"
-          value={selected?.id ?? ""}
-          disabled={busy}
-          onChange={(e) => {
-            setPin("");
-            setError(undefined);
-            onPick(e.target.value);
-          }}
-        >
-          {terminals.map((t) => (
-            <option key={t.id} value={t.id} disabled={!t.has_pin}>
-              {t.has_pin ? t.name : `${t.name} (ยังไม่ตั้ง PIN)`}
-            </option>
-          ))}
-        </Select>
-      </label>
+    <div className="mx-auto grid w-full max-w-[72rem] flex-1 grid-rows-[auto_minmax(14.5rem,1fr)] gap-3 landscape:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] landscape:grid-rows-[minmax(14.5rem,1fr)]">
+      <section aria-labelledby="pos-login-title" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card">
+        <div className="flex flex-1 flex-col justify-center gap-4 p-4 sm:p-6">
+          <img src="/logo.webp" alt="Helix" className="h-7 w-fit dark:invert" />
+          <h1 id="pos-login-title" className="text-2xl font-bold leading-tight sm:text-4xl">เข้าใช้งาน POS</h1>
+          <label className="block space-y-1">
+            <span className="block text-base font-semibold">เครื่อง POS</span>
+            <Select
+              className="h-14 bg-background text-xl font-bold"
+              placeholder="เลือกเครื่อง"
+              value={selected?.id ?? ""}
+              disabled={busy}
+              onChange={(e) => {
+                setPin("");
+                setError(undefined);
+                onPick(e.target.value);
+              }}
+            >
+              {terminals.map((t) => (
+                <option key={t.id} value={t.id} disabled={!t.has_pin}>
+                  {t.has_pin ? t.name : `${t.name} (ยังไม่ตั้ง PIN)`}
+                </option>
+              ))}
+            </Select>
+          </label>
+        </div>
 
-      <div className="flex min-h-12 items-center justify-center" aria-live="assertive">
-        {busy ? (
-          <p className="flex items-center gap-3 text-xl font-medium">
-            <Spinner className="size-6" />
-            กำลังตรวจสอบ…
+        <div className="border-t border-dashed border-secondary-foreground/30 bg-secondary px-4 py-3 text-secondary-foreground sm:px-6 sm:py-4">
+          <p className="mb-2 flex items-center gap-2 text-base font-bold">
+            <FiLock aria-hidden /> รหัส PIN
           </p>
-        ) : error ? (
-          <p role="alert" className="w-full rounded-xl bg-destructive/10 px-4 py-3 text-center text-xl font-semibold text-destructive">
-            {error}
-          </p>
-        ) : (
-          <p className="text-center text-xl text-muted-foreground">{hint}</p>
-        )}
-      </div>
-
-      <motion.div
-        key={shake}
-        initial={false}
-        animate={shake && !reduce ? { x: [0, -14, 12, -8, 6, 0] } : { x: 0 }}
-        transition={{ duration: 0.4 }}
-        className="grid grid-cols-6 gap-2"
-        role="status"
-        aria-label={`ใส่แล้ว ${pin.length} จาก 6 หลัก`}
-      >
-        {Array.from({ length: 6 }, (_, i) => (
-          <span
-            key={i}
-            className={cn(
-              "flex h-14 items-center justify-center rounded-xl border-2 transition-colors",
-              error
-                ? "border-destructive bg-background"
-                : i < pin.length
-                  ? "border-primary bg-primary"
-                  : i === pin.length && ready && !busy && !locked
-                    ? "border-primary bg-background"
-                    : "border-border bg-background",
-            )}
+          <motion.div
+            key={shake}
+            initial={false}
+            animate={shake && !reduce ? { x: [0, -10, 8, -5, 3, 0] } : { x: 0 }}
+            transition={{ duration: 0.4 }}
+            className="grid grid-cols-6 gap-1.5 sm:gap-2"
+            role="status"
+            aria-label={`ใส่แล้ว ${pin.length} จาก 6 หลัก`}
           >
-            {i < pin.length && <span className="size-4 rounded-full bg-white" />}
-          </span>
-        ))}
-      </motion.div>
-      </div>
+            {Array.from({ length: 6 }, (_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "grid h-11 place-items-center rounded-lg border-2 sm:h-14",
+                  i < pin.length
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : error
+                      ? "border-destructive bg-card"
+                      : i === pin.length && ready && !busy && !locked
+                        ? "border-secondary-foreground bg-card"
+                        : "border-transparent bg-card/85",
+                )}
+              >
+                {i < pin.length && <span className="size-3 rounded-full bg-current" />}
+              </span>
+            ))}
+          </motion.div>
+          <div className="mt-2 flex min-h-8 items-center text-sm font-medium sm:text-base" aria-live="polite">
+            {busy ? (
+              <p className="flex items-center gap-2"><Spinner className="size-5" /> กำลังตรวจสอบ…</p>
+            ) : error ? (
+              <p role="alert" className="w-full rounded-md bg-card px-2 py-1 font-semibold text-destructive">{error}</p>
+            ) : (
+              <p>{hint}</p>
+            )}
+          </div>
+        </div>
+      </section>
 
-      <div className="grid min-h-0 flex-1 grid-cols-3 grid-rows-[repeat(4,minmax(0,1fr))] gap-3 landscape:flex-1">
+      <div role="group" aria-label="แป้นกรอกรหัส PIN" className="register-keys [&>button]:min-h-12 [&>button:focus-visible]:outline [&>button:focus-visible]:outline-2 [&>button:focus-visible]:outline-offset-[-4px] [&>button:focus-visible]:outline-ring">
         {KEYS.map((k) => (
           <button
             key={k}
@@ -252,13 +236,12 @@ function PinEntry({ terminals, selected, onPick, initialError }: { terminals: Te
             aria-label={k === "⌫" ? "ลบหนึ่งตัว" : k === "C" ? "ล้างทั้งหมด" : k}
             onClick={() => press(k)}
             className={cn(
-              "tappable pos-key flex h-full min-h-12 items-center justify-center rounded-2xl border-2 border-border bg-background font-bold transition-colors active:bg-muted disabled:opacity-40",
-              k === "C" && "border-destructive/50 bg-destructive/10 text-xl text-destructive",
-              k === "⌫" && "bg-muted text-xl",
-              k !== "C" && k !== "⌫" && "text-4xl tabular-nums",
+              "register-key disabled:opacity-50",
+              k === "C" && "register-key-clear",
+              k === "⌫" && "register-key-delete",
             )}
           >
-            {k === "C" ? "ล้าง" : k === "⌫" ? "ลบ" : k}
+            {k === "⌫" ? <FiDelete size={26} aria-hidden /> : k}
           </button>
         ))}
       </div>

@@ -4,6 +4,34 @@
 
 @import "katex/dist/katex.min.css";
 
+@font-face {
+  font-family: "Poppins";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/poppins-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/poppins-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/poppins-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Poppins";
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/poppins-700.woff2") format("woff2");
+}
+
 /* Self-hosted variable fonts (weights 400–700), subset to what the UI needs. */
 @font-face {
   font-family: "Geist";
@@ -436,38 +464,59 @@
     font-size: 0.8125rem; /* 13px, same as Select and the default Button */
   }
 
-  /* POS light theme "cash-register": warm paper ground, hard-edged controls, one deep green for the main action.
-     Ink 7:1+, secondary ink 7.9:1. Light only; dark keeps the app theme. */
-  html.pos-large:not(.dark) {
-    --shell: 43 22% 88%;
-    --background: 43 31% 94%;
+  /* Candyland remix: shared by the till, PIN login and portalled dialogs. */
+  html.pos-large {
+    --primary: 350 100% 88%;
+    --secondary: 197 71% 73%;
+    --accent: 60 100% 50%;
+    --primary-foreground: 0 0% 5%;
+    --secondary-foreground: var(--primary-foreground);
+    --accent-foreground: var(--primary-foreground);
+    --background: 210 20% 98%;
+    --shell: var(--background);
     --card: 0 0% 100%;
-    --foreground: 0 0% 7%;
-    --card-foreground: 0 0% 7%;
-    --primary: 153 79% 20%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 43 22% 90%;
-    --muted: 43 22% 90%;
-    --muted-foreground: 0 0% 29%;
-    --fill-strong: 44 20% 83%;
-    --border: 42 13% 69%;
-    --input: 42 13% 55%;
-    --success: 153 79% 20%;
-    --destructive: 0 69% 36%;
+    --foreground: 0 0% 20%;
+    --card-foreground: var(--foreground);
+    --muted: 50 24% 82%;
+    --muted-foreground: 0 0% 38%;
+    --accent-soft: 197 75% 95%;
+    --fill-strong: 50 20% 76%;
+    --border: 0 0% 83%;
+    --input: var(--border);
+    --ring: 199 80% 30%;
+    --success: 158 80% 24%;
+    --destructive: 0 84% 60%;
+    --pos-error: 0 74% 39%;
+    --pos-font: Poppins, "Noto Sans Thai", sans-serif;
+    --radius: 0.5rem;
   }
-  /* A disabled main action reads as "not yet", not as broken: solid grey, full-contrast label. */
-  html.pos-large:not(.dark) .pos-cta:disabled {
+  html.pos-large.dark {
+    --background: 215 12% 11%;
+    --card: 216 10% 17%;
+    --foreground: 0 0% 97%;
+    --muted: 45 8% 28%;
+    --muted-foreground: 210 10% 79%;
+    --border: 215 8% 35%;
+    --fill-strong: 215 8% 32%;
+    --accent-soft: 197 35% 15%;
+    --ring: var(--secondary);
+    --success: 157 72% 70%;
+    --pos-error: 5 100% 76%;
+  }
+  html.pos-large :is(body, button, input, dialog, .font-heading, .font-ui, .font-sans) {
+    font-family: var(--pos-font);
+  }
+  /* Pastel fills need separate high-contrast text on light surfaces. */
+  html.pos-large :is(.text-primary, .text-accent) { color: hsl(var(--foreground)); }
+  html.pos-large .text-destructive { color: hsl(var(--pos-error)); }
+  html.pos-large .pos-cta:disabled {
     opacity: 1;
-    background: hsl(44 20% 83%);
-    color: hsl(0 0% 29%);
+    background: hsl(var(--muted));
+    color: hsl(var(--foreground));
   }
   /* Keys feel pressable: a hard bottom edge that closes on tap. */
   .pos-key {
     box-shadow: 0 3px 0 hsl(var(--border));
-  }
-  /* Red tint laid on the card colour (opaque), so the clear key stays red on any panel tint. */
-  .pos-key-clear {
-    background: linear-gradient(hsl(var(--destructive) / 0.1), hsl(var(--destructive) / 0.1)), hsl(var(--card));
   }
   .pos-key:active {
     transform: translateY(2px);
@@ -480,7 +529,7 @@
     min-height: 3.25rem;
     padding-left: 1rem;
     padding-right: 1rem;
-    border-radius: 0.75rem;
+    border-radius: var(--radius);
   }
   .pos-large .ui-control:is(.text-sm, [class*="text-[13px]"]),
   .pos-large .ui-control-icon {
@@ -978,4 +1027,50 @@
 @media (prefers-reduced-motion: reduce) {
   .xmas-snow { display: none; }
   .xmas-bulb { animation: none; }
+}
+
+/* Shared calculator keys for POS sign-in and checkout. */
+.register-keys {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-rows: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 6px;
+  border-radius: var(--radius);
+  background: hsl(var(--background));
+  box-shadow: inset 0 1px 3px hsl(var(--foreground) / .15);
+}
+
+.register-key {
+  --key-face: var(--card);
+  display: grid;
+  place-items: center;
+  border: 1px solid hsl(var(--border));
+  border-bottom: 4px solid hsl(var(--border));
+  border-radius: var(--radius);
+  background: hsl(var(--key-face));
+  font: 700 clamp(24px, 5.8vh, 38px)/1 var(--pos-font);
+  touch-action: manipulation;
+}
+
+.register-key-clear {
+  --key-face: var(--primary);
+  color: hsl(var(--primary-foreground));
+}
+
+.register-key-delete {
+  --key-face: var(--secondary);
+  color: hsl(var(--secondary-foreground));
+}
+
+.register-key:enabled:active {
+  border-bottom-width: 1px;
+  background: color-mix(in srgb, hsl(var(--key-face)), hsl(var(--primary-foreground)) 8%);
+  transform: translateY(2px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .register-key:enabled:active { transform: none; }
 }
