@@ -56,11 +56,14 @@ export function useOnline() {
 
 // ---------------------------------------------------------------- terminals
 
-export function useTerminals() {
+/** `profileId` narrows to that account's own terminal (the cashier screen); omit for the admin list. */
+export function useTerminals(profileId?: string) {
   return useQuery({
-    queryKey: ["pos_terminals"],
+    queryKey: profileId ? ["pos_terminals", profileId] : ["pos_terminals"],
     queryFn: async (): Promise<PosTerminal[]> => {
-      const { data, error } = await supabase.from("pos_terminals").select("*");
+      let q = supabase.from("pos_terminals").select("*");
+      if (profileId) q = q.eq("profile_id", profileId);
+      const { data, error } = await q;
       if (error) throw error;
       return data.sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true })); // จุดที่ 2 before จุดที่ 10
     },
@@ -161,11 +164,14 @@ export function usePosSaleItems() {
 // ----------------------------------------------------------------- products
 
 /** Cashiers and org-wide read the whole catalogue; the POS filters to `active`. */
-export function usePosProducts() {
+/** `activeOnly`: the sale screen never shows products that are off sale, so do not fetch them. */
+export function usePosProducts(activeOnly = false) {
   return useQuery({
-    queryKey: ["pos_products"],
+    queryKey: activeOnly ? ["pos_products", "active"] : ["pos_products"],
     queryFn: async (): Promise<PosProduct[]> => {
-      const { data, error } = await supabase.from("pos_products").select("*").order("category", { nullsFirst: false }).order("name");
+      let q = supabase.from("pos_products").select("*");
+      if (activeOnly) q = q.eq("active", true);
+      const { data, error } = await q.order("category", { nullsFirst: false }).order("name");
       if (error) throw error;
       return data;
     },

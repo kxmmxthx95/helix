@@ -1,6 +1,5 @@
-import JsBarcode from "jsbarcode";
 import { fromThaiLayout } from "@/lib/scanText";
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import "./CardTopupPos.css";
 import { FiArrowRight, FiCreditCard, FiDelete, FiGrid, FiList, FiMenu, FiPlus, FiShoppingCart, FiWifi, FiWifiOff, FiX, FiCheck, FiCornerUpLeft } from "react-icons/fi";
 import { createPortal } from "react-dom";
@@ -71,7 +70,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const online = useOnline();
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
-  const { data: terminals = [], isLoading: terminalsLoading } = useTerminals();
+  const { data: terminals = [], isLoading: terminalsLoading } = useTerminals(profile?.id);
   const [view, setView] = useState<View>("sale");
   const onSale = isCounterView(view);
   const { preference, cycle } = useTheme();
@@ -108,8 +107,8 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const [cart, setCart] = useState<CartLine[]>([]);
   const [keyed, setKeyed] = useState("");
   const [category, setCategory] = useState<string | null>(null);
-  const { data: allProducts = [], isLoading: productsLoading, error: productsError } = usePosProducts();
-  const products = useMemo(() => allProducts.filter((p) => p.active), [allProducts]);
+  const { data: allProducts = [], isLoading: productsLoading, error: productsError } = usePosProducts(true);
+  const products = allProducts;
   const capture = useRef<HTMLInputElement>(null);
   // Idempotency key for the sale on screen: a retry after a lost response reuses it, so the server never charges twice.
   const saleKey = useRef(crypto.randomUUID());
@@ -1063,7 +1062,10 @@ function ScannerTest() {
   const noEnter = useRef<number | undefined>(undefined);
   const bars = useRef<SVGSVGElement>(null);
   useEffect(() => {
-    if (bars.current) JsBarcode(bars.current, TEST_CODE, { format: "CODE128", height: 110, width: 2.4, fontSize: 18, margin: 12 });
+    // Loaded on open: only the scanner-test modal draws a barcode.
+    void import("jsbarcode").then(({ default: JsBarcode }) => {
+      if (bars.current) JsBarcode(bars.current, TEST_CODE, { format: "CODE128", height: 110, width: 2.4, fontSize: 18, margin: 12 });
+    });
   }, []);
   useEffect(() => () => window.clearTimeout(noEnter.current), []);
 
