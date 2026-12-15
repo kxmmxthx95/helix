@@ -2647,16 +2647,26 @@ export function ExamPractice() {
 const CHOICE_MARKS = ["ก", "ข", "ค", "ง", "จ", "ฉ"];
 
 function PracticeRunner({ session, roomLabel }: { session: AvailableExam; roomLabel: string | null }) {
-  const { data: rows = [], isLoading } = usePracticeQuestions(session.id);
-  const { data } = useAttemptQuestions(rows.map((r) => r.question_id));
+  const { data: rows = [], isLoading, refetch } = usePracticeQuestions(session.id);
+  const paper = useAttemptQuestions(rows.map((r) => r.question_id));
+  const { data } = paper;
   const check = usePracticeCheck();
   const toast = useToast();
   const [picked, setPicked] = useState<Map<string, { choiceId: string | null; text: string }>>(new Map());
   const [results, setResults] = useState<Map<string, PracticeCheckResult>>(new Map());
   const [idx, setIdx] = useState(0);
   const [tab, setTab] = useState<"exam" | "overview">("exam");
-  if (isLoading || !data) return <PageSpinner />;
-  const questions = rows.map((r) => data.questions.find((q) => q.id === r.question_id)).filter((q): q is NonNullable<typeof q> => !!q);
+  if (isLoading || paper.isLoading) return <PageSpinner />;
+  const questions = rows.map((r) => data?.questions.find((q) => q.id === r.question_id)).filter((q): q is NonNullable<typeof q> => !!q);
+  if (!data || !rows.length || questions.length !== rows.length) {
+    return (
+      <EmptyState
+        title="โหลดแนวข้อสอบไม่ได้"
+        description="กรุณาลองอีกครั้ง หรือกลับไปที่รายการสอบ"
+        action={<Button onClick={() => { void refetch(); if (rows.length) void paper.refetch(); }}>ลองอีกครั้ง</Button>}
+      />
+    );
+  }
   const pick = (id: string, v: { choiceId: string | null; text: string }) => {
     setPicked(new Map(picked).set(id, v));
     setResults((m) => { const n = new Map(m); n.delete(id); return n; });
