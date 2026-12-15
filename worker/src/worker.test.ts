@@ -89,6 +89,8 @@ describe("files worker", () => {
     expect((await call(env, "/o/exam-question-images/q1/a.jpg")).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect((await put("/o/avatars/u1")).status).toBe(200);
     expect((await call(env, "/o/avatars/u1")).headers.get("cache-control")).toBe("public, max-age=3600");
+    // a version-stamped URL (?v=updated_at) changes whenever the file does, so it is immutable too
+    expect((await call(env, "/o/avatars/u1?v=2026-12-15T00%3A00%3A00Z")).headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
   });
 
   it("refuses unauthorised, oversize, wrong-type and duplicate uploads", async () => {
