@@ -50,13 +50,16 @@ for pol in policies:
 pd = translate("(auth.uid() IS NOT NULL AND (id = auth.uid() OR (is_org_wide() OR (department_id IS NOT NULL AND department_id = auth_department())) AND (EXISTS (SELECT 1 FROM profile_roles r WHERE r.profile_id = profile_directory.id AND r.role <> 'student') OR NOT is_student())))", "profile_directory view", "profile_directory")
 tables["profile_directory"]["select"].append({"policy": "profile_directory_view", "sql": pd})
 
-# exam_*_for_attempt: answer-free views over the exam bank. The API gives them the
-# policy of the underlying table instead: a caller sees the questions they could read from the table, without the answer columns.
-for v, base in (("exam_questions_for_attempt", "exam_questions"), ("exam_question_choices_for_attempt", "exam_question_choices")):
-    tables[v]["select"] = [{"policy": f"{v}_via_{base}", "sql": " OR ".join(f"({p['sql']})" for p in tables[base]["select"])}]
+vis = lambda t: " OR ".join(f"({p['sql']})" for p in tables[t]["select"])
+
+# Only the answer-free views also admit questions listed in a practice session visible to the caller.
+for v, base, key in (("exam_questions_for_attempt", "exam_questions", "id"), ("exam_question_choices_for_attempt", "exam_question_choices", "question_id")):
+    tables[v]["select"] = [
+        {"policy": f"{v}_via_{base}", "sql": vis(base)},
+        {"policy": f"{v}_via_session_practice", "sql": f"__row.{key} IN (SELECT __row.question_id FROM exam_session_practice_questions AS __row WHERE {vis('exam_session_practice_questions')})"},
+    ]
 
 # resolved_grade_status: a plain view in Postgres, so the underlying tables' RLS applies to its three joined tables: the caller sees a row when they see the assignment, the student and the enrollment
-vis = lambda t: " OR ".join(f"({p['sql']})" for p in tables[t]["select"])
 tables["resolved_grade_status"]["select"].append({"policy": "resolved_grade_status_view", "sql": " AND ".join(
     f"({col} IN (SELECT __row.id FROM {t} AS __row WHERE {vis(t)}))" for col, t in (("teaching_assignment_id", "teaching_assignments"), ("student_id", "students"), ("enrollment_id", "student_classroom_enrollments")))})
 

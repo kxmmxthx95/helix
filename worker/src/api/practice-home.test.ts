@@ -93,3 +93,28 @@ describe("fetchPracticeHome (room, sets with topics and counts, tried sets: one 
     expect(calls()).toBe(1);
   });
 });
+
+it("shows exam practice prompts and choices only to the targeted class, without answers or live questions", async () => {
+  ins("exam_topic_sets", { id: "ts", approval_status: "approved" });
+  ins("exam_sessions", { id: "exam", topic_set_id: "ts", is_enabled: 1 });
+  ins("exam_session_targets", { session_id: "exam", teaching_assignment_id: "ta" });
+  for (const id of ["practice", "live"]) {
+    ins("exam_questions", { id, question_type: "multiple_choice", subject_id: "sb", prompt: id });
+    ins("exam_question_choices", { id: id + "-a", question_id: id, label: "A", is_correct: 1 });
+  }
+  ins("exam_session_practice_questions", { session_id: "exam", question_id: "practice" });
+  ins("exam_session_questions", { session_id: "exam", question_id: "live" });
+  for (const token of ["stu", "stu2"]) {
+    const db = createDb({ baseUrl: "https://w.test", getToken: async () => token });
+    const allowed = token === "stu";
+    expect((await db.from("exam_session_practice_questions").select("question_id")).data).toEqual(allowed ? [{ question_id: "practice" }] : []);
+    const questions = await db.from("exam_questions_for_attempt").select("*");
+    const choices = await db.from("exam_question_choices_for_attempt").select("*");
+    expect(questions.data?.map(q => q.id)).toEqual(allowed ? ["practice"] : []);
+    expect(choices.data?.map(c => c.id)).toEqual(allowed ? ["practice-a"] : []);
+    if (allowed) {
+      expect(questions.data![0]).not.toHaveProperty("correct_answer");
+      expect(choices.data![0]).not.toHaveProperty("is_correct");
+    }
+  }
+});

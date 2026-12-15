@@ -1,7 +1,7 @@
 import { act } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,7 +49,7 @@ vi.mock("@/components/icons", async (importOriginal) => {
 });
 
 import { ToastProvider } from "@/components/Toast";
-import { Exams } from "@/routes/Exams";
+import { ExamPractice, Exams } from "@/routes/Exams";
 
 // jsdom has no matchMedia: report a phone (max-width queries true) or a desktop.
 const setViewport = (phone: boolean) =>
@@ -156,6 +156,56 @@ describe.each([["phone", true], ["desktop", false]])("teacher exam menu on a %s"
 });
 
 describe("student exam menu", () => {
+  it.each([true, false])("opens practice from the student exam list (question available: %s)", async (available) => {
+    setViewport(true);
+    const before = auth.value;
+    auth.value = { ...before, profile: { ...before.profile, roles: ["student"] }, myStudent: { id: "st-1" } };
+    const fixtures = {
+      student_classroom_enrollments: [{ classroom_id: "c", academic_year: 2569 }],
+      exam_session_targets: [{ session_id: SESSION.id }],
+      exam_sessions: [{ ...SESSION, is_enabled: true }],
+      exam_session_practice_questions: [{ session_id: SESSION.id, question_id: "q", position: 1 }],
+      exam_questions_for_attempt: available ? [{ id: "q", question_type: "multiple_choice" }] : [],
+      exam_question_choices_for_attempt: available ? [{ id: "a", question_id: "q" }] : [],
+    };
+    Object.assign(rows, fixtures);
+    const el = document.createElement("div");
+    const root = createRoot(el);
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    try {
+      await act(async () => root.render(
+        <QueryClientProvider client={qc}>
+          <MemoryRouter initialEntries={["/exams"]}>
+            <ToastProvider>
+              <Routes>
+                <Route path="/exams" element={<Exams />} />
+                <Route path="/exams/practice/:sessionId" element={<ExamPractice />} />
+              </Routes>
+            </ToastProvider>
+          </MemoryRouter>
+        </QueryClientProvider>,
+      ));
+      const practice = () => [...el.querySelectorAll("button")].find(b => b.textContent?.includes("ฝึกทำ"));
+      for (let i = 0; i < 30 && !practice(); i++) await wait(30);
+      expect(practice()).toBeDefined();
+      await act(async () => practice()!.click());
+      if (!available) {
+        for (let i = 0; i < 30 && !el.textContent?.includes("โหลดแนวข้อสอบไม่ได้"); i++) await wait(30);
+        expect(el.textContent).toContain("โหลดแนวข้อสอบไม่ได้");
+        rows.exam_questions_for_attempt = [{ id: "q", question_type: "multiple_choice" }];
+        rows.exam_question_choices_for_attempt = [{ id: "a", question_id: "q" }];
+        const retry = [...el.querySelectorAll("button")].find(b => b.textContent === "ลองอีกครั้ง");
+        await act(async () => retry!.click());
+      }
+      for (let i = 0; i < 30 && !el.querySelector("input[type=radio]"); i++) await wait(30);
+      expect(el.querySelector("input[type=radio]")).not.toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      for (const key of Object.keys(fixtures)) delete rows[key];
+      auth.value = before;
+    }
+  });
+
   it("renders the exam list for a student with nothing scheduled (card and table viewports)", async () => {
     const before = auth.value;
     auth.value = { profile: { id: "p-s", roles: ["student"], department_id: "d1", first_name: "นักเรียน", last_name: "ทดสอบ", avatar_path: null }, myStudent: { id: "st-1", student_code: "1", first_name: "นักเรียน", last_name: "ทดสอบ" }, loading: false };
