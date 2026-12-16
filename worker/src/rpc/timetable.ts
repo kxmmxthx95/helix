@@ -1,6 +1,5 @@
 import type { Sql } from "../api/compile";
-import { fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { fail, type Ctx, type Rpc } from "./common";
 
 /**
  * Timetable editing on versions (migration 0001_timetable_versions). A schedule_entries row is a slot (assignment + day + period) that keeps

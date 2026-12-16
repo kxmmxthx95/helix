@@ -1,6 +1,5 @@
 import type { Sql } from "../api/compile";
-import { NOW, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, fail, type Ctx, type Rpc } from "./common";
 
 /** Approval of exam topic sets (a teacher's set of topics must be approved by a department head before a session can use it). */
 

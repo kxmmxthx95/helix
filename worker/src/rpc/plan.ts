@@ -1,6 +1,5 @@
 import type { Sql } from "../api/compile";
-import { NOW, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, fail, type Ctx, type Rpc } from "./common";
 
 /** Teaching-plan RPCs: linking classes that share one lesson plan, and handing a teacher's classes to someone else. */
 

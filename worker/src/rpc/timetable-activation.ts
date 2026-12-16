@@ -1,7 +1,6 @@
 import type { Sql } from "../api/compile";
 import { computeSlots, eventApplies, type GridEntry, type PlanEvent, type Scoped } from "../../../src/lib/planGrid";
-import { NOW, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, fail, type Ctx, type Rpc } from "./common";
 import { bkkToday, mayEditVersion } from "./timetable";
 
 /**

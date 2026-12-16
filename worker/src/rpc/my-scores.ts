@@ -1,6 +1,5 @@
 import type { Sql } from "../api/compile";
-import { fail } from "./common";
-import type { Rpc } from "./index";
+import { fail, type Rpc } from "./common";
 
 /**
  * Everything the student "ดูคะแนน" page needs to total each subject out of 100 the way the teacher's gradebook does, in ONE D1 call: the room's

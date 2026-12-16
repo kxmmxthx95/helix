@@ -1,6 +1,5 @@
 import type { Sql } from "../api/compile";
-import { NOW, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, fail, type Ctx, type Rpc } from "./common";
 
 /**
  * Teaching documents: one per plan lesson / plan topic, a single flowing Plate document in `body` (migration 0023).

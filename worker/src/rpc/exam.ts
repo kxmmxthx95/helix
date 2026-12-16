@@ -1,7 +1,6 @@
 import type { Sql } from "../api/compile";
 import { toApiRow } from "../api/convert";
-import { NOW, Raw, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, Raw, fail, type Ctx, type Rpc } from "./common";
 
 /** The exam RPCs the student app and the teacher tools call (supabase/migrations/*exam*). One function per Postgres function, same names and arguments. */
 
