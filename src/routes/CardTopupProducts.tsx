@@ -223,7 +223,8 @@ export function ProductsTab() {
 }
 
 /** The add / edit product form. Own state for the save call so the sale screen can open it without the whole catalogue tab. */
-function ProductFormModal({ form, setForm, products }: { form: Form | null; setForm: (f: Form | null) => void; products: PosProduct[] }) {
+/** `canImage`: photos are set with an update (and a storage write) that only school-wide staff may do, so a cashier adds the product without one. */
+function ProductFormModal({ form, setForm, products, canImage = true }: { form: Form | null; setForm: (f: Form | null) => void; products: PosProduct[]; canImage?: boolean }) {
   const toast = useToast();
   const save = useSaveProduct();
   const categories = [...new Set(products.map((p) => p.category?.trim()).filter((c): c is string => !!c))].sort();
@@ -274,7 +275,7 @@ function ProductFormModal({ form, setForm, products }: { form: Form | null; setF
         }
       >
         {form && (
-          <div className="md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:gap-6">
+          <div className={canImage ? "md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:gap-6" : undefined}>
             <form id="product-form" onSubmit={submit} className="space-y-4">
               <label className="block space-y-2">
                 <span className="block text-lg font-semibold">
@@ -351,6 +352,7 @@ function ProductFormModal({ form, setForm, products }: { form: Form | null; setF
               )}
             </form>
 
+            {canImage && (
             <aside className="mt-6 space-y-4 md:mt-0 md:border-l-2 md:border-dashed md:border-border md:pl-6" aria-label="รูปและป้ายสินค้า">
               <div className="flex items-center gap-3">
                 <div className="flex size-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted text-base text-muted-foreground">
@@ -389,6 +391,7 @@ function ProductFormModal({ form, setForm, products }: { form: Form | null; setF
                 <p className="rounded-xl bg-muted px-4 py-3 text-lg">ระบบสร้างรหัสบาร์โค้ดให้อัตโนมัติหลังบันทึก — เปิดแก้ไขอีกครั้งเพื่อพิมพ์ป้าย</p>
               )}
             </aside>
+          )}
           </div>
         )}
       </Modal>
@@ -396,10 +399,10 @@ function ProductFormModal({ form, setForm, products }: { form: Form | null; setF
 }
 
 /** เพิ่มสินค้า from the sale screen: the same form as the สินค้า tab, opened blank. Loaded on demand (it pulls in the label code). */
-export function AddProductDialog({ onClose }: { onClose: () => void }) {
+export function AddProductDialog({ onClose, canImage }: { onClose: () => void; canImage: boolean }) {
   const { data: products = [] } = usePosProducts();
   const [form, setForm] = useState<Form | null>(blank);
-  return <ProductFormModal form={form} setForm={(f) => (f ? setForm(f) : onClose())} products={products} />;
+  return <ProductFormModal form={form} setForm={(f) => (f ? setForm(f) : onClose())} products={products} canImage={canImage} />;
 }
 
 function LabelPreview({ product }: { product: PosProduct }) {

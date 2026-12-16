@@ -2318,7 +2318,8 @@
   },
   {
    "col": "code",
-   "kind": "text"
+   "kind": "text",
+   "default": "'P-' || printf('%06d', COALESCE((SELECT MAX(CAST(substr(code, 3) AS INTEGER)) FROM pos_products), 0) + 1)"
   },
   {
    "col": "name",

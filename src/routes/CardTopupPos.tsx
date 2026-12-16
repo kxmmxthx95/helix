@@ -349,6 +349,10 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               รายการวันนี้
             </button>
           )}
+          <button type="button" onClick={() => (setDrawer(false), setAddProductOpen(true))}>
+            <FiPlus size={23} />
+            เพิ่มสินค้า
+          </button>
           {profile && orgWide && ( // a cashier has no other page to go back to
             <button type="button" onClick={() => navigate("/")}>
               <FiCornerUpLeft size={23} />
@@ -438,12 +442,6 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           <div className="flex items-center gap-2">
             {toggleButton}
             {mode === "sale" && !done && <Categories products={products} category={category} onCategory={setCategory} />}
-            {orgWide && mode === "sale" && !done && (
-              <Button type="button" variant="outline" className="ml-auto h-12 shrink-0 gap-1 px-4 text-lg" onClick={() => setAddProductOpen(true)}>
-                <FiPlus size={20} />
-                เพิ่มสินค้า
-              </Button>
-            )}
           </div>
           <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto text-center [&>*]:my-auto">
             {looking ? (
@@ -707,7 +705,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       </Modal>
       {addProductOpen && (
         <Suspense fallback={null}>
-          <AddProductDialog onClose={() => setAddProductOpen(false)} />
+          <AddProductDialog canImage={orgWide} onClose={() => setAddProductOpen(false)} />
         </Suspense>
       )}
       <Modal open={todayOpen} onOpenChange={setTodayOpen} title="รายการวันนี้" className="max-w-2xl" centered>

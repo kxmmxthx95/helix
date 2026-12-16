@@ -63,6 +63,9 @@ for v, base, key in (("exam_questions_for_attempt", "exam_questions", "id"), ("e
 tables["resolved_grade_status"]["select"].append({"policy": "resolved_grade_status_view", "sql": " AND ".join(
     f"({col} IN (SELECT __row.id FROM {t} AS __row WHERE {vis(t)}))" for col, t in (("teaching_assignment_id", "teaching_assignments"), ("student_id", "students"), ("enrollment_id", "student_classroom_enrollments")))})
 
+# Cashiers add products from the POS menu: insert only (editing, hiding and photos stay with school-wide staff).
+tables["pos_products"]["insert"].append({"policy": "pos_products_insert_cashier", "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__cashier WHERE profile_id = __UID__ AND role = 'cashier')"})
+
 OUT.write_text(json.dumps(tables, indent=1, ensure_ascii=False) + "\n")
 
 # The same SQL helpers, callable from the RPC handlers: helpers.json = {name: {"args": n, "sql": "...'__A0__'..."}} where every '__A<i>__' is a bound argument

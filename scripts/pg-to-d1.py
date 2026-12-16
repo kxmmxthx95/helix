@@ -243,6 +243,10 @@ if "profile_directory" not in {m.group(1) for l in ddl if (m := re.match(r"CREAT
     manifest["profile_directory"].sort(key=lambda c: pd_cols.index(c["col"]))
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
+# pos_products.code is 'P-' || lpad(nextval(seq)) in Postgres; the API has no sequences, so the candidate row computes the next number itself
+# (UNIQUE(code) makes two concurrent adds collide instead of sharing a code).
+for col in manifest["pos_products"]:
+    if col["col"] == "code": col["default"] = "'P-' || printf('%06d', COALESCE((SELECT MAX(CAST(substr(code, 3) AS INTEGER)) FROM pos_products), 0) + 1)"
 (OUT.parent / "columns.json").write_text(json.dumps(manifest, indent=1) + "\n")
 # Foreign keys, for resolving embedded selects (`rel(cols)`, `rel!fk_column(cols)`) in the API.
 relations = []
