@@ -1,5 +1,5 @@
 import relations from "../../d1/relations.json";
-import { predSql, where, type Sql } from "./compile";
+import { predSql, where, type Sql } from "./predicate";
 import { ApiFailure, columnKind, tableColumns, type Kind } from "./manifest";
 import type { Caller } from "./policy";
 import { selectPredicate } from "./policy";
