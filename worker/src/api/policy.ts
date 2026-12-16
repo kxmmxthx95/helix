@@ -1,5 +1,5 @@
 import policies from "../../d1/policies.json";
-import type { Pred, Sql } from "./compile";
+import type { Pred, Sql } from "./predicate";
 
 /**
  * Row-level security, generated: worker/d1/policies.json comes from the live Postgres policies via scripts/pg-policies-to-d1.py
