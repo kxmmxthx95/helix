@@ -531,14 +531,9 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
             <CartPanel cart={cart} onQty={(id, q) => editCart(setQty(cart, id, q))} onClear={() => editCart([])} />
           ) : keypad}
           {mode === "topup" ? (
-            <div className="flex gap-2">
-              <button type="button" className="tappable rounded-lg border border-border bg-background px-2 text-base font-semibold" onClick={() => (setStudent(null), setEntry(""), setTopupAmount(""))}>
-                ล้างทั้งหมด
-              </button>
-              <button type="button" className="register-confirm flex-1" disabled={!student || topupValue === null || !online || topup.isPending} onClick={() => setConfirmOpen(true)}>
-                ยืนยันเติมเงิน
-              </button>
-            </div>
+            <button type="button" className="register-confirm" disabled={!student || topupValue === null || !online || topup.isPending} onClick={() => setConfirmOpen(true)}>
+              ยืนยันเติมเงิน
+            </button>
           ) : (
             <>
               {(price ?? Number(keyed)) > SALE_MAX && (
