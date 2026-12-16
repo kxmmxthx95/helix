@@ -44,7 +44,7 @@ import type {
 } from "@/lib/database.types";
 import { canIssueBarcode, canManage, canManageUsers, isOrgWide, STUDENT_PREFIXES } from "@/lib/roles";
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
-import { StatCard } from "@/routes/Classrooms";
+import { StatCard } from "@/components/StatCard";
 
 const EMPTY: StudentFilters = { search: "", departmentId: "", status: "studying", gradeLevelId: "", classroomId: "" };
 

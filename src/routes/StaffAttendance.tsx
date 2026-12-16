@@ -4,7 +4,6 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { PencilIcon } from "@/components/icons";
 import { Avatar, Button, Card, EmptyState, Field, Input, Select, Skeleton, Spinner } from "@/components/ui";
-import { bangkokTime } from "@/routes/TimeTracking";
 import { STATUS_LABEL } from "@/lib/attendanceStatus";
 import { summarizeAttendance } from "@/hooks/useAttendance";
 import {
@@ -16,7 +15,7 @@ import { useDepartments, useProfiles } from "@/hooks/useProfiles";
 import { avatarUrl } from "@/hooks/useAvatar";
 import { profileFullName, type AttendanceStatus, type Profile, type StaffAttendanceStatusRow } from "@/lib/database.types";
 import { canManage, isOrgWide } from "@/lib/roles";
-import { cn, todayIso } from "@/lib/utils";
+import { bangkokTime, cn, todayIso } from "@/lib/utils";
 
 const MONTH_NAMES = Array.from({ length: 12 }, (_, i) =>
   new Intl.DateTimeFormat("th-TH", { month: "long" }).format(new Date(2000, i, 1)),

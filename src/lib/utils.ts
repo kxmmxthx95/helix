@@ -33,3 +33,13 @@ export function currentMonthRange() {
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
   return { start: `${year}-${pad(month)}-01`, end: `${year}-${pad(month)}-${pad(lastDay)}` };
 }
+
+/** Renders a timestamptz as Thailand wall-clock HH:MM regardless of the browser's own timezone (fixed UTC+7, no DST). */
+export function bangkokTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("th-TH", {
+    timeZone: "Asia/Bangkok",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}

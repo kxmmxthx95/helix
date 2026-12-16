@@ -3,7 +3,7 @@ import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, Field, FormSection, Input, Spinner, Switch } from "@/components/ui";
 import { useConfirmReturn, useRequestPremisesExit, useTodayPremisesExits } from "@/hooks/usePremisesExit";
-import { bangkokTime } from "@/routes/TimeTracking";
+import { bangkokTime } from "@/lib/utils";
 
 const STATUS_LABEL = { pending: "รออนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ" } as const;
 

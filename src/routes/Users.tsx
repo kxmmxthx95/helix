@@ -56,9 +56,9 @@ import { blobToBase64, compressImage } from "@/lib/image";
 import { passwordFromDob } from "@/lib/password";
 import { canManageUsers, isOrgWide, PREFIXES, ROLE_LABEL, ROLES, STUDENT_PREFIXES, roleLabels, type Role } from "@/lib/roles";
 import { cn } from "@/lib/utils";
-import { StatCard } from "@/routes/Classrooms";
 import { EditStudentSheet, pickAddress } from "@/routes/Roster";
 import { FormSection } from "@/components/ui";
+import { StatCard } from "@/components/StatCard";
 
 const EMPTY: ProfileFilters = { search: "", departmentId: "", role: "", active: "" };
 
