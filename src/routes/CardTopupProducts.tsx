@@ -32,29 +32,6 @@ export function ProductsTab() {
   const [selecting, setSelecting] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
 
-  const categories = [...new Set(products.map((p) => p.category?.trim()).filter((c): c is string => !!c))].sort();
-  const price = form ? parseAmount(form.price, SALE_MIN, SALE_MAX) : null;
-  const canSave = !!form && form.name.trim() !== "" && price !== null && !save.isPending;
-
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form || !canSave || price === null) return;
-    try {
-      await save.mutateAsync({ id: form.id, name: form.name.trim(), price, category: form.category.trim() || null, active: form.active, image: form.image });
-      toast(form.id ? "บันทึกแล้ว" : "เพิ่มสินค้าแล้ว");
-      setForm(null);
-    } catch (err) {
-      toast(errMsg(err), "error");
-    }
-  }
-
-  function pickImage(file: File | undefined) {
-    if (!file || !form) return;
-    if (!IMAGE_TYPES.includes(file.type)) return toast("รองรับเฉพาะไฟล์ JPG, PNG, WebP", "error");
-    if (file.size > IMAGE_MAX_BYTES) return toast("ไฟล์ใหญ่เกิน 5 MB", "error");
-    if (form.preview?.startsWith("blob:")) URL.revokeObjectURL(form.preview);
-    setForm({ ...form, image: file, preview: URL.createObjectURL(file) });
-  }
 
   const toggle = (id: string) =>
     setPicked((s) => {
@@ -63,7 +40,6 @@ export function ProductsTab() {
       return n;
     });
   const chosen = products.filter((p) => picked.has(p.id));
-  const editing = form?.id ? (products.find((p) => p.id === form.id) ?? null) : null;
 
   const OFF = "__off__";
   const offCount = products.filter((p) => !p.active).length;
@@ -240,6 +216,42 @@ export function ProductsTab() {
         </div>
       )}
 
+      <ProductFormModal form={form} setForm={setForm} products={products} />
+
+    </div>
+  );
+}
+
+/** The add / edit product form. Own state for the save call so the sale screen can open it without the whole catalogue tab. */
+function ProductFormModal({ form, setForm, products }: { form: Form | null; setForm: (f: Form | null) => void; products: PosProduct[] }) {
+  const toast = useToast();
+  const save = useSaveProduct();
+  const categories = [...new Set(products.map((p) => p.category?.trim()).filter((c): c is string => !!c))].sort();
+  const price = form ? parseAmount(form.price, SALE_MIN, SALE_MAX) : null;
+  const canSave = !!form && form.name.trim() !== "" && price !== null && !save.isPending;
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form || !canSave || price === null) return;
+    try {
+      await save.mutateAsync({ id: form.id, name: form.name.trim(), price, category: form.category.trim() || null, active: form.active, image: form.image });
+      toast(form.id ? "บันทึกแล้ว" : "เพิ่มสินค้าแล้ว");
+      setForm(null);
+    } catch (err) {
+      toast(errMsg(err), "error");
+    }
+  }
+
+  function pickImage(file: File | undefined) {
+    if (!file || !form) return;
+    if (!IMAGE_TYPES.includes(file.type)) return toast("รองรับเฉพาะไฟล์ JPG, PNG, WebP", "error");
+    if (file.size > IMAGE_MAX_BYTES) return toast("ไฟล์ใหญ่เกิน 5 MB", "error");
+    if (form.preview?.startsWith("blob:")) URL.revokeObjectURL(form.preview);
+    setForm({ ...form, image: file, preview: URL.createObjectURL(file) });
+  }
+  const editing = form?.id ? (products.find((p) => p.id === form.id) ?? null) : null;
+
+  return (
       <Modal
         open={!!form}
         onOpenChange={(o) => !o && setForm(null)}
@@ -380,9 +392,14 @@ export function ProductsTab() {
           </div>
         )}
       </Modal>
-
-    </div>
   );
+}
+
+/** เพิ่มสินค้า from the sale screen: the same form as the สินค้า tab, opened blank. Loaded on demand (it pulls in the label code). */
+export function AddProductDialog({ onClose }: { onClose: () => void }) {
+  const { data: products = [] } = usePosProducts();
+  const [form, setForm] = useState<Form | null>(blank);
+  return <ProductFormModal form={form} setForm={(f) => (f ? setForm(f) : onClose())} products={products} />;
 }
 
 function LabelPreview({ product }: { product: PosProduct }) {
