@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { X } from "@/components/icons";
 import { Sheet, usePhone } from "@/components/Sheet";
 import { cn } from "@/lib/utils";
@@ -34,9 +34,11 @@ export function Modal({
   compact?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const phone = usePhone();
   const asSheet = phone && !centered;
   const hasBody = children != null && children !== false; // no body (confirm pop-ups): no empty band between header and footer
+  const showCloseOnTablet = compact && !footer;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -55,7 +57,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      aria-labelledby="modal-title"
+      aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
         onOpenChange(false);
@@ -66,16 +68,16 @@ export function Modal({
         className,
       )}
     >
-      <div className={cn("relative shrink-0", compact ? "px-4 pb-2 pt-3" : "px-5 pb-3 pt-5", hasBody && "border-b border-border")}>
+      <div className={cn("relative shrink-0", compact ? "px-4 pb-2 pt-3" : "px-5 pb-3 pt-5", showCloseOnTablet && "min-h-[3.25rem]", hasBody && "border-b border-border")}>
         <button
           type="button"
           aria-label="ปิด"
           onClick={() => onOpenChange(false)}
-          className="tappable absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground sm:hidden"
+          className={cn("tappable absolute flex items-center justify-center rounded-full bg-muted text-muted-foreground", showCloseOnTablet ? "right-2 top-1 size-11" : "right-3 top-3 size-8 sm:hidden")}
         >
           <X className="h-4 w-4" />
         </button>
-        <h2 id="modal-title" className="font-heading max-sm:pr-10 text-[17px] font-semibold leading-6 tracking-[-0.01em]">
+        <h2 id={titleId} className={cn("font-heading max-sm:pr-10 text-[17px] font-semibold leading-6 tracking-[-0.01em]", showCloseOnTablet && "pr-11")}>
           {title}
         </h2>
         {description && <p className="mt-0.5 text-[13px] leading-[18px] text-muted-foreground">{description}</p>}

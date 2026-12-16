@@ -282,6 +282,17 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
     setKeyed((p) => (k === "C" ? "" : k === "⌫" ? p.slice(0, -1) : /^\d{0,2}$/.test(p) ? p + k : p));
   }
 
+  function selectView(next: View) {
+    if (next !== view) {
+      setStudent(null);
+      setEntry("");
+      setTopupAmount("");
+      setDone(null);
+      setView(next);
+    }
+    setDrawer(false);
+  }
+
   const toggleButton = (
     <button
       type="button"
@@ -337,7 +348,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         </div>
         <nav aria-label="เมนูบัตรเติมเงิน" className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto p-2">
           {VIEWS.filter(({ key }) => orgWide || isCounterView(key)).map(({ key, label, icon: Icon }) => (
-            <button key={key} type="button" aria-current={view === key ? "page" : undefined} onClick={() => (setView(key), setDrawer(false))}>
+            <button key={key} type="button" aria-current={view === key ? "page" : undefined} disabled={looking && view !== key} onClick={() => selectView(key)} className="disabled:opacity-50">
               <Icon size={23} />
               {label}
               {view === key && <FiCheck className="ml-auto" size={22} />}
