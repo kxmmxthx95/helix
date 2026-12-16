@@ -1,3 +1,4 @@
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -15,37 +16,37 @@ vi.mock("react-router-dom", () => ({ useNavigate: () => vi.fn() }));
 vi.mock("@/hooks/useProfiles", () => ({ useRoleSubtitle: () => "" }));
 vi.mock("@/hooks/useAvatar", () => ({ studentAvatarUrl: () => "" }));
 vi.mock("@/components/icons", () => new Proxy({}, { has: () => true, get: (_, key) => key === "then" ? undefined : () => null }));
-vi.mock("@/hooks/useCardTopup", async () => {
-  const { useState } = await import("react");
-  return {
-    useOnline: () => true,
-    usePosBoot: () => ({ data: { terminals: [], products: [{ id: "milk", name: "Milk", active: true, code: "P-000001", price: 12 }] } }),
-    productImageUrl: () => null,
-    usePosSale: () => {
-      const [isPending, setPending] = useState(false);
-      return { isPending, mutateAsync: async (args: unknown) => {
-        setPending(true);
-        try { return await sale(args); } finally { setPending(false); }
-      } };
-    },
-    usePosSaleItems: () => ({ mutateAsync: basket }),
-    usePosTopupCash: () => ({}),
-    posLookup: (args: unknown) => lookup(args),
-    posStudentByCode: async () => { throw Error("unknown"); },
-  };
-});
+const rpc = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/supabase", () => ({ supabase: { rpc } }));
+
+async function settle() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
 
 let root: ReturnType<typeof createRoot>;
 let reader: HTMLInputElement;
 beforeEach(async () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+  onlineManager.setOnline(false);
   lookup.mockImplementation(async ({ card_uid }) => ({ name: card_uid, student_id: card_uid, balance: 500, card_status: "active", daily_limit: null }));
+  rpc.mockImplementation(async (name, args) => {
+    if (name === "pos_boot") return { data: { terminals: [], products: [{ id: "milk", name: "Milk", active: true, code: "P-000001", price: 12 }] } };
+    if (name === "pos_lookup") return { data: await lookup({ card_uid: args.p_card_uid }) };
+    if (name === "pos_sale") return { data: await sale(args) };
+    if (name === "pos_sale_items") return { data: await basket(args) };
+    return { error: { message: "unknown" } };
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { networkMode: "offlineFirst" } } });
   root = createRoot(document.createElement("div"));
-  await act(async () => root.render(<PosTab orgWide={false} />));
+  await act(async () => root.render(<QueryClientProvider client={client}><PosTab orgWide={false} /></QueryClientProvider>));
+  await settle();
   reader = document.querySelector<HTMLInputElement>("input.sr-only")!;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
+  onlineManager.setOnline(true);
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
 });
@@ -59,7 +60,10 @@ async function scan(value: string) {
 }
 const dialog = () => document.querySelector('[role="dialog"]');
 const button = (text: string) => [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === text)!;
-const confirmSale = () => act(async () => button("ยืนยัน").click());
+async function confirmSale() {
+  await act(async () => button("ยืนยัน").click());
+  await settle();
+}
 
 it("drops the previous payer when neither card nor student code matches", async () => {
   await scan("qr_A");
@@ -103,5 +107,34 @@ it("sends the unit price shown in the cart", async () => {
   await scan("P-000001");
   await scan("qr_A");
   await confirmSale();
-  expect(basket).toHaveBeenCalledWith(expect.objectContaining({ items: [{ product_id: "milk", qty: 1, price: 12 }] }));
+  expect(basket).toHaveBeenCalledWith(expect.objectContaining({ p_items: [{ product_id: "milk", qty: 1, price: 12 }] }));
+});
+
+it("checks the server despite an offline signal and retries only the catalogue on reconnect", async () => {
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await settle();
+  expect(document.body.textContent).toContain("Milk");
+  await scan("qr_A");
+  await scan("100");
+  expect(button("ยืนยัน").disabled).toBe(false);
+  sale.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+  await confirmSale();
+  expect(sale).toHaveBeenCalledTimes(1);
+  await act(async () => { window.dispatchEvent(new Event("online")); });
+  await settle();
+  expect(rpc.mock.calls.at(-1)?.[0]).toBe("pos_boot");
+  expect(sale).toHaveBeenCalledTimes(1);
+});
+
+it("offers a manual retry after losing the API without a transaction warning", async () => {
+  rpc.mockResolvedValueOnce({ error: { message: "Failed to fetch" } });
+  await act(async () => { window.dispatchEvent(new Event("offline")); });
+  await settle();
+  expect(document.body.textContent).toContain("เชื่อมต่อเซิร์ฟเวอร์ไม่ได้");
+  expect(document.body.textContent).not.toContain("รายการนี้อาจยังไม่ถูกบันทึก");
+  const retry = document.querySelector<HTMLButtonElement>('[role="alert"] button')!;
+  await act(async () => retry.click());
+  await settle();
+  expect(document.body.textContent).toContain("Milk");
+  expect(document.querySelector('[role="alert"]')).toBeNull();
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
@@ -30,28 +30,22 @@ import { storage } from "@/lib/storage";
 
 const NET_ERR = "เชื่อมต่ออินเทอร์เน็ตไม่ได้ — รายการนี้อาจยังไม่ถูกบันทึก ตรวจสอบ \"รายการวันนี้\" ก่อนทำซ้ำ";
 
-/** Runs an RPC, turning "offline" and network failures into one clear Thai error. */
-async function rpc<T>(run: () => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<T> {
-  if (!navigator.onLine) throw new Error(NET_ERR);
+// POS uses the live boot request to check connectivity. Android can report offline
+// even when the API responds. Writes go straight to the server, never to the outbox.
+async function rpc<T>(
+  run: () => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  mode?: "pos-read" | "pos-write",
+): Promise<T> {
+  if (!mode && !navigator.onLine) throw new Error(NET_ERR);
+  const networkError = mode === "pos-read" ? "เชื่อมต่อเซิร์ฟเวอร์ไม่ได้" : NET_ERR;
   let res: { data: unknown; error: { message: string } | null };
   try {
     res = await run();
   } catch {
-    throw new Error(NET_ERR);
+    throw new Error(networkError);
   }
-  if (res.error) throw new Error(/failed to fetch|network|load failed/i.test(res.error.message) ? NET_ERR : res.error.message);
+  if (res.error) throw new Error(/failed to fetch|network|load failed/i.test(res.error.message) ? networkError : res.error.message);
   return res.data as T;
-}
-
-export function useOnline() {
-  const [online, setOnline] = useState(navigator.onLine);
-  useEffect(() => {
-    const sync = () => setOnline(navigator.onLine);
-    window.addEventListener("online", sync);
-    window.addEventListener("offline", sync);
-    return () => (window.removeEventListener("online", sync), window.removeEventListener("offline", sync));
-  }, []);
-  return online;
 }
 
 // ---------------------------------------------------------------- terminals
@@ -94,23 +88,33 @@ export function useSetTerminalPin() {
 
 /** Everything the sale screen needs to open, in one call: the signed-in account's own terminal and the products on sale. */
 export function usePosBoot() {
-  return useQuery({
+  const boot = useQuery({
     queryKey: ["pos_boot"],
-    queryFn: () => rpc<{ terminals: PosTerminal[]; products: PosProduct[] }>(() => supabase.rpc("pos_boot")),
+    networkMode: "always",
+    refetchOnReconnect: "always",
+    refetchOnMount: "always",
+    queryFn: () => rpc<{ terminals: PosTerminal[]; products: PosProduct[] }>(() => supabase.rpc("pos_boot"), "pos-read"),
   });
+  const { refetch } = boot;
+  useEffect(() => {
+    const check = () => void refetch();
+    window.addEventListener("offline", check);
+    return () => window.removeEventListener("offline", check);
+  }, [refetch]);
+  return boot;
 }
 
 export const posLookup = (a: { card_uid?: string; student_id?: string }) =>
-  rpc<PosStudent>(() => supabase.rpc("pos_lookup", { p_card_uid: a.card_uid ?? null, p_student_id: a.student_id ?? null }));
+  rpc<PosStudent>(() => supabase.rpc("pos_lookup", { p_card_uid: a.card_uid ?? null, p_student_id: a.student_id ?? null }), "pos-read");
 
 /** Exact student_code → student id (cashier-safe: no partial match, no listing). */
 export const posStudentByCode = (code: string) =>
-  rpc<string>(() => supabase.rpc("pos_student_by_code", { p_code: code }));
+  rpc<string>(() => supabase.rpc("pos_student_by_code", { p_code: code }), "pos-read");
 
 export function usePosMyToday() {
   return useQuery({
     queryKey: ["pos_my_today"],
-    queryFn: () => rpc<PosMyToday>(() => supabase.rpc("pos_my_today")),
+    queryFn: () => rpc<PosMyToday>(() => supabase.rpc("pos_my_today"), "pos-read"),
   });
 }
 
@@ -119,7 +123,7 @@ export function usePosStudentRecent(studentId: string | undefined) {
   return useQuery({
     queryKey: ["card_transactions", "pos_recent", studentId],
     enabled: !!studentId,
-    queryFn: () => rpc<PosStudentTx[]>(() => supabase.rpc("pos_student_recent", { p_student_id: studentId! })),
+    queryFn: () => rpc<PosStudentTx[]>(() => supabase.rpc("pos_student_recent", { p_student_id: studentId! }), "pos-read"),
   });
 }
 
@@ -128,7 +132,7 @@ export function usePosStudentTopups(studentId: string | undefined, enabled: bool
   return useQuery({
     queryKey: ["card_transactions", "pos_topups", studentId],
     enabled: !!studentId && enabled,
-    queryFn: () => rpc<PosStudentTx[]>(() => supabase.rpc("pos_student_topups", { p_student_id: studentId! })),
+    queryFn: () => rpc<PosStudentTx[]>(() => supabase.rpc("pos_student_topups", { p_student_id: studentId! }), "pos-read"),
   });
 }
 
@@ -147,6 +151,7 @@ export function usePosSale() {
     mutationFn: (a: { card_uid: string; amount: number; terminal_id: string | null; client_tx_id: string; pin?: string }) =>
       rpc<PosSaleResult>(() =>
         supabase.rpc("pos_sale", { p_card_uid: a.card_uid, p_amount: a.amount, p_terminal_id: a.terminal_id, p_client_tx_id: a.client_tx_id, p_pin: a.pin ?? null }),
+        "pos-write",
       ),
     onSettled: refresh,
   });
@@ -160,6 +165,7 @@ export function usePosSaleItems() {
     mutationFn: (a: { card_uid: string; items: { product_id: string; qty: number; price: number }[]; terminal_id: string | null; client_tx_id: string; pin?: string }) =>
       rpc<PosSaleResult>(() =>
         supabase.rpc("pos_sale_items", { p_card_uid: a.card_uid, p_items: a.items, p_terminal_id: a.terminal_id, p_client_tx_id: a.client_tx_id, p_pin: a.pin ?? null }),
+        "pos-write",
       ),
     onError: () => void qc.invalidateQueries({ queryKey: ["pos_boot"] }),
     onSettled: refresh,
@@ -222,6 +228,7 @@ export function usePosTopupCash() {
           p_terminal_id: a.terminal_id,
           p_client_tx_id: a.client_tx_id,
         }),
+        "pos-write",
       ),
     onSettled: refresh,
   });
@@ -263,7 +270,7 @@ export function usePosVoid() {
   const refresh = useRefreshMoney();
   return useMutation({
     mutationFn: (a: { tx_id: string; reason: string }) =>
-      rpc<{ balance: number }>(() => supabase.rpc("pos_void", { p_tx_id: a.tx_id, p_reason: a.reason })),
+      rpc<{ balance: number }>(() => supabase.rpc("pos_void", { p_tx_id: a.tx_id, p_reason: a.reason }), "pos-write"),
     onSettled: refresh,
   });
 }

@@ -13,7 +13,6 @@ import { Avatar, Button, Field, Input, PageSpinner, Spinner } from "@/components
 import {
   posLookup,
   posStudentByCode,
-  useOnline,
   productImageUrl,
   usePosMyToday,
   usePosStudentTopups,
@@ -67,10 +66,10 @@ const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "C", "0", "⌫"] as c
 /** ขาย — full-screen point of sale: swipe a card, key in an amount, charge. Online only: nothing is queued if the request fails. */
 export function PosTab({ orgWide }: { orgWide: boolean }) {
   const toast = useToast();
-  const online = useOnline();
   const { profile, signOut } = useAuth();
   const navigate = useNavigate();
-  const { data: boot, isLoading: terminalsLoading, error: productsError } = usePosBoot();
+  const { data: boot, isLoading: terminalsLoading, error: productsError, isFetching, refetch } = usePosBoot();
+  const online = !!boot && !productsError && !(isFetching && !navigator.onLine);
   const terminals = boot?.terminals ?? [];
   const [view, setView] = useState<View>("sale");
   const onSale = isCounterView(view);
@@ -203,7 +202,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   }, [student]);
 
   async function charge(pin?: string) {
-    if (paying || looking || !student?.card_uid || !canSell || !priceOk || over) return;
+    if (!online || paying || looking || !student?.card_uid || !canSell || !priceOk || over) return;
     const card_uid = student.card_uid;
     const common = { card_uid, terminal_id: terminal?.id ?? null, client_tx_id: saleKey.current, pin };
     try {
@@ -242,7 +241,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
 
   const topupValue = parseAmount(topupAmount, TOPUP_MIN, TOPUP_MAX);
   async function confirmTopup() {
-    if (!student || topupValue === null) return;
+    if (!online || !student || topupValue === null) return;
     try {
       const r = await topup.mutateAsync({
         card_uid: student.card_uid,
@@ -680,10 +679,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       <div className="absolute inset-0 z-0 bg-shell" aria-hidden />
       {sidebar}
       <div inert={drawer} className={cn("relative z-10 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pt-safe pb-safe", view === "topup" ? "bg-accent-soft" : "bg-background")}>
-        {!online && onSale && (
+        {productsError && onSale && (
           <p className="flex items-center gap-3 bg-destructive/10 px-4 py-3 text-lg font-semibold text-destructive" role="alert">
             <AlertTriangle className="size-6" />
-            ออฟไลน์ — ขายและเติมเงินไม่ได้จนกว่าจะเชื่อมต่ออินเทอร์เน็ต
+            <span className="flex-1">โหลดข้อมูล POS ไม่สำเร็จ — {errMsg(productsError)}</span>
+            <Button type="button" disabled={isFetching} onClick={() => void refetch()}>ลองใหม่</Button>
           </p>
         )}
         {!onSale ? adminView : terminalsLoading ? <div className="flex flex-1 p-2">{toggleButton}<Spinner className="m-auto size-8" /></div> : saleBody}
@@ -869,7 +869,7 @@ function ProductGridImpl({
   onPick: (p: PosProduct) => void;
 }) {
   if (loading) return <Spinner className="mx-auto size-8" />;
-  if (error) return <p className="text-lg text-destructive">โหลดรายการสินค้าไม่สำเร็จ — {errMsg(error)}</p>;
+  if (error) return <p className="text-lg text-destructive">ขายและเติมเงินไม่ได้จนกว่าจะโหลดข้อมูลสำเร็จ</p>;
   if (products.length === 0)
     return (
       <p className="m-auto text-lg text-muted-foreground">ยังไม่มีสินค้าที่เปิดขาย{canManage ? ' — เพิ่มได้ที่แท็บ "สินค้า" ในแถบด้านข้าง' : " — แจ้งผู้ดูแลเพื่อเพิ่มสินค้า"}</p>
