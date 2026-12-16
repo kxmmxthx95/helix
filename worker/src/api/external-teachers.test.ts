@@ -48,7 +48,7 @@ describe("external teachers (ครูพิเศษ)", () => {
   });
 
   it("an external teacher cannot be in two classrooms in one period; a shared group is fine", () => {
-    for (const [a, c] of [["a1", "c1"], ["a2", "c2"]]) {
+    for (const [a, c] of [["a1", "c1"], ["a2", "c2"]] as const) {
       assign(a, { classroom_id: c, external_teacher_id: "x1" });
       ins("schedule_entries", { id: `e-${a}`, teaching_assignment_id: a, day_of_week: 1, period_no: 1 });
     }
