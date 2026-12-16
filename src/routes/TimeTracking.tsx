@@ -6,7 +6,7 @@ import { Button, Card, Field, Input, Select, Skeleton, Spinner } from "@/compone
 import { useProfiles } from "@/hooks/useProfiles";
 import { useDepartmentSettings, useSchoolSettings } from "@/hooks/useSettings";
 import { StaffAttendance } from "@/routes/StaffAttendance";
-import { cn } from "@/lib/utils";
+import { bangkokTime, cn } from "@/lib/utils";
 import { useSearchParams } from "react-router-dom";
 import {
   useMyTimeClock,
@@ -22,16 +22,6 @@ import { profileFullName } from "@/lib/database.types";
 import { canManage } from "@/lib/roles";
 
 import { todayIso } from "@/lib/utils";
-
-/** Renders a timestamptz as Thailand wall-clock HH:MM regardless of the browser's own timezone (fixed UTC+7, no DST). */
-export function bangkokTime(iso: string) {
-  return new Date(iso).toLocaleTimeString("th-TH", {
-    timeZone: "Asia/Bangkok",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
 
 type Tab = "clock" | "report";
 

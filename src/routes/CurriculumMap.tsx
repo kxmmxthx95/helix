@@ -41,7 +41,7 @@ import { downloadPlanLessonPdf } from "@/lib/planLessonPdf";
 import { PLAN_HUES, PLAN_ICONS, planIconFor, planTileClass } from "@/lib/planStyle";
 import { SUBJECT_TYPE_BADGE, SUBJECT_TYPE_LABEL, subjectShade, type AreaHue } from "@/lib/subjectColor";
 import { cn } from "@/lib/utils";
-import { EditableName } from "@/routes/Practice";
+import { EditableName } from "@/components/EditableName";
 
 // ผังการเรียน — วิชา -> ระดับชั้น -> บทเรียน -> หัวข้อ. A free-standing content plan: it does not
 // read the subject catalog, curriculum, teaching assignments or documents. See migration 0088.

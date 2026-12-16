@@ -3,8 +3,7 @@ import { useToast } from "@/components/Toast";
 import { Button, Field, FormSection, Input, Spinner, Switch } from "@/components/ui";
 import { useMyTodayStudentExits, useRequestStudentExit } from "@/hooks/useStudentPremisesExit";
 import type { Student } from "@/lib/database.types";
-import { todayIso } from "@/lib/utils";
-import { bangkokTime } from "@/routes/TimeTracking";
+import { bangkokTime, todayIso } from "@/lib/utils";
 
 export const EXIT_STATUS_LABEL = { pending: "รออนุมัติ", approved: "อนุมัติแล้ว", rejected: "ไม่อนุมัติ" } as const;
 

@@ -33,10 +33,9 @@ import {
 import { useDepartments, useRoleSubtitle } from "@/hooks/useProfiles";
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
 import { avatarUrl } from "@/hooks/useAvatar";
-import { bangkokYearMonth, cn, leaveClosedForToday, todayIso } from "@/lib/utils";
+import { bangkokTime, bangkokYearMonth, cn, leaveClosedForToday, todayIso } from "@/lib/utils";
 import { LoadError } from "@/components/LoadError";
 import { AttendanceMonthView } from "@/routes/AttendanceMonthView";
-import { bangkokTime } from "@/routes/TimeTracking";
 import { dayCount } from "@/routes/NewLeaveSheet";
 import { TeacherHome } from "@/routes/TeacherHome";
 import { closingEvent } from "@/lib/planSlots";
