@@ -1,7 +1,6 @@
 import type { Sql } from "../api/compile";
 import { toApiRow } from "../api/convert";
-import { NOW, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, fail, type Ctx, type Rpc } from "./common";
 
 /**
  * Practice score mode (โหมดเก็บคะแนน). A config = one practice set scored for one teaching assignment; its score_item is the gradebook column.

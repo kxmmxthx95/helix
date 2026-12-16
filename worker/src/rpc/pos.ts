@@ -1,7 +1,6 @@
 import bcrypt from "bcryptjs";
 import type { Sql } from "../api/compile";
-import { NOW, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, fail, type Ctx, type Rpc } from "./common";
 
 /**
  * Cashier (POS) RPCs: card lookup, sale, cash top-up, void, today's list. MONEY, so:

@@ -1,7 +1,6 @@
 import bcrypt from "bcryptjs";
 import type { Sql } from "../api/compile";
-import { NOW, Raw, fail } from "./common";
-import type { Ctx, Rpc } from "./index";
+import { NOW, Raw, fail, type Ctx, type Rpc } from "./common";
 
 /**
  * Prepaid-card RPCs of the parent portal, the finance office and the reports (the cashier side is pos.ts). MONEY: baht in/out of the API,

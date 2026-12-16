@@ -1,6 +1,5 @@
 import type { Sql } from "../api/compile";
-import { fail } from "./common";
-import type { Rpc } from "./index";
+import { fail, type Rpc } from "./common";
 import { closeDue, dueSql, hiddenLessonsSql, hiddenTopicsSql, scoreMineSql, type Due } from "./practice-score";
 
 /**
