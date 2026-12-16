@@ -43,7 +43,7 @@ type PinResult =
 export function PosLogin() {
   const [terminals, setTerminals] = useState<Terminal[] | undefined>(undefined); // undefined = loading
   const [terminalId, setTerminalId] = useState(readTerminal);
-  const [offline, setOffline] = useState(false);
+  const [offline, setOffline] = useState<string | false>(false);
   const [error] = useState<string | undefined>(takeDeniedMessage);
 
   useWakeLock();
@@ -56,7 +56,7 @@ export function PosLogin() {
     let live = true;
     posPin<{ terminals: Terminal[] }>({ action: "terminal_list" }).then(
       (r) => live && setTerminals(r.terminals.sort((a, b) => a.name.localeCompare(b.name, "th", { numeric: true }))),
-      () => live && setOffline(true),
+      (e) => live && setOffline(String(e?.message ?? e)),
     );
     return () => {
       live = false;
@@ -79,6 +79,7 @@ export function PosLogin() {
       {offline ? (
         <p role="alert" className="m-auto rounded-lg bg-destructive/10 p-4 text-center text-lg text-destructive">
           เชื่อมต่อไม่ได้ กรุณาตรวจอินเทอร์เน็ตแล้วโหลดหน้าใหม่
+          <span className="mt-2 block text-sm opacity-70">{offline}</span>
         </p>
       ) : terminals === undefined ? (
         <Spinner className="m-auto size-8 text-muted-foreground" />
