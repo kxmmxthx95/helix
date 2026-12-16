@@ -1,0 +1,39 @@
+# Same checks deploy.yml runs after a merge, but on the pull request, so a failure shows up before main.
+# `pull_request` (not `pull_request_target`) with read-only permissions and no deploy secrets: the repo is public.
+
+name: pr-checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      TZ: Asia/Bangkok # the app tests assume school time
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }} # supabase-js is still imported, so the tests need them too
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm ci --prefix worker
+      - name: Typecheck (app)
+        run: npx tsc -b
+      - name: Typecheck (worker)
+        run: npx tsc --noEmit
+        working-directory: worker
+      - name: Tests (app)
+        run: npm test
+      - name: Tests (worker)
+        run: npx vitest run
+        working-directory: worker
