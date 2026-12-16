@@ -2104,6 +2104,10 @@
    {
     "policy": "pos_products_insert",
     "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1021 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff'))"
+   },
+   {
+    "policy": "pos_products_insert_cashier",
+    "sql": "EXISTS(SELECT 1 FROM profile_roles AS profile_roles__cashier WHERE profile_id = __UID__ AND role = 'cashier')"
    }
   ],
   "update_using": [

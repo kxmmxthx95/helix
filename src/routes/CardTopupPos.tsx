@@ -35,6 +35,7 @@ import { useBackLock, useWakeLock } from "@/hooks/usePosDevice";
 import { buzz, tick } from "@/lib/sound";
 import { cn } from "@/lib/utils";
 const TerminalsTab = lazy(() => import("@/routes/CardTopupAdmin").then((m) => ({ default: m.TerminalsTab })));
+const AddProductDialog = lazy(() => import("@/routes/CardTopupProducts").then((m) => ({ default: m.AddProductDialog })));
 const ProductsTab = lazy(() => import("@/routes/CardTopupProducts").then((m) => ({ default: m.ProductsTab })));
 const ReportTab = lazy(() => import("@/routes/CardTopupReport").then((m) => ({ default: m.ReportTab })));
 const SlipsTab = lazy(() => import("@/routes/CardTopupSlips").then((m) => ({ default: m.SlipsTab })));
@@ -100,6 +101,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
   const [pinGate, setPinGate] = useState<PinGate | null>(null);
   const [pinDigits, setPinDigits] = useState("");
   const [testOpen, setTestOpen] = useState(false);
+  const [addProductOpen, setAddProductOpen] = useState(false);
   const [rfidTestOpen, setRfidTestOpen] = useState(false);
   const [code, setCode] = useState("");
   // Sale on screen: scanned / tapped products (cart) or an on-screen keypad amount (keyed) — the cart wins when both exist.
@@ -122,7 +124,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
     return () => document.documentElement.classList.remove("pos-large");
   }, []);
 
-  const modalOpen = drawer || leaveOpen || confirmOpen || todayOpen || codeOpen || testOpen || rfidTestOpen || historyOpen;
+  const modalOpen = drawer || leaveOpen || confirmOpen || todayOpen || codeOpen || testOpen || rfidTestOpen || historyOpen || addProductOpen;
   useEffect(() => {
     if (onSale && !terminalsLoading && !modalOpen) capture.current?.focus();
   }, [terminalsLoading, onSale, modalOpen, student, done, looking]); // looking: a disabled input drops focus, so re-take it when the lookup ends (also after a failed one)
@@ -347,6 +349,10 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               รายการวันนี้
             </button>
           )}
+          <button type="button" onClick={() => (setDrawer(false), setAddProductOpen(true))}>
+            <FiPlus size={23} />
+            เพิ่มสินค้า
+          </button>
           {profile && orgWide && ( // a cashier has no other page to go back to
             <button type="button" onClick={() => navigate("/")}>
               <FiCornerUpLeft size={23} />
@@ -697,6 +703,11 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           ออกจากระบบแล้วกลับไปหน้า PIN เพื่อเลือกเครื่อง
         </p>
       </Modal>
+      {addProductOpen && (
+        <Suspense fallback={null}>
+          <AddProductDialog canImage={orgWide} onClose={() => setAddProductOpen(false)} />
+        </Suspense>
+      )}
       <Modal open={todayOpen} onOpenChange={setTodayOpen} title="รายการวันนี้" className="max-w-2xl" centered>
         {todayOpen && <TodayPanel />}
       </Modal>
