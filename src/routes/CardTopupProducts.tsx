@@ -258,16 +258,17 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
         onOpenChange={(o) => !o && setForm(null)}
         title={form?.id ? "แก้ไขสินค้า" : "เพิ่มสินค้า"}
         className="max-w-4xl"
+        compact
         footer={
-          <div className="space-y-2">
+          <div className="space-y-1">
             {form && !canSave && !save.isPending && (
               <p className="text-center text-lg font-medium text-muted-foreground">กรอกชื่อสินค้าและราคาก่อนบันทึก</p>
             )}
             <div className="flex gap-3">
-              <Button type="button" variant="outline" className="h-16 flex-1 border-2 text-xl font-semibold" onClick={() => setForm(null)}>
+              <Button type="button" variant="outline" className="h-12 flex-1 border-2 text-lg font-semibold" onClick={() => setForm(null)}>
                 ยกเลิก
               </Button>
-              <Button type="submit" form="product-form" className="pos-cta h-16 flex-[1.4] text-2xl font-bold" disabled={!canSave}>
+              <Button type="submit" form="product-form" className="pos-cta h-12 flex-[1.4] text-xl font-bold" disabled={!canSave}>
                 {save.isPending ? <Spinner /> : "บันทึก"}
               </Button>
             </div>
@@ -275,18 +276,18 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
         }
       >
         {form && (
-          <div className={canImage ? "md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:gap-6" : undefined}>
-            <form id="product-form" onSubmit={submit} className="space-y-4">
-              <label className="block space-y-2">
-                <span className="block text-lg font-semibold">
+          <div className={canImage ? "md:grid md:grid-cols-[minmax(0,1fr)_22rem] md:gap-4" : undefined}>
+            <form id="product-form" onSubmit={submit} className="space-y-2.5">
+              <label className="block space-y-1">
+                <span className="block text-base font-semibold">
                   ชื่อสินค้า <span className="text-destructive" aria-hidden>*</span>
                 </span>
-                <Input className="h-14 border-2 text-xl md:text-xl" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                <Input className="h-11 border-2 text-lg md:text-lg" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
               </label>
 
-              <div className="grid gap-4 md:grid-cols-[11rem_minmax(0,1fr)]">
-                <label className="block space-y-2">
-                  <span className="block text-lg font-semibold">
+              <div className="grid gap-2.5 md:grid-cols-[11rem_minmax(0,1fr)]">
+                <label className="block space-y-1">
+                  <span className="block text-base font-semibold">
                     ราคา <span className="text-destructive" aria-hidden>*</span>
                     <span className="ml-1 font-normal text-muted-foreground">
                       ({SALE_MIN}–{SALE_MAX})
@@ -294,7 +295,7 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
                   </span>
                   <span className="flex items-center gap-2">
                     <Input
-                      className="h-14 flex-1 border-2 text-right font-mono text-3xl font-bold tabular-nums md:text-3xl"
+                      className="h-11 flex-1 border-2 text-right font-mono text-2xl font-bold tabular-nums md:text-2xl"
                       inputMode="numeric"
                       autoComplete="off"
                       value={form.price}
@@ -305,9 +306,9 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
                     </span>
                   </span>
                 </label>
-                <label className="block space-y-2">
-                  <span className="block text-lg font-semibold">หมวดหมู่</span>
-                  <Input className="h-14 border-2 text-xl md:text-xl" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="พิมพ์ใหม่ เช่น เครื่องดื่ม" />
+                <label className="block space-y-1">
+                  <span className="block text-base font-semibold">หมวดหมู่</span>
+                  <Input className="h-11 border-2 text-lg md:text-lg" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} placeholder="พิมพ์ใหม่ เช่น เครื่องดื่ม" />
                 </label>
               </div>
 
@@ -319,7 +320,7 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
                       type="button"
                       aria-pressed={form.category === c}
                       onClick={() => setForm({ ...form, category: c })}
-                      className={cn("tappable h-12 rounded-full border-2 px-4 text-lg font-semibold", form.category === c ? "border-accent bg-accent text-accent-foreground" : "border-border bg-card")}
+                      className={cn("tappable h-10 rounded-full border-2 px-3 text-base font-semibold", form.category === c ? "border-accent bg-accent text-accent-foreground" : "border-border bg-card")}
                     >
                       {c}
                     </button>
@@ -330,7 +331,7 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
               {/* Status is a colour AND a word: green เปิดขาย / dark ปิดขาย. */}
               {form.id && (
                 <div className="space-y-2" role="radiogroup" aria-label="สถานะการขาย">
-                  <span className="block text-lg font-semibold">สถานะการขาย</span>
+                  <span className="block text-base font-semibold">สถานะการขาย</span>
                   <div className="grid grid-cols-2 gap-2">
                     {([true, false] as const).map((on) => (
                       <button
@@ -340,7 +341,7 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
                         aria-checked={form.active === on}
                         onClick={() => setForm({ ...form, active: on })}
                         className={cn(
-                          "tappable h-14 rounded-xl border-2 text-xl font-semibold transition-colors",
+                          "tappable h-11 rounded-xl border-2 text-lg font-semibold transition-colors",
                           form.active !== on ? "border-border bg-card" : on ? "border-primary bg-primary text-primary-foreground" : "border-foreground bg-foreground text-background",
                         )}
                       >
@@ -353,13 +354,13 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
             </form>
 
             {canImage && (
-            <aside className="mt-6 space-y-4 md:mt-0 md:border-l-2 md:border-dashed md:border-border md:pl-6" aria-label="รูปและป้ายสินค้า">
+            <aside className="mt-3 space-y-2.5 md:mt-0 md:border-l-2 md:border-dashed md:border-border md:pl-4" aria-label="รูปและป้ายสินค้า">
               <div className="flex items-center gap-3">
-                <div className="flex size-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted text-base text-muted-foreground">
+                <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-muted text-base text-muted-foreground">
                   {form.preview ? <img src={form.preview} alt="" className="size-full object-cover" /> : "ไม่มีรูป"}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <label className="tappable inline-flex h-12 cursor-pointer items-center rounded-xl border-2 border-primary bg-card px-4 text-lg font-semibold text-primary">
+                  <label className="tappable inline-flex h-10 cursor-pointer items-center rounded-xl border-2 border-primary bg-card px-4 text-lg font-semibold text-primary">
                     {form.preview ? "เปลี่ยนรูป" : "เพิ่มรูปสินค้า"}
                     <input
                       type="file"
@@ -372,7 +373,7 @@ function ProductFormModal({ form, setForm, products, canImage = true }: { form: 
                     />
                   </label>
                   {form.preview && (
-                    <button type="button" className="tappable h-12 rounded-xl border-2 border-destructive/40 px-4 text-lg font-semibold text-destructive" onClick={() => setForm({ ...form, image: null, preview: null })}>
+                    <button type="button" className="tappable h-10 rounded-xl border-2 border-destructive/40 px-3 text-base font-semibold text-destructive" onClick={() => setForm({ ...form, image: null, preview: null })}>
                       ลบรูป
                     </button>
                   )}
