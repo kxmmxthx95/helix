@@ -487,8 +487,8 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                     </p>
                   )}
                 </div>
-                {student.card_status === "frozen" && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-xl font-semibold text-destructive">บัตรนี้ถูกระงับ — ขายไม่ได้</p>}
-                {student.card_status === null && <p className="rounded-xl bg-warning/15 px-4 py-3 text-lg font-medium">นักเรียนยังไม่ได้ผูกบัตร — เติมเงินได้ แต่ขายไม่ได้</p>}
+                {student.card_status === "frozen" && <p className="rounded-xl bg-destructive/10 px-3 py-2 text-lg font-semibold text-destructive">บัตรนี้ถูกระงับ — ขายไม่ได้</p>}
+                {student.card_status === null && <p className="rounded-xl bg-warning/15 px-3 py-2 text-base font-medium">นักเรียนยังไม่ได้ผูกบัตร — เติมเงินได้ แต่ขายไม่ได้</p>}
                 <div className="flex justify-center gap-2">
                   <Button variant="outline" size="lg" className="h-14 px-8 text-lg" onClick={() => setHistoryOpen(true)}>
                     ดูประวัติเติมเงิน
@@ -548,20 +548,20 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       </div>
 
       {paymentVisible && (
-        <div role="dialog" aria-modal="true" aria-label="ตัดเงิน" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-6">
-          <div className="max-h-full w-full max-w-xl space-y-4 overflow-y-auto rounded-3xl bg-card p-5 text-center shadow-2xl">
+        <div role="dialog" aria-modal="true" aria-label="ตัดเงิน" className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3">
+          <div className="max-h-full w-full max-w-lg space-y-2.5 overflow-y-auto rounded-2xl bg-card p-3 text-center shadow-2xl">
             {student ? (
               <>
-                <div className="flex items-center gap-4 text-left">
+                <div className="flex items-center gap-3 text-left">
                   <Avatar
                     name={student.name}
                     src={studentAvatarUrl({ avatar_path: student.avatar_path, updated_at: student.avatar_updated_at })}
-                    className="size-20 shrink-0 text-3xl"
+                    className="size-14 shrink-0 text-2xl"
                   />
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-heading text-2xl font-semibold leading-snug">{student.name}</p>
-                    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg text-muted-foreground">
-                      {student.department && <span className="rounded-full bg-primary/10 px-3 py-0.5 text-base font-medium text-primary">{student.department}</span>}
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-heading text-xl font-semibold leading-snug">{student.name}</p>
+                    <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-base text-muted-foreground">
+                      {student.department && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-sm font-medium text-primary">{student.department}</span>}
                       <span>
                         {student.student_code}
                         {student.classroom ? ` · ${student.classroom}` : ""}
@@ -569,38 +569,40 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                     </p>
                   </div>
                 </div>
-                <div className="rounded-2xl bg-muted px-4 py-3">
-                  <p className="text-lg text-muted-foreground">ยอดคงเหลือ</p>
-                  <p className="font-heading text-5xl font-semibold tabular-nums">{formatBaht(student.balance)} ฿</p>
-                  {student.daily_limit !== null && (
-                    <p className="mt-1 text-lg text-muted-foreground">
-                      วงเงินต่อวัน {formatBaht(student.daily_limit)} · ใช้ไปแล้ววันนี้ {formatBaht(student.spent_today)}
-                    </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-xl bg-muted px-3 py-2">
+                    <p className="text-base text-muted-foreground">ยอดคงเหลือ</p>
+                    <p className="font-heading text-3xl font-semibold tabular-nums">{formatBaht(student.balance)} ฿</p>
+                  </div>
+                  {price !== null && (
+                    <div className="rounded-xl bg-muted px-3 py-2">
+                      <p className="text-base text-muted-foreground">ยอดที่จะตัด</p>
+                      <p className="font-heading text-3xl font-semibold tabular-nums text-destructive">{formatBaht(price)} ฿</p>
+                    </div>
                   )}
                 </div>
-                {price !== null && (
-                  <div className="space-y-1">
-                    <p className="text-xl text-muted-foreground">ยอดที่จะตัด</p>
-                    <p className="font-heading text-5xl font-semibold tabular-nums text-destructive">{formatBaht(price)} ฿</p>
-                    {canSell && !over && <p className="text-xl text-muted-foreground">คงเหลือหลังตัด {formatBaht(student.balance - price)} ฿</p>}
-                  </div>
+                {student.daily_limit !== null && (
+                  <p className="text-base text-muted-foreground">
+                    วงเงินต่อวัน {formatBaht(student.daily_limit)} · ใช้ไปแล้ววันนี้ {formatBaht(student.spent_today)}
+                  </p>
                 )}
+                {price !== null && canSell && !over && <p className="text-base text-muted-foreground">คงเหลือหลังตัด {formatBaht(student.balance - price)} ฿</p>}
                 {price !== null && over && (
-                  <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-xl font-semibold text-destructive">
+                  <p role="alert" className="rounded-xl bg-destructive/10 px-3 py-2 text-lg font-semibold text-destructive">
                     {price > student.balance ? "ยอดคงเหลือไม่พอ" : "เกินวงเงินต่อวัน"}
                   </p>
                 )}
-                {student.card_status === "frozen" && <p className="rounded-xl bg-destructive/10 px-4 py-3 text-xl font-semibold text-destructive">บัตรนี้ถูกระงับ — ขายไม่ได้</p>}
-                {student.card_status === null && <p className="rounded-xl bg-warning/15 px-4 py-3 text-lg font-medium">นักเรียนยังไม่ได้ผูกบัตร — ขายไม่ได้</p>}
+                {student.card_status === "frozen" && <p className="rounded-xl bg-destructive/10 px-3 py-2 text-lg font-semibold text-destructive">บัตรนี้ถูกระงับ — ขายไม่ได้</p>}
+                {student.card_status === null && <p className="rounded-xl bg-warning/15 px-3 py-2 text-base font-medium">นักเรียนยังไม่ได้ผูกบัตร — ขายไม่ได้</p>}
                 {price !== null && student.card_status === "active" && !student.card_uid && (
-                  <p className="rounded-xl bg-warning/15 px-4 py-3 text-lg font-medium">แตะบัตร RFID ของนักเรียนเพื่อตัดเงิน</p>
+                  <p className="rounded-xl bg-warning/15 px-3 py-2 text-base font-medium">แตะบัตร RFID ของนักเรียนเพื่อตัดเงิน</p>
                 )}
               </>
             ) : (
-              <div className="flex flex-col items-center gap-4 py-10" role="status">
+              <div className="flex flex-col items-center gap-2 py-4" role="status">
                 {looking ? <Spinner className="size-10" /> : <span className="size-6 rounded-full bg-amber-400 motion-safe:animate-pulse" aria-hidden />}
-                <p className="text-4xl font-semibold">แตะบัตรนักเรียน</p>
-                {price !== null && <p className="font-heading text-6xl font-semibold tabular-nums text-destructive">{formatBaht(price)} ฿</p>}
+                <p className="text-3xl font-semibold">แตะบัตรนักเรียน</p>
+                {price !== null && <p className="font-heading text-5xl font-semibold tabular-nums text-destructive">{formatBaht(price)} ฿</p>}
               </div>
             )}
             {student && pinGate && (
@@ -642,12 +644,12 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                 )}
               </div>
             )}
-            <div className="flex gap-3">
-              <Button variant="outline" className="h-14 flex-1 text-xl font-bold text-destructive" disabled={paying || looking} onClick={() => (setPayOpen(false), setStudent(null), setEntry(""))}>
+            <div className="flex gap-2">
+              <Button variant="outline" className="h-12 flex-1 text-lg font-bold text-destructive" disabled={paying || looking} onClick={() => (setPayOpen(false), setStudent(null), setEntry(""))}>
                 {price !== null ? "ยกเลิก" : "ปิด"}
               </Button>
               {price !== null && !pinGate && (
-                <Button className="h-14 flex-1 text-xl" disabled={!canSell || !priceOk || over || paying || !online} onClick={() => void charge()}>
+                <Button className="h-12 flex-1 text-lg" disabled={!canSell || !priceOk || over || paying || !online} onClick={() => void charge()}>
                   {paying ? <Spinner /> : "ยืนยัน"}
                 </Button>
               )}
@@ -680,14 +682,15 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         open={leaveOpen}
         onOpenChange={setLeaveOpen}
         title={leaveLabel}
+        compact
         className="max-w-md"
         centered
         footer={
           <div className="flex gap-3">
-            <Button type="button" variant="outline" className="h-14 flex-1 border-2 text-xl font-semibold" onClick={() => setLeaveOpen(false)}>
+            <Button type="button" variant="outline" className="h-12 flex-1 border-2 text-lg font-semibold" onClick={() => setLeaveOpen(false)}>
               ยกเลิก
             </Button>
-            <Button type="button" className="h-14 flex-1 text-xl font-bold" onClick={() => void signOut()}>
+            <Button type="button" className="h-12 flex-1 text-lg font-bold" onClick={() => void signOut()}>
               ออกจากระบบ
             </Button>
           </div>
@@ -703,13 +706,13 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           <AddProductDialog canImage={orgWide} onClose={() => setAddProductOpen(false)} />
         </Suspense>
       )}
-      <Modal open={todayOpen} onOpenChange={setTodayOpen} title="รายการวันนี้" className="max-w-2xl" centered>
+      <Modal open={todayOpen} onOpenChange={setTodayOpen} title="รายการวันนี้" className="max-w-2xl" centered compact>
         {todayOpen && <TodayPanel />}
       </Modal>
-      <Modal open={historyOpen && !!student} onOpenChange={setHistoryOpen} title="ประวัติเติมเงิน" className="max-w-lg" centered>
+      <Modal open={historyOpen && !!student} onOpenChange={setHistoryOpen} title="ประวัติเติมเงิน" className="max-w-lg" centered compact>
         {student && <TopupHistory studentId={student.student_id} />}
       </Modal>
-      <Modal open={codeOpen} onOpenChange={(o) => (setCodeOpen(o), !o && setCode(""))} title="ค้นหานักเรียน">
+      <Modal open={codeOpen} onOpenChange={(o) => (setCodeOpen(o), !o && setCode(""))} title="ค้นหานักเรียน" compact>
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -726,7 +729,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
           <p className="text-base text-muted-foreground">
             {orgWide ? "พิมพ์รหัสแล้วกด Enter หรือพิมพ์ชื่อเพื่อเลือกจากรายชื่อ" : "พิมพ์รหัสนักเรียนให้ครบแล้วกด Enter"}
           </p>
-          <Button type="submit" className="h-14 w-full text-lg" disabled={!code.trim()}>
+          <Button type="submit" className="h-12 w-full text-lg" disabled={!code.trim()}>
             ค้นหา
           </Button>
         </form>
@@ -752,14 +755,15 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         open={confirmOpen && !!student && topupValue !== null}
         onOpenChange={(o) => !o && !topup.isPending && setConfirmOpen(false)}
         title="ยืนยันการเติมเงินสด"
-        className="max-w-2xl"
+        compact
+        className="max-w-lg"
         centered
         footer={
           <div className="flex gap-2">
-            <Button type="button" variant="outline" className="h-16 flex-1 text-xl" disabled={topup.isPending} onClick={() => setConfirmOpen(false)}>
+            <Button type="button" variant="outline" className="h-12 flex-1 text-lg" disabled={topup.isPending} onClick={() => setConfirmOpen(false)}>
               ยกเลิก
             </Button>
-            <Button type="button" className="h-16 flex-[2] text-xl" disabled={topup.isPending || !online} onClick={() => void confirmTopup()}>
+            <Button type="button" className="h-12 flex-[2] text-lg" disabled={topup.isPending || !online} onClick={() => void confirmTopup()}>
               {topup.isPending ? (
                 <span role="status" className="flex items-center gap-3">
                   {/* Blinking amber light = the top-up request is in flight. */}
@@ -776,17 +780,17 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         }
       >
         {student && topupValue !== null && (
-          <dl className="space-y-6 py-2 text-2xl">
-            <div className="flex flex-col items-center gap-3 text-center">
+          <dl className="space-y-3 text-lg">
+            <div className="flex items-center gap-3">
               <Avatar
                 name={student.name}
                 src={studentAvatarUrl({ avatar_path: student.avatar_path, updated_at: student.avatar_updated_at })}
-                className="size-32 text-4xl"
+                className="size-14 shrink-0 text-2xl"
               />
-              <div className="space-y-1">
-                <p className="font-heading text-3xl font-semibold">{student.name}</p>
-                <p className="flex flex-wrap items-center justify-center gap-x-3 text-lg text-muted-foreground">
-                  {student.department && <span className="rounded-full bg-primary/10 px-3 py-0.5 text-base font-medium text-primary">{student.department}</span>}
+              <div className="min-w-0 space-y-0.5">
+                <p className="font-heading text-xl font-semibold">{student.name}</p>
+                <p className="flex flex-wrap items-center gap-x-2 text-base text-muted-foreground">
+                  {student.department && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-sm font-medium text-primary">{student.department}</span>}
                   <span>
                     {student.student_code}
                     {student.classroom ? ` · ${student.classroom}` : ""}
@@ -794,9 +798,9 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
                 </p>
               </div>
             </div>
-            <div className="flex justify-between gap-3">
+            <div className="flex items-center justify-between gap-3">
               <dt className="text-muted-foreground">เติมเงินสด</dt>
-              <dd className="text-7xl font-bold tabular-nums text-success">{formatBaht(topupValue)} ฿</dd>
+              <dd className="text-5xl font-bold tabular-nums text-success">{formatBaht(topupValue)} ฿</dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">ยอดคงเหลือ</dt>
@@ -1347,13 +1351,14 @@ function TodayPanel() {
         open={!!target}
         onOpenChange={(o) => !o && !voidTx.isPending && close()}
         title="ยกเลิกรายการ"
+        compact
         className="max-w-lg"
         footer={
           <div className="flex gap-3">
-            <Button variant="outline" className="h-14 flex-1 text-lg" disabled={voidTx.isPending} onClick={close}>
+            <Button variant="outline" className="h-12 flex-1 text-lg" disabled={voidTx.isPending} onClick={close}>
               ไม่ยกเลิก
             </Button>
-            <Button variant="destructive" className="h-14 flex-[1.4] text-lg" disabled={!reason.trim() || voidTx.isPending} onClick={() => void confirmVoid()}>
+            <Button variant="destructive" className="h-12 flex-[1.4] text-lg" disabled={!reason.trim() || voidTx.isPending} onClick={() => void confirmVoid()}>
               {voidTx.isPending ? <Spinner /> : "ยืนยันยกเลิกรายการ"}
             </Button>
           </div>
