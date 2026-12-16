@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { ChevronBack, ChevronForward } from "@/components/icons";
 import { Sheet } from "@/components/Sheet";
-import { AttendanceMonthView } from "@/routes/Dashboard";
+import { AttendanceMonthView } from "@/routes/AttendanceMonthView";
 import { Avatar, Card, EmptyState, Input, Select, Skeleton, Spinner } from "@/components/ui";
 import { avatarUrl } from "@/hooks/useAvatar";
 import { useActiveAcademicYear, useActiveTerm } from "@/hooks/useAcademicTerms";
@@ -17,7 +17,7 @@ import { useClassroomsByDepartment } from "@/hooks/useStatusManagement";
 import type { AttendanceStatus, Subject } from "@/lib/database.types";
 import { gradeShortLabel } from "@/lib/gradeLevels";
 import { canManageAcademic } from "@/lib/roles";
-import { SEGMENT_STYLE } from "@/routes/Attendance";
+import { SEGMENT_STYLE } from "@/lib/attendanceStatus";
 import { cn, todayIso } from "@/lib/utils";
 import { closingEvent } from "@/lib/planSlots";
 

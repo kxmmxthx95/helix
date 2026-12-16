@@ -15,7 +15,8 @@ import {
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
 import { useDepartments } from "@/hooks/useProfiles";
 import { useClassrooms } from "@/hooks/useStatusManagement";
-import { AttendanceMonthView } from "@/routes/Dashboard";
+import { AttendanceMonthView } from "@/routes/AttendanceMonthView";
+import { SEGMENT_STYLE, STATUS_LABEL, STATUS_ORDER } from "@/lib/attendanceStatus";
 import type { AttendanceRecord, AttendanceStatus } from "@/lib/database.types";
 import { avatarUrl } from "@/hooks/useAvatar";
 import type { StudentListItem } from "@/hooks/useStudents";
@@ -23,20 +24,6 @@ import { canManage, isOrgWide, isSelfScoped } from "@/lib/roles";
 import { cn, todayIso } from "@/lib/utils";
 import { closingEvent } from "@/lib/planSlots";
 
-export const STATUS_LABEL: Record<AttendanceStatus, string> = {
-  present: "มา",
-  late: "สาย",
-  absent: "ขาด",
-  leave: "ลา",
-};
-/** Soft tint of the status colour — the segmented check-in buttons in the dashboard drawers and the read-only badge. */
-export const SEGMENT_STYLE: Record<AttendanceStatus, string> = {
-  present: "bg-success/15 text-success",
-  late: "bg-warning/15 text-warning",
-  absent: "bg-destructive/15 text-destructive",
-  leave: "bg-fill-strong text-foreground",
-};
-const STATUS_ORDER: AttendanceStatus[] = ["present", "late", "absent", "leave"];
 /** Selected check-in buttons + summary badges — light: saturated fill; dark: deep fill + mint text. */
 export const STATUS_STYLE: Record<AttendanceStatus, string> = {
   present:

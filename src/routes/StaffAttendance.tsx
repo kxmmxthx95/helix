@@ -5,7 +5,7 @@ import { useToast } from "@/components/Toast";
 import { PencilIcon } from "@/components/icons";
 import { Avatar, Button, Card, EmptyState, Field, Input, Select, Skeleton, Spinner } from "@/components/ui";
 import { bangkokTime } from "@/routes/TimeTracking";
-import { STATUS_LABEL } from "@/routes/Attendance";
+import { STATUS_LABEL } from "@/lib/attendanceStatus";
 import { summarizeAttendance } from "@/hooks/useAttendance";
 import {
   useClearStaffAttendanceOverride,

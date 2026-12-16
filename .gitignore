@@ -28,3 +28,4 @@ supabase/.temp/
 *.sqlite-journal
 d1-import/
 worker/wrangler.rehearsal.jsonc
+graphify-out/

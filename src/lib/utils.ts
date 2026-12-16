@@ -18,3 +18,18 @@ const BANGKOK_HOUR = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok"
 export function leaveClosedForToday() {
   return Number(BANGKOK_HOUR.format(new Date())) >= 8;
 }
+
+export const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Calendar parts of the Thailand day, so month and year ranges roll over at Bangkok midnight. */
+export function bangkokYearMonth() {
+  const [year = 0, month = 1] = todayIso().split("-").map(Number);
+  return { year, month };
+}
+
+export function currentMonthRange() {
+  const { year, month } = bangkokYearMonth();
+  // Day 0 of next month = last day of this one; getUTCDate avoids the local-midnight-to-UTC day shift.
+  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  return { start: `${year}-${pad(month)}-01`, end: `${year}-${pad(month)}-${pad(lastDay)}` };
+}

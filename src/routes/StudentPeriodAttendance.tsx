@@ -18,13 +18,10 @@ import type { AttendanceStatus, Student } from "@/lib/database.types";
 import { mergePeriods, periodTimes, teachingOrdinal } from "@/lib/periods";
 import { addDays, closingEvent, eventApplies, isoDow, periodReplaced } from "@/lib/planSlots";
 import { cn, todayIso } from "@/lib/utils";
-import { STATUS_LABEL } from "@/routes/Attendance";
-import {
-  AttendanceMonthView,
-  LoadError,
-  STATUS_CELL,
-  currentAcademicYearRange,
-} from "@/routes/Dashboard";
+import { STATUS_LABEL } from "@/lib/attendanceStatus";
+import { LoadError } from "@/components/LoadError";
+import { AttendanceMonthView, STATUS_CELL } from "@/routes/AttendanceMonthView";
+import { currentAcademicYearRange } from "@/routes/Dashboard";
 
 const STATUS_ORDER: AttendanceStatus[] = ["present", "late", "absent", "leave"];
 // One cell per day: the worst mark among that subject's periods that day.

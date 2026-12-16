@@ -1,7 +1,7 @@
 import { Sheet } from "@/components/Sheet";
 import { clockHoliday } from "@/hooks/useTimeClock";
 import { useStaffAttendanceRange } from "@/hooks/useStaffAttendance";
-import { AttendanceMonthView } from "@/routes/Dashboard";
+import { AttendanceMonthView } from "@/routes/AttendanceMonthView";
 import type { ProfileWithRoles } from "@/lib/database.types";
 
 /** "ดูสถิติ" on the staff clock-in card: month calendar of มา/สาย/ขาด/ลา, same look as the student's check-in panel. */
