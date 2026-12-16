@@ -299,9 +299,9 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
       aria-expanded={drawer}
       aria-haspopup="dialog"
       aria-label="เมนู"
-      className="tappable flex h-12 shrink-0 items-center gap-2 rounded-lg border border-border bg-card px-3 text-base font-semibold"
+      className="tappable pos-menu-toggle"
     >
-      <FiMenu className="size-6" />
+      <FiMenu size={21} aria-hidden />
       เมนู
     </button>
   );
@@ -328,8 +328,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
         <div className="pos-drawer-id">
           <div className="flex items-center gap-3">
             <img src="/logo.webp" alt="Helix" className="h-6 w-auto" />
-            <span className="min-w-0 flex-1 truncate border-l border-current/30 pl-3 font-semibold">{terminal?.name || "POS"}</span>
-            <button type="button" aria-label="ปิดเมนู" onClick={() => setDrawer(false)} className="grid size-11 place-items-center rounded-full bg-white/10 active:bg-white/20">
+            <button type="button" aria-label="ปิดเมนู" onClick={() => setDrawer(false)} className="ml-auto grid size-11 place-items-center rounded-full bg-white/10 active:bg-white/20">
               <FiX size={24} />
             </button>
           </div>
@@ -449,9 +448,14 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
 
       <div inert={paymentVisible} className="register">
         <section className="flex min-h-0 min-w-0 flex-col gap-2 p-2">
-          <div className="flex items-center gap-2">
+          <div className="pos-controls" data-catalog={mode === "sale" && !done}>
             {toggleButton}
-            {mode === "sale" && !done && <Categories products={products} category={category} onCategory={setCategory} />}
+            {terminal?.name && (
+              <span className="pos-terminal-name" title={terminal.name}>
+                <Monitor className="size-4 shrink-0" aria-hidden />
+                <span className="truncate">{terminal.name}</span>
+              </span>
+            )}
           </div>
           <div className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto text-center [&>*]:my-auto">
             {looking ? (
@@ -524,6 +528,7 @@ export function PosTab({ orgWide }: { orgWide: boolean }) {
               </div>
             )}
           </div>
+          {mode === "sale" && !done && <Categories products={products} category={category} onCategory={setCategory} />}
         </section>
 
         {/* Amount keypad: sale amount / cart, or the cash top-up amount while mode === "topup" */}
@@ -833,15 +838,13 @@ const Categories = memo(function Categories({ products, category, onCategory }: 
   onCategory: (c: string | null) => void;
 }) {
   const cats = [...new Set(products.map(categoryOf))].sort();
-  const chip = (active: boolean) =>
-    cn("tappable flex h-12 shrink-0 items-center gap-2 rounded-lg px-3 text-base font-bold", active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-card");
   return (
-    <div className="scrollbar-hidden flex min-w-0 gap-1.5 overflow-x-auto" role="tablist" aria-label="หมวดหมู่สินค้า">
-      <button type="button" role="tab" aria-selected={!category} className={chip(!category)} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(null)}>
-        <FiGrid size={18} /> ทั้งหมด
+    <div className="pos-categories scrollbar-hidden" role="group" aria-label="หมวดหมู่สินค้า">
+      <button type="button" aria-pressed={!category} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(null)}>
+        <FiGrid size={17} aria-hidden /> ทั้งหมด
       </button>
       {cats.map((c) => (
-        <button key={c} type="button" role="tab" aria-selected={category === c} className={chip(category === c)} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(c)}>
+        <button key={c} type="button" aria-pressed={category === c} onMouseDown={(e) => e.preventDefault()} onClick={() => onCategory(c)}>
           {c}
         </button>
       ))}
