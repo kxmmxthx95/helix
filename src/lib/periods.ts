@@ -31,3 +31,12 @@ export function withTimes<T extends { day_of_week: number; period_no: number }>(
     return p ? { ...e, start_time: p.start_time, end_time: p.end_time } : e;
   });
 }
+
+export const DAY_LABEL: Record<number, string> = {
+  1: "จันทร์",
+  2: "อังคาร",
+  3: "พุธ",
+  4: "พฤหัสบดี",
+  5: "ศุกร์",
+  6: "เสาร์",
+};
