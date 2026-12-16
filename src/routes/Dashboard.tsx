@@ -5,12 +5,12 @@ import { Sheet } from "@/components/Sheet";
 import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, Select, Skeleton, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { assignmentStatus, useMyAssignments, useMyItemScores, useMySubmissions } from "@/hooks/useAssignments";
-import { summarizeAttendance, useAttendanceRange, useMyChildren } from "@/hooks/useAttendance";
+import { useAttendanceRange, useMyChildren } from "@/hooks/useAttendance";
 import { STARTING_SCORE, summarizeBehaviorScore, useBehaviorRecords } from "@/hooks/useBehaviorRecords";
-import { BookIcon, BuildingIcon, CheckboxIcon, ChevronBack, ChevronForward, Search, SettingsOutlineIcon, SquareIcon, X } from "@/components/icons";
+import { BookIcon, BuildingIcon, CheckboxIcon, ChevronForward, Search, SettingsOutlineIcon, SquareIcon } from "@/components/icons";
 import { useSubjectColors } from "@/hooks/useSubjectColors";
 import type { OverviewTeacher } from "@/hooks/useDeptClassroomOverview";
-import { useAcademicEvents, useActiveTerm, useCurrentTerm } from "@/hooks/useAcademicTerms";
+import { useCurrentTerm } from "@/hooks/useAcademicTerms";
 import {
   useDeptClassroomOverview,
   hiddenSubjectKey,
@@ -27,15 +27,15 @@ import {
 import { useSchoolSettings } from "@/hooks/useSettings";
 import {
   profileFullName,
-  type AttendanceStatus,
   type StudentLeaveStatus,
   type Student,
 } from "@/lib/database.types";
 import { useDepartments, useRoleSubtitle } from "@/hooks/useProfiles";
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
 import { avatarUrl } from "@/hooks/useAvatar";
-import { cn, leaveClosedForToday, todayIso } from "@/lib/utils";
-import { STATUS_LABEL } from "@/routes/Attendance";
+import { bangkokYearMonth, cn, leaveClosedForToday, todayIso } from "@/lib/utils";
+import { LoadError } from "@/components/LoadError";
+import { AttendanceMonthView } from "@/routes/AttendanceMonthView";
 import { bangkokTime } from "@/routes/TimeTracking";
 import { dayCount } from "@/routes/NewLeaveSheet";
 import { TeacherHome } from "@/routes/TeacherHome";
@@ -55,25 +55,9 @@ const LEAVE_STATUS_STYLE: Record<StudentLeaveStatus, string> = {
   cancelled: "bg-muted text-muted-foreground",
 };
 
-const STATUS_ORDER: AttendanceStatus[] = ["present", "late", "absent", "leave"];
 /** ISO yyyy-mm-dd → "14 ต.ค." (parsed and formatted in UTC so the day never shifts). */
 const leaveDate = (iso: string) =>
   new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${iso}T00:00:00Z`));
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-/** Calendar parts of the Thailand day, so month and year ranges roll over at Bangkok midnight. */
-function bangkokYearMonth() {
-  const [year = 0, month = 1] = todayIso().split("-").map(Number);
-  return { year, month };
-}
-
-export function currentMonthRange() {
-  const { year, month } = bangkokYearMonth();
-  // Day 0 of next month = last day of this one; getUTCDate avoids the local-midnight-to-UTC day shift.
-  const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
-  return { start: `${year}-${pad(month)}-01`, end: `${year}-${pad(month)}-${pad(lastDay)}` };
-}
 
 /** Thai school year runs 1 May – 30 April. */
 export function currentAcademicYearRange() {
@@ -154,18 +138,6 @@ export function Dashboard() {
 }
 
 const SECTION_TITLE = "font-ui text-xs font-medium text-muted-foreground";
-
-/** Shown when a query failed and there is no cached data — never render that as "empty" or zero. */
-export function LoadError({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div role="alert" className="mt-1 flex items-center justify-between gap-2">
-      <p className="text-sm text-destructive">โหลดข้อมูลไม่สำเร็จ</p>
-      <Button size="sm" variant="outline" onClick={onRetry}>
-        ลองใหม่
-      </Button>
-    </div>
-  );
-}
 
 function SeeAll({ to }: { to: string }) {
   const navigate = useNavigate();
@@ -778,22 +750,6 @@ export function AssignmentSummarySection({ student }: { student: Student }) {
 }
 
 /** role="student"/"parent" only — teacher/admin get the full check-in workspace at /attendance instead. */
-export const STATUS_CELL: Record<AttendanceStatus, string> = {
-  present: "bg-green-500 text-white",
-  late: "bg-yellow-400 text-black",
-  absent: "bg-red-500 text-white",
-  leave: "bg-gray-400 text-white",
-};
-const WEEKDAYS = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
-
-type AcademicEventRow = NonNullable<ReturnType<typeof useAcademicEvents>["data"]>[number];
-type MonthSource = {
-  data?: { date: string; status: AttendanceStatus | null }[];
-  isLoading: boolean;
-  isError: boolean;
-  refetch: () => unknown;
-};
-
 export function AttendanceSummarySection({ student }: { student: Student }) {
   return (
     <AttendanceMonthView
@@ -803,120 +759,6 @@ export function AttendanceSummarySection({ student }: { student: Student }) {
         closingEvent(iso, events.filter((e) => e.departmentIds.length === 0 || e.departmentIds.includes(student.department_id)))?.name ?? null
       }
     />
-  );
-}
-
-/** Month calendar + status counts. Shared by the student attendance panel and the staff clock stats sheet. */
-export function AttendanceMonthView({
-  departmentId,
-  useRecords,
-  holiday,
-}: {
-  departmentId: string | null;
-  useRecords: (startDate: string, endDate: string) => MonthSource;
-  /** Name of the closure covering `iso` for this audience, else null. */
-  holiday: (iso: string, events: AcademicEventRow[]) => string | null;
-}) {
-  // Months are browsable within the department's active term; without term dates only the current month shows.
-  const { data: term } = useActiveTerm(departmentId);
-  const thisMonth = currentMonthRange().start.slice(0, 7);
-  const bounds = term?.start_date && term.end_date ? [term.start_date.slice(0, 7), term.end_date.slice(0, 7)] : null;
-  const [picked, setPicked] = useState<string | null>(null);
-  const want = picked ?? thisMonth;
-  const ym = bounds ? (want < bounds[0]! ? bounds[0]! : want > bounds[1]! ? bounds[1]! : want) : thisMonth;
-  const [year = 0, month = 1] = ym.split("-").map(Number);
-  const shift = (d: number) => setPicked(new Date(Date.UTC(year, month - 1 + d, 1)).toISOString().slice(0, 7));
-  const start = `${ym}-01`;
-  const end = `${ym}-${pad(new Date(Date.UTC(year, month, 0)).getUTCDate())}`;
-  const { data, isLoading, isError, refetch } = useRecords(start, end);
-  const { data: events = [] } = useAcademicEvents();
-  // Outside the active term (ปิดเทอม) counts as closed too.
-  const closedOn = (iso: string): { name: string } | undefined => {
-    if (term?.start_date && term.end_date && (iso < term.start_date || iso > term.end_date)) return { name: "ปิดเทอม" };
-    const name = holiday(iso, events);
-    return name ? { name } : undefined;
-  };
-  // Holiday wins over a stray record: not shown, not counted. Pending (null) rows aren't a status yet.
-  const records = (data ?? []).filter((r): r is typeof r & { status: AttendanceStatus } => !!r.status && !closedOn(r.date));
-  const counts = summarizeAttendance(records);
-  const byDate = new Map(records.map((r) => [r.date, r.status]));
-  const offset = new Date(Date.UTC(year, month - 1, 1)).getUTCDay();
-  const days = Number(end.slice(8));
-
-  return (
-    <section>
-      <div className="flex items-center justify-between">
-        <button
-          type="button"
-          aria-label="เดือนก่อนหน้า"
-          disabled={!bounds || ym <= bounds[0]!}
-          onClick={() => shift(-1)}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-muted/60 disabled:opacity-30"
-        >
-          <ChevronBack className="h-4 w-4" />
-        </button>
-        <span className="text-sm font-semibold">
-          {new Intl.DateTimeFormat("th-TH", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(Date.UTC(year, month - 1, 1)))}
-        </span>
-        <button
-          type="button"
-          aria-label="เดือนถัดไป"
-          disabled={!bounds || ym >= bounds[1]!}
-          onClick={() => shift(1)}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-muted/60 disabled:opacity-30"
-        >
-          <ChevronForward className="h-4 w-4" />
-        </button>
-      </div>
-      {isLoading ? (
-        <div role="status" aria-label="กำลังโหลดการมาเรียน">
-          <Skeleton className="mt-1 h-4 w-40" />
-        </div>
-      ) : isError && !data ? (
-        <LoadError onRetry={() => void refetch()} />
-      ) : (
-        <>
-          <div className="mt-3 grid grid-cols-7 gap-1.5 text-center">
-            {WEEKDAYS.map((w) => (
-              <span key={w} className="text-[11px] font-medium text-muted-foreground">
-                {w}
-              </span>
-            ))}
-            {Array.from({ length: offset }, (_, i) => (
-              <span key={`pad-${i}`} />
-            ))}
-            {Array.from({ length: days }, (_, i) => {
-              const day = i + 1;
-              const iso = `${start.slice(0, 8)}${pad(day)}`;
-              const off = closedOn(iso);
-              const st = off ? undefined : byDate.get(iso);
-              return (
-                <span
-                  key={day}
-                  title={off ? off.name : st ? STATUS_LABEL[st] : undefined}
-                  aria-disabled={off ? true : undefined}
-                  className={cn(
-                    "flex aspect-square items-center justify-center rounded-xl text-sm tabular-nums",
-                    off ? "cursor-not-allowed bg-muted/30 text-muted-foreground/50" : st ? cn("font-semibold", STATUS_CELL[st]) : "bg-muted/60 text-muted-foreground",
-                  )}
-                >
-                  {off ? <X aria-label={`${day} ${off.name}`} className="h-5 w-5" /> : day}
-                </span>
-              );
-            })}
-          </div>
-          <ul className="mt-4 grid grid-cols-4 gap-2">
-            {STATUS_ORDER.map((st) => (
-              <li key={st} className="flex flex-col items-center gap-0.5 rounded-2xl bg-muted/60 px-1 py-3">
-                <span aria-hidden className={cn("h-2.5 w-2.5 rounded-full", STATUS_CELL[st].split(" ")[0])} />
-                <strong className="font-heading text-2xl font-bold leading-8 tabular-nums">{counts[st]}</strong>
-                <span className="text-xs text-muted-foreground">{STATUS_LABEL[st]}</span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
   );
 }
 

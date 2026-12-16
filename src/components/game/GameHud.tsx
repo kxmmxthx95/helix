@@ -37,7 +37,7 @@ import { STARTING_SCORE, summarizeBehaviorScore, useBehaviorRecords } from "@/ho
 import { profileFullName } from "@/lib/database.types";
 import { deriveBadges, expFromCounts, levelFromExp, rankFromExp } from "@/lib/exp";
 import { useMyIslands } from "@/lib/islands";
-import { cn } from "@/lib/utils";
+import { cn, currentMonthRange } from "@/lib/utils";
 import { SubmitSheet } from "@/routes/Assignments";
 import { StudentPeriodAttendanceSection } from "@/routes/StudentPeriodAttendance";
 import { StudentExitSection } from "@/routes/StudentExitSection";
@@ -55,7 +55,6 @@ import {
   BehaviorScoreSection,
   StudentLeaveSection,
   currentAcademicYearRange,
-  currentMonthRange,
 } from "@/routes/Dashboard";
 
 type Icon = typeof BookIcon;

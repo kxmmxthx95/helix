@@ -11,8 +11,7 @@ import type { AttendanceStatus } from "@/lib/database.types";
 import { levelTone } from "@/lib/gradeLevels";
 import { bangkokMinutes } from "@/hooks/useTimeClock";
 import { cn, todayIso } from "@/lib/utils";
-import { STATUS_LABEL } from "@/routes/Attendance";
-import { SEGMENT_STYLE, STATUS_ORDER } from "@/routes/AssemblyAttendanceSheet";
+import { SEGMENT_STYLE, STATUS_LABEL, STATUS_ORDER } from "@/lib/attendanceStatus";
 
 export type DayPeriod = {
   entryId: string;
