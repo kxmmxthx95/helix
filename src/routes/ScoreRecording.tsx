@@ -1165,7 +1165,7 @@ function ItemManagerSheet({
   assignment: TeachingAssignment;
   items: ScoreItem[];
   pct: { collectPct: number; examPct: number } | null;
-  roster: Student[];
+  roster: StudentListItem[];
 }) {
   const create = useCreateScoreItem();
   const del = useDeleteScoreItem();
@@ -1871,7 +1871,7 @@ function SubmissionsSheet({
   onClose,
 }: {
   item: ScoreItem | null;
-  roster: Student[];
+  roster: StudentListItem[];
   onClose: () => void;
 }) {
   const { data: submissions = [] } = useAssignmentSubmissions(item?.id ?? null);
