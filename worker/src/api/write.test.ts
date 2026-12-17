@@ -36,6 +36,96 @@ async function write(as: string | null, r: Partial<WriteRequest> & { table?: str
 const contact = (studentId: string, extra: object = {}) => ({ student_id: studentId, relationship: "mother", first_name: "M", last_name: "L", ...extra });
 const count = (table = "student_contacts") => (rows(`SELECT count(*) n FROM ${table}`)[0] as { n: number }).n;
 
+describe.each(["leave_requests", "student_leave_requests"])("%s", (table) => {
+  const staff = table === "leave_requests";
+  const owner = staff ? U.teacher : U.stuA;
+  const change = (as: string, values: Record<string, unknown>) =>
+    write(as, { table, op: "update", filters: [{ col: "id", op: "eq", val: "leave" }], values }, [table]);
+  const decision = (approved_by: string, status = "approved") => ({ status, approved_by, approved_at: "2036-01-01T00:00:00.000Z" });
+  const current = () => rows(`SELECT status, approved_by, approved_at FROM ${table}`)[0];
+
+  beforeEach(() => {
+    const t = schemaDb({ rules: true });
+    raw = t.raw;
+    env.DB = t.d1;
+    run("INSERT INTO profiles(id,first_name,last_name) VALUES (?, 'Owner', 'L'), (?, 'First', 'L'), ('second', 'Second', 'L')", owner, U.admin);
+    run("INSERT INTO profile_roles(profile_id,role) VALUES (?, 'super_admin'), ('second','director')", U.admin);
+    run("INSERT INTO students(id,student_code,first_name,last_name,department_id,profile_id) VALUES (?, '1','F','L','d1',?)", S.a, U.stuA);
+    if (staff) {
+      run("INSERT INTO leave_requests(id,profile_id,leave_type_id,start_date,end_date,reason) VALUES ('leave',?,'type','2099-01-02','2099-01-02','test')", owner);
+    } else {
+      run("INSERT INTO student_leave_requests(id,submitted_by,student_id,leave_type_id,start_date,end_date,reason) VALUES ('leave',?,?,'type','2099-01-02','2099-01-02','test')", owner, S.a);
+    }
+  });
+
+  const request = (start_date: string, end_date = start_date, leave_type_id = "type") => ({
+    ...(staff ? { profile_id: owner } : { student_id: S.a, submitted_by: owner }),
+    leave_type_id, start_date, end_date, reason: "test",
+  });
+  const submit = (...args: Parameters<typeof request>) =>
+    write(owner, { table, op: "insert", values: request(...args) }, [table]);
+
+  it("rolls back the whole batch and notifications when the last request exceeds quota", async () => {
+    run("INSERT INTO leave_types(id,code,name,max_days_per_year) VALUES ('type','a','A',1)");
+    const before = count("line_notifications");
+    const values = [request("2100-01-01"), request("2100-01-02")];
+    expect((await write(owner, { table, op: "insert", values }, [table])).status).toBe(409);
+    expect(count(table)).toBe(1);
+    expect(count("line_notifications")).toBe(before);
+  });
+
+  it("reserves pending and approved days by type, releasing them on cancellation", async () => {
+    run("INSERT INTO leave_types(id,code,name,max_days_per_year) VALUES ('type','a','A',1), ('other','b','B',NULL)");
+    expect((await submit("2099-02-01")).status).toBe(409);
+    expect((await change(owner, { status: "cancelled" })).status).toBe(200);
+    expect((await submit("2099-02-01", "2099-02-03")).status).toBe(409);
+    expect((await submit("2099-02-01")).status).toBe(200);
+    const id = rows(`SELECT id FROM ${table} WHERE status = 'pending'`)[0]!.id;
+    const decide = (status: string) => write(U.admin, { table, op: "update", filters: [{ col: "id", op: "eq", val: String(id) }], values: decision(U.admin, status) }, [table]);
+    expect((await decide("approved")).status).toBe(200);
+    expect((await submit("2099-03-01")).status).toBe(409);
+    expect((await submit("2099-03-01", "2099-03-10", "other")).status).toBe(200);
+    expect(count(table)).toBe(3);
+  });
+
+  it("splits calendar days across years and serializes competing submissions", async () => {
+    run("INSERT INTO leave_types(id,code,name,max_days_per_year) VALUES ('type','a','A',1)");
+    expect((await change(U.admin, decision(U.admin, "rejected"))).status).toBe(200);
+    expect((await submit("2099-12-31", "2100-01-01")).status).toBe(200);
+    expect((await submit("2099-01-02")).status).toBe(409);
+    expect((await submit("2100-12-31")).status).toBe(409);
+    const results = await Promise.all([submit("2101-01-01"), submit("2101-01-02")]);
+    expect(results.map(r => r.status)).toEqual([200, 409]);
+    expect(count(table)).toBe(3);
+  });
+
+  if (!staff) it("blocks overlapping student leave across types, allowing adjacent and cancelled days", async () => {
+    run("INSERT INTO leave_types(id,code,name) VALUES ('type','a','A'), ('other','b','B')");
+    expect((await submit("2099-01-01", "2099-01-02", "other")).status).toBe(409);
+    expect((await submit("2099-01-03")).status).toBe(200);
+    expect((await change(owner, { status: "cancelled" })).status).toBe(200);
+    expect((await submit("2099-01-02")).status).toBe(200);
+    expect((await submit("2099-01-02")).status).toBe(409);
+    expect(count(table)).toBe(3);
+  });
+
+  it("keeps a cancelled request closed", async () => {
+    expect((await change(owner, { status: "cancelled" })).status).toBe(200);
+    expect((await change(U.admin, decision(U.admin))).status).toBe(409);
+    expect(current()).toEqual({ status: "cancelled", approved_by: null, approved_at: null });
+  });
+
+  it.each(["approved", "rejected"])("keeps the first %s decision and its author", async (status) => {
+    const first = decision(U.admin, status);
+    const results = await Promise.all([change(U.admin, first), change("second", decision("second", status))]);
+    expect(results.map((r) => r.status)).toEqual([200, 409]);
+    expect((await change("second", decision("second", status === "approved" ? "rejected" : "approved"))).status).toBe(409);
+    expect((await change("second", { approved_by: "second" })).status).toBe(400);
+    expect(current()).toEqual(first);
+    expect((await change(owner, { status: "cancelled" })).status).toBe(staff && status === "approved" ? 200 : 409);
+  });
+});
+
 describe("insert", () => {
   it("applies defaults, converts types and returns the row", async () => {
     const r = await write(U.admin, { op: "insert", values: contact(S.a, { is_primary: true }), returning: "*", single: "one" });

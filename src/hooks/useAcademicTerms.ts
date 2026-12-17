@@ -116,7 +116,10 @@ export function useSaveAcademicTerm() {
         : await supabase.from("academic_terms").insert(draft);
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["academic_terms"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["academic_terms"] });
+      void qc.invalidateQueries({ queryKey: ["leave_types"] });
+    },
   });
 }
 
@@ -132,7 +135,10 @@ export function useSetAcademicTermStatus() {
       const { error } = await supabase.from("academic_terms").update({ status }).eq("id", id);
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["academic_terms"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["academic_terms"] });
+      void qc.invalidateQueries({ queryKey: ["leave_types"] });
+    },
   });
 }
 
@@ -220,7 +226,10 @@ export function useSaveAcademicEvent() {
         if (insGradeError) throw insGradeError;
       }
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["academic_events"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["academic_events"] });
+      void qc.invalidateQueries({ queryKey: ["leave_types"] });
+    },
   });
 }
 
@@ -236,7 +245,10 @@ export function useSyncHolidays() {
       if (error) throw error;
       return data as { upserted: number; errors: string[] };
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["academic_events"] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["academic_events"] });
+      void qc.invalidateQueries({ queryKey: ["leave_types"] });
+    },
   });
 }
 
@@ -247,6 +259,9 @@ export function useDeleteAcademicEvent() {
       const { error } = await supabase.from("academic_events").delete().eq("id", id);
       if (error) throw error;
     },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["academic_events"] }),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["academic_events"] });
+      void qc.invalidateQueries({ queryKey: ["leave_types"] });
+    },
   });
 }

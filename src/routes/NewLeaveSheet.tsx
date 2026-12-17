@@ -1,19 +1,16 @@
+import { LoadError } from "@/components/LoadError";
 import { useRef, useState } from "react";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { Button, Field, FormSection, Input, Select, Spinner } from "@/components/ui";
 import { cn } from "@/lib/utils";
-import { useLeaveTypes, useRequestLeave } from "@/hooks/useLeave";
-
-export function dayCount(start: string, end: string) {
-  const ms = new Date(end).getTime() - new Date(start).getTime();
-  return Math.max(0, Math.round(ms / 86400000) + 1);
-}
+import { leaveFormQuota } from "@/components/LeaveQuota";
+import { useLeaveTypes, useMyLeaveRequests, useRequestLeave } from "@/hooks/useLeave";
 
 /** Staff "ลาใหม่" form drawer. Shared by the Leave page and the teacher home leave card. */
-export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function NewLeaveSheet({ profileId, departmentId = null, open, onOpenChange }: { profileId: string; departmentId?: string | null; open: boolean; onOpenChange: (open: boolean) => void }) {
   const toast = useToast();
-  const { data: types = [] } = useLeaveTypes();
+  const history = useMyLeaveRequests(open ? profileId : null);
   const request = useRequestLeave();
 
   const [leaveTypeId, setLeaveTypeId] = useState("");
@@ -24,13 +21,10 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
   const fileRef = useRef<HTMLInputElement>(null);
   const [attempted, setAttempted] = useState(false);
 
-  const selectedType = types.find((t) => t.id === leaveTypeId);
-  const days = startDate && endDate ? dayCount(startDate, endDate) : 0;
-  const needsAttachment =
-    !!selectedType?.requires_attachment_after_days &&
-    days > selectedType.requires_attachment_after_days &&
-    !file;
-
+  const { data: types, policy, isError, refetch } = useLeaveTypes("staff", startDate);
+  const quota = leaveFormQuota(policy, departmentId, leaveTypeId, history, startDate, endDate);
+  const { days, threshold } = quota;
+  const needsAttachment = threshold !== null && days > threshold && !file;
   const err = (bad: boolean, msg: string) => (attempted && bad ? msg : undefined);
 
   function reset() {
@@ -44,6 +38,7 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (quota.blocked) return;
     const invalid = [!leaveTypeId, !startDate, !endDate || (!!startDate && endDate < startDate), !reason.trim(), needsAttachment].filter(Boolean).length;
     if (invalid) {
       setAttempted(true);
@@ -80,7 +75,7 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
             type="submit"
             form="request-leave"
             className="flex-1"
-            disabled={request.isPending}
+            disabled={request.isPending || quota.blocked}
           >
             {request.isPending ? <Spinner className="h-3 w-3" /> : "ส่งคำขอ"}
           </Button>
@@ -88,10 +83,11 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
       }
     >
       <form id="request-leave" className="space-y-4" onSubmit={submit} noValidate>
+        {isError && <LoadError onRetry={() => void refetch()} />}
         <FormSection>
           <Field label="ประเภทการลา" required error={err(!leaveTypeId, "เลือกประเภทการลา")}>
             <Select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)} placeholder="เลือกประเภท">
-              {types.map((t) => (
+              {types.filter(t => t.enabled || t.id === leaveTypeId).map((t) => (
                 <option key={t.id} value={t.id}>
                   {t.name}
                 </option>
@@ -109,6 +105,7 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
             <span className="text-muted-foreground">{days > 0 ? `${days} วัน` : "—"}</span>
           </div>
         </FormSection>
+        {quota.preview}
         <FormSection>
           <Field label="เหตุผล" required error={err(!reason.trim(), "กรอกเหตุผล")}>
             <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เช่น ลาป่วย มีไข้" />
@@ -116,7 +113,7 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
           <div className="flex min-h-[3.25rem] items-center justify-between gap-4 text-sm leading-5">
             <span>
               ไฟล์แนบ
-              {selectedType?.requires_attachment_after_days ? <span className="text-destructive" aria-hidden> *</span> : null}
+              {threshold !== null ? <span className="text-destructive" aria-hidden> *</span> : null}
             </span>
             <input ref={fileRef} type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             <button type="button" onClick={() => fileRef.current?.click()} className="min-w-0 truncate text-muted-foreground hover:text-foreground">
@@ -124,9 +121,9 @@ export function NewLeaveSheet({ profileId, open, onOpenChange }: { profileId: st
             </button>
           </div>
         </FormSection>
-        {selectedType?.requires_attachment_after_days ? (
+        {threshold !== null ? (
           <p className={cn("px-1 text-xs", attempted && needsAttachment ? "text-destructive" : "text-muted-foreground")}>
-            ลาต่อเนื่องเกิน {selectedType.requires_attachment_after_days} วัน ต้องแนบเอกสารประกอบ
+            ลาต่อเนื่องเกิน {threshold} วัน ต้องแนบเอกสารประกอบ
           </p>
         ) : null}
       </form>

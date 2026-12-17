@@ -1,5 +1,9 @@
+import { chargedDays } from "../../shared/leave";
+import { typeName } from "@/lib/leaveQuota";
+import { LeaveQuotaHistory } from "@/components/LeaveQuota";
 import { useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
+import { useToast } from "@/components/Toast";
 import { Avatar, Button, EmptyState, Input, Select, Skeleton } from "@/components/ui";
 import { avatarUrl } from "@/hooks/useAvatar";
 import { CheckmarkCircleIcon, Search, TimeIcon, X } from "@/components/icons";
@@ -115,7 +119,7 @@ export function Leave() {
 
       {view === "mine" && (
         <>
-          <MyRequestsSection profileId={profile.id} />
+          <MyRequestsSection profileId={profile.id} dept={profile.department_id} />
         </>
       )}
       {view === "approvals" && mayApprove && (
@@ -125,16 +129,19 @@ export function Leave() {
   );
 }
 
-function MyRequestsSection({ profileId }: { profileId: string }) {
-  const { data: types = [] } = useLeaveTypes();
-  const { data: requests = [], isLoading } = useMyLeaveRequests(profileId);
+function MyRequestsSection({ profileId, dept }: { profileId: string; dept: string | null }) {
+  const { policy } = useLeaveTypes();
+  const history = useMyLeaveRequests(profileId);
+  const { data: requests = [], isLoading } = history;
   const cancel = useCancelLeaveRequest();
+  const toast = useToast();
   const [coverFor, setCoverFor] = useState<CoverLeave | null>(null);
 
-  const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? "—";
+
 
   return (
-    <div className={cn("flex flex-col", !isLoading && requests.length === 0 ? "flex-1" : "space-y-3")}>
+    <div className={cn("flex flex-col", history.data && requests.length === 0 ? "flex-1" : "space-y-3")}>
+      <LeaveQuotaHistory policy={policy} dept={dept} history={history} />
       {isLoading && (
         <div className="overflow-hidden rounded-lg border border-border bg-card" role="status" aria-label="กำลังโหลด">
           <table className="w-full min-w-[36rem] text-xs">
@@ -173,7 +180,7 @@ function MyRequestsSection({ profileId }: { profileId: string }) {
           </table>
         </div>
       )}
-      {!isLoading && requests.length === 0 && (
+      {history.data && requests.length === 0 && (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="ยังไม่มีคำขอลา" />
         </div>
@@ -198,11 +205,11 @@ function MyRequestsSection({ profileId }: { profileId: string }) {
                   (r.status === "pending" || r.status === "approved") && r.start_date > todayIso();
                 return (
                   <tr key={r.id} className="h-14 border-t border-border first:border-t-0">
-                    <td className="px-4 py-3">{typeName(r.leave_type_id)}</td>
+                    <td className="px-4 py-3">{typeName(policy, r) ?? "—"}</td>
                     <td className="px-4 py-2 text-muted-foreground">
                       {r.start_date} – {r.end_date}
                     </td>
-                    <td className="px-4 py-2 text-muted-foreground">{r.days} วัน</td>
+                    <td className="px-4 py-2 text-muted-foreground">{chargedDays(policy, dept, r) ?? "—"} วัน</td>
                     <td className="px-4 py-2 text-muted-foreground">{r.reason}</td>
                     <td className="px-4 py-2">
                       <LeaveStatusIcon status={r.status} />
@@ -218,7 +225,7 @@ function MyRequestsSection({ profileId }: { profileId: string }) {
                           <Button
                             size="sm"
                             variant="outline"
-                            onClick={() => cancel.mutate(r.id)}
+                            onClick={() => cancel.mutate(r.id, { onError: () => toast("ยกเลิกใบลาไม่สำเร็จ กรุณาตรวจสอบสถานะล่าสุด", "error") })}
                             disabled={cancel.isPending}
                           >
                             ยกเลิก
@@ -244,9 +251,15 @@ function MyRequestsSection({ profileId }: { profileId: string }) {
 
 function ApprovalsSection({ approverId, status, search }: { approverId: string; status: LeaveStatus | ""; search: string }) {
   const { data: all = [], isLoading } = useLeaveApprovals(status);
-  const { data: types = [] } = useLeaveTypes();
+  const { policy } = useLeaveTypes();
   const { data: profiles = [] } = useProfiles({ search: "", departmentId: "", role: "", active: "" });
   const setStatus = useSetLeaveStatus();
+  const toast = useToast();
+  function decide(id: string, status: "approved" | "rejected") {
+    setStatus.mutate({ id, status, approvedBy: approverId }, {
+      onError: () => toast("เปลี่ยนสถานะใบลาไม่สำเร็จ กรุณาตรวจสอบสถานะล่าสุด", "error"),
+    });
+  }
   const [coverFor, setCoverFor] = useState<CoverLeave | null>(null);
   const profileById = new Map(profiles.map((p) => [p.id, p]));
   const q = search.trim().toLowerCase();
@@ -256,7 +269,7 @@ function ApprovalsSection({ approverId, status, search }: { approverId: string; 
         return !!p && profileFullName(p).toLowerCase().includes(q);
       })
     : all;
-  const typeName = (id: string) => types.find((t) => t.id === id)?.name ?? "—";
+
 
   async function openAttachment(path: string) {
     try {
@@ -349,11 +362,11 @@ function ApprovalsSection({ approverId, status, search }: { approverId: string; 
                       );
                     })()}
                   </td>
-                  <td className="px-4 py-2 text-muted-foreground">{typeName(r.leave_type_id)}</td>
+                  <td className="px-4 py-2 text-muted-foreground">{typeName(policy, r) ?? "—"}</td>
                   <td className="px-4 py-2 text-muted-foreground">
                     {r.start_date} – {r.end_date}
                   </td>
-                  <td className="px-4 py-2 text-muted-foreground">{r.days} วัน</td>
+                  <td className="px-4 py-2 text-muted-foreground">{chargedDays(policy, profileById.get(r.profile_id)?.department_id ?? null, r) ?? "—"} วัน</td>
                   <td className="px-4 py-2 text-muted-foreground">{r.reason}</td>
                   <td className="px-4 py-2">
                     {r.attachment_path && (
@@ -380,7 +393,7 @@ function ApprovalsSection({ approverId, status, search }: { approverId: string; 
                         <Button
                           size="sm"
                           disabled={setStatus.isPending}
-                          onClick={() => setStatus.mutate({ id: r.id, status: "approved", approvedBy: approverId })}
+                          onClick={() => decide(r.id, "approved")}
                         >
                           อนุมัติ
                         </Button>
@@ -388,7 +401,7 @@ function ApprovalsSection({ approverId, status, search }: { approverId: string; 
                           size="sm"
                           variant="outline"
                           disabled={setStatus.isPending}
-                          onClick={() => setStatus.mutate({ id: r.id, status: "rejected", approvedBy: approverId })}
+                          onClick={() => decide(r.id, "rejected")}
                         >
                           ไม่อนุมัติ
                         </Button>

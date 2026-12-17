@@ -1,3 +1,5 @@
+import { assess, bangkok, isoDate, type RequestDays } from "../../../shared/leave";
+import { policyFrom, policyQueries, source } from "../rpc/leave";
 import triggers from "../../d1/triggers.json";
 import writes from "../../d1/writes.json";
 import { andPred, predSql, where, type Pred, type Sql } from "./compile";
@@ -92,6 +94,49 @@ function returning(table: string, r: WriteRequest): string {
   return ` RETURNING ${cols.map(q).join(", ")}`;
 }
 
+// Authorize before inspecting personal balances. The epoch check runs in the
+// final D1 transaction, so concurrent submissions cannot consume the same days.
+async function validateLeave(db: D1Database, r: WriteRequest, who: Caller, insert: Pred): Promise<Sql> {
+  const audience = r.table === "student_leave_requests" ? "student" : "staff";
+  const { table, people, owner } = source(audience);
+  const values = (Array.isArray(r.values) ? r.values : [r.values]).map(row => rowValues(table, row));
+  const queries = policyQueries(audience);
+  const offset = queries.length;
+  const allowed = predSql(insert);
+  for (const vals of values) {
+    const cand = candidate(table, vals, who);
+    const person = vals.get(owner);
+    if (typeof person !== "string" || !vals.get("leave_type_id") || !isoDate(vals.get("start_date")) || !isoDate(vals.get("end_date")))
+      throw new ApiFailure(400, "P0001", "ระบุผู้ลา ประเภท และวันที่ลาให้ถูกต้อง");
+    const status = vals.get("status") ?? "pending";
+    if (status !== "pending" && !(audience === "student" && status === "approved" && vals.get("approved_by") === who.uid))
+      throw new ApiFailure(403, "42501", "สถานะเริ่มต้นไม่ถูกต้อง");
+    queries.push({ sql: `SELECT (SELECT department_id FROM ${people} WHERE id=?) AS dept FROM (${cand.sql}) AS "__row" WHERE ${allowed.sql}`, params: [person,...cand.params,...allowed.params] },
+      { sql: `SELECT leave_type_id,start_date,end_date,status FROM ${table} WHERE ${owner}=? AND status IN ('approved','pending')`, params: [person] });
+  }
+  const data = (await db.batch<Record<string, unknown>>(queries.map(q => db.prepare(q.sql).bind(...q.params)))).map(r => r.results);
+  const policy = policyFrom(audience, data);
+  const now = bangkok();
+  const added = new Map<unknown, RequestDays[]>();
+  for (const [i, vals] of values.entries()) {
+    const user = data[offset+i*2]?.[0];
+    if (!user) throw new ApiFailure(403, "42501", "ไม่มีสิทธิ์ยื่นใบลานี้");
+    const person = vals.get(owner);
+    const rows = added.get(person) ?? data[offset+i*2+1] as RequestDays[];
+    const start = String(vals.get("start_date")), end = String(vals.get("end_date"));
+    const id = String(vals.get("leave_type_id"));
+    if (rows.some(row => row.start_date <= end && row.end_date >= start))
+      throw new ApiFailure(409, "P0001", "วันที่ลาซ้อนกับใบลาเดิม");
+    const result = assess(policy, user.dept as string | null, id, rows, start, end, vals.get("status") === "approved", now);
+    if (result.error) throw new ApiFailure(409, "P0001", result.error);
+    if (result.threshold !== null && result.days > result.threshold && !String(vals.get("attachment_path") ?? "").trim())
+      throw new ApiFailure(400, "P0001", "กรุณาแนบเอกสารประกอบการลา");
+    rows.push({ leave_type_id: id, status: "pending", start_date: start, end_date: end });
+    added.set(person, rows);
+  }
+  return { sql: "SELECT CASE WHEN (SELECT version FROM leave_epoch) <> ? THEN abs(-9223372036854775808) END", params: [policy.revision] };
+}
+
 function insertStatements(r: WriteRequest, who: Caller, p: NonNullable<ReturnType<typeof writePredicates>>): Stmt[] {
   const rows = Array.isArray(r.values) ? r.values : r.values ? [r.values] : [];
   if (!rows.length) throw new ApiFailure(400, "PGRST102", "no rows to insert");
@@ -121,19 +166,38 @@ function insertStatements(r: WriteRequest, who: Caller, p: NonNullable<ReturnTyp
       }
     }
     out.push({ sql: `INSERT INTO ${q(r.table)} (${defs}) SELECT ${defs} FROM (${cand.sql}) AS "__row" WHERE ${check.sql}${tail}${returning(r.table, r)}`, params: [...cand.params, ...check.params], ret: !!r.returning });
-    if (!r.ignoreDuplicates) out.push(POLICY_ABORT);
+    if (r.op !== "upsert" || !r.ignoreDuplicates) out.push(POLICY_ABORT);
   }
   return out;
 }
 
-function updateStatements(r: WriteRequest, p: NonNullable<ReturnType<typeof writePredicates>>): Stmt[] {
+// The UPDATE must see the expected state even when the client loaded the row before another decision.
+function leaveTransition(table: string, patch: Map<string, unknown>, uid: string): Sql {
+  const status = patch.get("status");
+  if (status === "cancelled" && patch.size === 1) {
+    return {
+      sql: table === "leave_requests"
+        ? "profile_id = ? AND status IN ('pending','approved') AND start_date > date('now','+7 hours')"
+        : "submitted_by = ? AND status = 'pending'",
+      params: [uid],
+    };
+  }
+  if ((status === "approved" || status === "rejected") &&
+      patch.get("approved_by") === uid && patch.get("approved_at") && patch.size === 3) {
+    return { sql: "status = 'pending'", params: [] };
+  }
+  throw new ApiFailure(400, "P0001", "ข้อมูลการเปลี่ยนสถานะใบลาไม่ถูกต้อง");
+}
+
+function updateStatements(r: WriteRequest, p: NonNullable<ReturnType<typeof writePredicates>>, leaveActor?: string): Stmt[] {
   if (!r.filters.length && !r.ors.length) throw new ApiFailure(400, "21000", "UPDATE requires a WHERE clause");
   const patch = rowValues(r.table, r.values);
   if (!patch.size) throw new ApiFailure(400, "PGRST102", "empty update");
   const allowed = UPDATE_COLUMNS[r.table];
   if (allowed && [...patch.keys()].some((c) => !allowed.includes(c))) throw new ApiFailure(403, "42501", `permission denied for table ${r.table}`);
   // Rows the caller may update and see (Postgres applies the SELECT policy when the statement has a WHERE).
-  const visible = where(r.table, r, andPred(p.updateUsing, p.select));
+  const transition = leaveActor !== undefined ? leaveTransition(r.table, patch, leaveActor) : true;
+  const visible = where(r.table, r, andPred(p.updateUsing, p.select, transition));
   const oldRows: Sql = { sql: `SELECT "__row".rowid FROM ${q(r.table)} AS "__row" WHERE ${visible.sql}`, params: visible.params };
   const check = predSql(p.updateCheck);
   const overlay = tableDefs(r.table).map((d) => (patch.has(d.col) ? { sql: `? AS ${q(d.col)}`, params: [patch.get(d.col)] } : { sql: q(d.col), params: [] as unknown[] }));
@@ -182,15 +246,29 @@ export async function handleWrite(req: Request, env: ApiEnv, opts: WriteOptions 
   const p = writePredicates(r.table, who);
   if (!p) throw new ApiFailure(403, "42501", `table ${r.table} is not available through the API yet`);
 
-  const stmts: Stmt[] = r.op === "insert" || r.op === "upsert" ? insertStatements(r, who, p) : r.op === "update" ? updateStatements(r, p) : deleteStatements(r, p);
-  if (r.single) stmts.push(SINGLE_ABORT);
+  if (r.table === "leave_types") throw new ApiFailure(403, "42501", "กรุณาเปลี่ยนประเภทการลาผ่านหน้าตั้งค่า");
+  const leave = r.table === "leave_requests" || r.table === "student_leave_requests";
+  if (leave && r.op === "upsert") throw new ApiFailure(400, "0A000", "Use insert or update for leave requests");
+  const leaveUpdate = leave && r.op === "update";
+  const stmts: Stmt[] = r.op === "insert" || r.op === "upsert" ? insertStatements(r, who, p) : r.op === "update" ? updateStatements(r, p, leaveUpdate ? who.uid : undefined) : deleteStatements(r, p);
+  if (leave && r.op === "insert") stmts.unshift(await validateLeave(env.DB, r, who, p.insert));
+  if (leave && (r.op === "insert" || leaveUpdate)) {
+    stmts.unshift({ sql: `UPDATE _ctx SET settings='{"leave":true}'`, params: [] });
+  }
+  if (r.single || leaveUpdate) stmts.push(SINGLE_ABORT);
   // The audit triggers read the actor from _ctx (SQLite has no auth.uid()); set it inside the same transaction and clear it after.
   stmts.unshift({ sql: "UPDATE _ctx SET uid = ?, sid = ?", params: [who.uid, who.sid] });
-  stmts.push({ sql: "UPDATE _ctx SET uid = NULL, sid = NULL", params: [] });
+  stmts.push({ sql: `UPDATE _ctx SET uid = NULL, sid = NULL${leave ? ", settings = NULL" : ""}`, params: [] });
   let results: D1Result<Record<string, unknown>>[];
   try {
     results = await env.DB.batch(stmts.map((s) => env.DB!.prepare(s.sql).bind(...s.params)));
   } catch (e) {
+    if (leave && e instanceof Error && /integer overflow/i.test(e.message)) {
+      if (r.op === "insert") {
+        throw new ApiFailure(409, "P0001", "ข้อมูลการลาเปลี่ยนแปลง กรุณาตรวจสอบอีกครั้ง");
+      }
+      throw new ApiFailure(409, "P0001", "เปลี่ยนสถานะใบลาไม่ได้ กรุณาตรวจสอบสถานะล่าสุด");
+    }
     mapError(e);
   }
   const rows = r.returning ? results.flatMap((x, i) => (stmts[i]!.ret ? (x.results ?? []) : [])).map((row) => toApiRow(r.table, row)) : null;
