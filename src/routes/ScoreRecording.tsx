@@ -1887,10 +1887,13 @@ function SubmissionsSheet({
               const submission = byStudent.get(s.id) ?? null;
               return (
                 <li key={s.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
-                  <span>
-                    {s.first_name} {s.last_name}
+                  <span className="flex min-w-0 items-center gap-3">
+                    <Avatar name={`${s.first_name} ${s.last_name}`} src={s.profile ? avatarUrl(s.profile) : null} className="h-9 w-9 shrink-0 text-xs" />
+                    <span className="truncate">
+                      {s.first_name} {s.last_name}
+                    </span>
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex shrink-0 items-center gap-2">
                     <StatusBadge submission={submission} dueDate={item.due_date} />
                     <Button variant="outline" size="sm" onClick={() => setOpenStudent(s)}>
                       ตรวจ
