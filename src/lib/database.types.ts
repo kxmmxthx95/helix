@@ -1162,6 +1162,23 @@ export type StudentPassFailScore = {
   updated_at: string;
 };
 
+/** สอบสัมภาษณ์ item (e.g. "ท่องศัพท์") of a teaching assignment. Counts toward ร once publish_at has passed. See worker/d1/migrations/0029. */
+export type InterviewItem = {
+  id: string;
+  teaching_assignment_id: string;
+  label: string;
+  publish_at: string;
+  created_at: string;
+};
+
+/** A student's pass/fail on one interview item; re-testing overwrites it. */
+export type StudentInterviewResult = {
+  interview_item_id: string;
+  student_id: string;
+  passed: boolean;
+  created_at: string;
+};
+
 /** One-time code a profile generates to link their LINE account by messaging it to the school's OA. See migration 0040. */
 export type LineLinkCode = {
   code: string;
@@ -1873,6 +1890,8 @@ export type Database = {
       submission_attachments: Table<SubmissionAttachment, InsertOf<SubmissionAttachment, "uploaded_at">>;
       student_item_scores: Table<StudentItemScore, InsertOf<StudentItemScore, "feedback">>;
       student_grade_status: Table<StudentGradeStatus, InsertOf<StudentGradeStatus, never>>;
+      interview_items: Table<InterviewItem, InsertOf<InterviewItem, "id" | "publish_at" | "created_at">>;
+      student_interview_results: Table<StudentInterviewResult, InsertOf<StudentInterviewResult, never>>;
       student_pass_fail_scores: Table<StudentPassFailScore, InsertOf<StudentPassFailScore, "feedback">>;
       line_link_codes: Table<LineLinkCode, InsertOf<LineLinkCode, "used_at">>;
       teaching_plan_units: Table<

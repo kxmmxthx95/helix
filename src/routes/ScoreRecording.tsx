@@ -33,6 +33,11 @@ import {
   useCreateScoreItem,
   useDeleteAssignmentAttachment,
   useDeleteScoreItem,
+  useCreateInterviewItem,
+  useDeleteInterviewItem,
+  useInterviewItems,
+  useInterviewResults,
+  useUpdateInterviewItem,
   usePassFailScores,
   useResolvedGradeStatuses,
   useSaveAssignmentScorePct,
@@ -40,6 +45,7 @@ import {
   useScoreItems,
   useScoreLink,
   useSetGradeStatus,
+  useSetInterviewResult,
   useSetPassFailScore,
   useStudentItemScores,
 } from "@/hooks/useScoreRecording";
@@ -50,6 +56,7 @@ import type { StudentListItem } from "@/hooks/useStudents";
 import { useProfilesByIds } from "@/hooks/usePractice";
 import { useDepartmentTeachingAssignments } from "@/hooks/useTeachingLoad";
 import type {
+  InterviewItem,
   ExamAttempt,
   ExamSession,
   AssignmentSubmission,
@@ -466,7 +473,7 @@ function AssignmentPanel({
   const canPrint = ready && !gradebook.refreshing;
 
   const [itemsOpen, setItemsOpen] = useState(false);
-  const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice">("score");
+  const [tab, setTab] = useState<"score" | "collect" | "exam" | "practice" | "interview">("score");
   const [creating, setCreating] = useState(false);
   const [printing, setPrinting] = useState(false);
   const { data: link } = useScoreLink(assignment.id, assignment.plan_group_id);
@@ -534,8 +541,8 @@ function AssignmentPanel({
                 className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
                 disabled={!ready}
                 onClick={() => setCreating(true)}
-                aria-label={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
-                title={`สร้าง${tab === "exam" ? "การสอบ" : "ใบงาน"}ใหม่`}
+                aria-label={`สร้าง${tab === "exam" ? "การสอบ" : tab === "interview" ? "สอบสัมภาษณ์" : "ใบงาน"}ใหม่`}
+                title={`สร้าง${tab === "exam" ? "การสอบ" : tab === "interview" ? "สอบสัมภาษณ์" : "ใบงาน"}ใหม่`}
               >
                 <Plus className={ICON} />
               </Button>
@@ -544,7 +551,7 @@ function AssignmentPanel({
               className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 w-auto min-w-[8rem]"
               value={tab}
               onChange={(e) => {
-                setTab(e.target.value as "score" | "collect" | "exam" | "practice");
+                setTab(e.target.value as "score" | "collect" | "exam" | "practice" | "interview");
                 setCreating(false);
               }}
               aria-label="มุมมอง"
@@ -553,6 +560,7 @@ function AssignmentPanel({
               <option value="collect">ใบงาน</option>
               <option value="exam">การสอบ</option>
               <option value="practice">แบบฝึกหัด</option>
+              <option value="interview">สอบสัมภาษณ์</option>
             </Select>
           </>
         )}
@@ -645,7 +653,149 @@ function AssignmentPanel({
 function PassFailPanel({ assignment, roster }: { assignment: TeachingAssignment; roster: StudentListItem[] }) {
   const { data: scores = [] } = usePassFailScores(assignment.id);
   const setScore = useSetPassFailScore();
-  const byStudent = new Map(scores.map((s) => [s.student_id, s.passed]));
+  return (
+    <PassFailTable
+      roster={roster}
+      results={new Map(scores.map((s) => [s.student_id, s.passed]))}
+      onSet={(student_id, passed) => setScore.mutate({ teaching_assignment_id: assignment.id, student_id, passed })}
+    />
+  );
+}
+
+/** สอบสัมภาษณ์ tab of a graded subject: named items, each with a pass/fail per student. A student without a pass on an item that has started gets ร (migration 0029). */
+function InterviewPanel({
+  assignmentId,
+  roster,
+  creating,
+  onCreatingChange,
+}: {
+  assignmentId: string;
+  roster: StudentListItem[];
+  creating: boolean;
+  onCreatingChange: (v: boolean) => void;
+}) {
+  const { data: items = [] } = useInterviewItems(assignmentId);
+  const del = useDeleteInterviewItem();
+  const setResult = useSetInterviewResult();
+  const [pickedId, setPickedId] = useState("");
+  const [editing, setEditing] = useState<InterviewItem | null>(null);
+  const item = items.find((i) => i.id === pickedId) ?? items[0] ?? null;
+  const { data: results = [] } = useInterviewResults(item?.id ?? null);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-2">
+      {item ? (
+        <>
+          <div className="flex shrink-0 items-center gap-2 px-1">
+            <Select className="h-8 min-w-0 flex-1 text-[13px]" value={item.id} onChange={(e) => setPickedId(e.target.value)} aria-label="รายการสอบสัมภาษณ์">
+              {items.map((i) => (
+                <option key={i.id} value={i.id}>{i.label}</option>
+              ))}
+            </Select>
+            <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(item)}>แก้ไข</Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="shrink-0 text-muted-foreground"
+              onClick={() => window.confirm(`ลบ "${item.label}"? ผลของนักเรียนในรายการนี้จะถูกลบด้วย`) && del.mutate(item.id)}
+            >
+              ลบ
+            </Button>
+          </div>
+          {Date.parse(item.publish_at) > serverNow() && (
+            <p className="shrink-0 px-1 text-xs text-muted-foreground">
+              เริ่มนับ ร วันที่ {new Date(item.publish_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })} น.
+            </p>
+          )}
+          <PassFailTable
+            roster={roster}
+            results={new Map(results.map((r) => [r.student_id, r.passed]))}
+            onSet={(student_id, passed) => setResult.mutate({ interview_item_id: item.id, student_id, passed })}
+          />
+        </>
+      ) : (
+        <div className="flex flex-1 items-center justify-center">
+          <EmptyState title="ยังไม่มีรายการสอบสัมภาษณ์" description='กด "+" เพื่อสร้างรายการ เช่น ท่องตารางธาตุ' />
+        </div>
+      )}
+      <InterviewItemSheet
+        key={editing?.id ?? (creating ? "new" : "closed")}
+        open={creating || !!editing}
+        item={editing}
+        assignmentId={assignmentId}
+        onClose={() => {
+          setEditing(null);
+          onCreatingChange(false);
+        }}
+        onSaved={(id) => id && setPickedId(id)}
+      />
+    </div>
+  );
+}
+
+const toLocalInput = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
+function InterviewItemSheet({
+  open,
+  item,
+  assignmentId,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  item: InterviewItem | null;
+  assignmentId: string;
+  onClose: () => void;
+  onSaved: (id: string | null) => void;
+}) {
+  const toast = useToast();
+  const create = useCreateInterviewItem();
+  const update = useUpdateInterviewItem();
+  const [label, setLabel] = useState(item?.label ?? "");
+  const [startAt, setStartAt] = useState(item ? toLocalInput(item.publish_at) : "");
+  const saving = create.isPending || update.isPending;
+
+  async function submit() {
+    const publish_at = startAt ? new Date(startAt).toISOString() : undefined;
+    try {
+      if (item) await update.mutateAsync({ id: item.id, label: label.trim(), publish_at });
+      else onSaved((await create.mutateAsync({ teaching_assignment_id: assignmentId, label: label.trim(), publish_at })).id);
+      onClose();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "บันทึกไม่สำเร็จ", "error");
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={(o) => !o && onClose()} title={item ? "แก้ไขสอบสัมภาษณ์" : "สร้างสอบสัมภาษณ์"}>
+      <div className="space-y-2">
+        <Field label="ชื่อรายการ">
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="เช่น ท่องตารางธาตุ" />
+        </Field>
+        <Field label="เริ่มนับ ร ตั้งแต่ (เว้นว่าง = ทันที)">
+          <Input type="datetime-local" value={startAt} onChange={(e) => setStartAt(e.target.value)} />
+        </Field>
+        <p className="text-xs text-muted-foreground">นักเรียนที่ยังไม่ผ่านรายการนี้ (ไม่ผ่านหรือยังไม่สอบ) จะได้ ร จนกว่าจะผ่าน</p>
+        <Button className="w-full" onClick={submit} disabled={!label.trim() || saving}>
+          {saving ? <Spinner className="h-3 w-3" /> : item ? "บันทึก" : "สร้างรายการ"}
+        </Button>
+      </div>
+    </Sheet>
+  );
+}
+
+function PassFailTable({
+  roster,
+  results,
+  onSet,
+}: {
+  roster: StudentListItem[];
+  results: Map<string, boolean>;
+  onSet: (studentId: string, passed: boolean) => void;
+}) {
   const [avatarStudent, setAvatarStudent] = useState<StudentListItem | null>(null);
 
   return (
@@ -661,7 +811,7 @@ function PassFailPanel({ assignment, roster }: { assignment: TeachingAssignment;
           </thead>
           <tbody>
             {roster.map((s) => {
-              const passed = byStudent.get(s.id);
+              const passed = results.get(s.id);
               return (
                 <tr key={s.id} className="h-14 border-t border-border first:border-t-0">
                   <td className="px-4 py-0">{s.student_code}</td>
@@ -681,9 +831,7 @@ function PassFailPanel({ assignment, roster }: { assignment: TeachingAssignment;
                         <button
                           key={String(v)}
                           type="button"
-                          onClick={() =>
-                            setScore.mutate({ teaching_assignment_id: assignment.id, student_id: s.id, passed: v })
-                          }
+                          onClick={() => onSet(s.id, v)}
                           className={cn(
                             "tappable rounded-full px-3 py-1 text-[10px] font-medium",
                             passed === v
@@ -734,7 +882,7 @@ function GradedPanel({
   printInfo: { subject: string; room: string; teacher: string | null };
   siblings: { id: string; label: string }[];
   gradeLevelId: string | null;
-  tab: "score" | "collect" | "exam" | "practice";
+  tab: "score" | "collect" | "exam" | "practice" | "interview";
   itemsOpen: boolean;
   onItemsOpenChange: (v: boolean) => void;
   creating: boolean;
@@ -875,6 +1023,8 @@ function GradedPanel({
             </div>
           </div>
         </div>
+      ) : tab === "interview" ? (
+        <InterviewPanel assignmentId={assignment.id} roster={roster} creating={creating} onCreatingChange={onCreatingChange} />
       ) : tab === "practice" ? (
         <PracticeScoreTab assignment={assignment} gradeLevelId={gradeLevelId} siblings={siblings} />
       ) : (

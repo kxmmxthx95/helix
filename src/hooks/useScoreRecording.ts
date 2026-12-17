@@ -6,6 +6,8 @@ import type {
   ScoreItemKind,
   StudentGradeStatus,
   StudentItemScore,
+  InterviewItem,
+  StudentInterviewResult,
   StudentPassFailScore,
 } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
@@ -464,4 +466,99 @@ export function weightedCollectScores(
   const max = rest.max + budget;
   if (pct === null) return { score: round2(score), max: round2(max) };
   return { score: max > 0 ? round2((score / max) * pct) : 0, max: pct };
+}
+
+// --------------------------------------------------------- interview items (สอบสัมภาษณ์)
+// A teacher creates named items (e.g. "ท่องศัพท์") per assignment, each with a pass/fail per student. Once an item's publish_at has passed,
+// a student without a PASSED result for it gets ร in resolved_grade_status. Re-testing overwrites the result.
+
+export function useInterviewItems(teachingAssignmentId: string | null) {
+  return useQuery({
+    queryKey: ["interview_items", teachingAssignmentId],
+    enabled: !!teachingAssignmentId,
+    queryFn: async (): Promise<InterviewItem[]> => {
+      const { data, error } = await supabase
+        .from("interview_items")
+        .select("*")
+        .eq("teaching_assignment_id", teachingAssignmentId!)
+        .order("created_at");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useCreateInterviewItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (draft: { teaching_assignment_id: string; label: string; publish_at?: string }) => {
+      const { data, error } = await supabase.from("interview_items").insert(draft).select("id").single();
+      if (error) throw error;
+      return data;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["interview_items"] });
+      void qc.invalidateQueries({ queryKey: ["resolved_grade_status"] });
+    },
+  });
+}
+
+export function useUpdateInterviewItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, ...patch }: { id: string; label?: string; publish_at?: string }) => {
+      const { error } = await supabase.from("interview_items").update(patch).eq("id", id);
+      if (error) throw error;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["interview_items"] });
+      void qc.invalidateQueries({ queryKey: ["resolved_grade_status"] });
+    },
+  });
+}
+
+export function useDeleteInterviewItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.from("interview_items").delete().eq("id", id);
+      if (error) throw error;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["interview_items"] });
+      void qc.invalidateQueries({ queryKey: ["student_interview_results"] });
+      void qc.invalidateQueries({ queryKey: ["resolved_grade_status"] });
+    },
+  });
+}
+
+export function useInterviewResults(interviewItemId: string | null) {
+  return useQuery({
+    queryKey: ["student_interview_results", interviewItemId],
+    enabled: !!interviewItemId,
+    queryFn: async (): Promise<StudentInterviewResult[]> => {
+      const { data, error } = await supabase
+        .from("student_interview_results")
+        .select("*")
+        .eq("interview_item_id", interviewItemId!);
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useSetInterviewResult() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (draft: { interview_item_id: string; student_id: string; passed: boolean }) => {
+      const { error } = await supabase
+        .from("student_interview_results")
+        .upsert(draft, { onConflict: "interview_item_id,student_id" });
+      if (error) throw error;
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ["student_interview_results"] });
+      void qc.invalidateQueries({ queryKey: ["resolved_grade_status"] });
+    },
+  });
 }

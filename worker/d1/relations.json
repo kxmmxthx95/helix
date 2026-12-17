@@ -2671,5 +2671,38 @@
   "refCols": [
    "id"
   ]
+ },
+ {
+  "name": "interview_items_teaching_assignment_id_fkey",
+  "table": "interview_items",
+  "cols": [
+   "teaching_assignment_id"
+  ],
+  "ref": "teaching_assignments",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "student_interview_results_interview_item_id_fkey",
+  "table": "student_interview_results",
+  "cols": [
+   "interview_item_id"
+  ],
+  "ref": "interview_items",
+  "refCols": [
+   "id"
+  ]
+ },
+ {
+  "name": "student_interview_results_student_id_fkey",
+  "table": "student_interview_results",
+  "cols": [
+   "student_id"
+  ],
+  "ref": "students",
+  "refCols": [
+   "id"
+  ]
  }
 ]

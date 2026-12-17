@@ -33,6 +33,8 @@ export type MyScoresRaw = {
   hiddenTopics: string[];
   statuses: { teaching_assignment_id: string; status: string }[];
   passFail: { teaching_assignment_id: string; passed: number; feedback: string | null }[];
+  interviewItems: { id: string; teaching_assignment_id: string; label: string }[];
+  interviewResults: { interview_item_id: string; passed: number }[];
 };
 
 export async function fetchMyScores(client: MyScoresClient, studentId: string): Promise<MyScoresRaw> {
@@ -67,6 +69,8 @@ export type SubjectScore = {
   /** A manual ร/มส, else the 0-4 grade once every column that counts has a score; null before that. */
   grade: string | null;
   passFail: { passed: boolean; feedback: string | null } | null;
+  /** สอบสัมภาษณ์ items that have started, `passed` null = not interviewed yet. Any item not passed makes the grade ร. */
+  interviews: { id: string; label: string; passed: boolean | null }[];
 };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -81,7 +85,7 @@ export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectSco
     const base = { id: a.id, code: a.code, name: a.name_th, term: a.term, items, scores: scoreById, practiceIds: new Set(cfgs.map((p) => p.score_item_id)) };
     if (a.grading_method === "pass_fail") {
       const pf = raw.passFail.find((p) => p.teaching_assignment_id === a.id);
-      return { ...base, total: 0, max: 0, collect: { score: 0, max: 0 }, exam: { score: 0, max: 0 }, ratio: null, scoredPct: null, scored: 0, missing: 0, grade: null, passFail: pf ? { passed: !!pf.passed, feedback: pf.feedback } : null };
+      return { ...base, total: 0, max: 0, collect: { score: 0, max: 0 }, exam: { score: 0, max: 0 }, ratio: null, scoredPct: null, scored: 0, missing: 0, grade: null, interviews: [], passFail: pf ? { passed: !!pf.passed, feedback: pf.feedback } : null };
     }
     const pct = resolveScorePct(a, { score_collect_pct: a.dept_collect_pct, score_exam_pct: a.dept_exam_pct });
     const asItems = items as unknown as ScoreItem[];
@@ -99,8 +103,14 @@ export function summarizeScores(raw: MyScoresRaw, studentId: string): SubjectSco
     const counted = items.filter((i) => !(practice && base.practiceIds.has(i.id)));
     const missing = counted.filter((i) => !scoreById.has(i.id)).length;
     const status = raw.statuses.find((s) => s.teaching_assignment_id === a.id)?.status ?? null;
-    const grade = status ?? (items.length > 0 && missing === 0 && max > 0 ? String(scoreToGrade((total / max) * 100)) : null);
-    return { ...base, total, max, collect, exam, ratio: pct ? { collect: pct.collectPct, exam: pct.examPct } : null, scoredPct: scoredMax > 0 ? Math.round((got / scoredMax) * 100) : null, scored: scoredItems.length, missing, grade, passFail: null };
+    const interviews = raw.interviewItems
+      .filter((i) => i.teaching_assignment_id === a.id)
+      .map((i) => {
+        const r = raw.interviewResults.find((x) => x.interview_item_id === i.id);
+        return { id: i.id, label: i.label, passed: r ? !!r.passed : null };
+      });
+    const grade = status ?? (interviews.some((i) => i.passed !== true) ? "ร" : null) ?? (items.length > 0 && missing === 0 && max > 0 ? String(scoreToGrade((total / max) * 100)) : null);
+    return { ...base, total, max, collect, exam, ratio: pct ? { collect: pct.collectPct, exam: pct.examPct } : null, scoredPct: scoredMax > 0 ? Math.round((got / scoredMax) * 100) : null, scored: scoredItems.length, missing, grade, interviews, passFail: null };
   });
 }
 

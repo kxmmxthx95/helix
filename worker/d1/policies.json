@@ -3935,5 +3935,73 @@
   "update_using": [],
   "update_check": [],
   "delete": []
+ },
+ "student_interview_results": {
+  "select": [
+   {
+    "policy": "student_interview_results_read",
+    "sql": "EXISTS(SELECT 1 FROM interview_items AS ii WHERE ii.id = __row.interview_item_id AND EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1480 WHERE ta__h1480.id = ii.teaching_assignment_id AND (ta__h1480.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1483 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1480.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1484 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1485 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1480.classroom_id IN (SELECT c__h1481.id FROM classrooms AS c__h1481 JOIN grade_levels AS gl__h1482 ON gl__h1482.id = c__h1481.grade_level_id WHERE gl__h1482.department_id = (SELECT department_id FROM profiles AS profiles__h1486 WHERE id = __UID__))))))) OR (student_id = (SELECT id FROM students AS s__i WHERE profile_id = __UID__) OR student_id IN (SELECT gs__i.student_id FROM guardianships AS gs__i WHERE gs__i.parent_id = __UID__))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "student_interview_results_write",
+    "sql": "EXISTS(SELECT 1 FROM interview_items AS ii WHERE ii.id = __row.interview_item_id AND EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1487 WHERE ta__h1487.id = ii.teaching_assignment_id AND (ta__h1487.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1490 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1487.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1491 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1492 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1487.classroom_id IN (SELECT c__h1488.id FROM classrooms AS c__h1488 JOIN grade_levels AS gl__h1489 ON gl__h1489.id = c__h1488.grade_level_id WHERE gl__h1489.department_id = (SELECT department_id FROM profiles AS profiles__h1493 WHERE id = __UID__)))))))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "student_interview_results_write",
+    "sql": "EXISTS(SELECT 1 FROM interview_items AS ii WHERE ii.id = __row.interview_item_id AND EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1480 WHERE ta__h1480.id = ii.teaching_assignment_id AND (ta__h1480.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1483 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1480.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1484 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1485 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1480.classroom_id IN (SELECT c__h1481.id FROM classrooms AS c__h1481 JOIN grade_levels AS gl__h1482 ON gl__h1482.id = c__h1481.grade_level_id WHERE gl__h1482.department_id = (SELECT department_id FROM profiles AS profiles__h1486 WHERE id = __UID__)))))))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "student_interview_results_write",
+    "sql": "EXISTS(SELECT 1 FROM interview_items AS ii WHERE ii.id = __row.interview_item_id AND EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1487 WHERE ta__h1487.id = ii.teaching_assignment_id AND (ta__h1487.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1490 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1487.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1491 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1492 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1487.classroom_id IN (SELECT c__h1488.id FROM classrooms AS c__h1488 JOIN grade_levels AS gl__h1489 ON gl__h1489.id = c__h1488.grade_level_id WHERE gl__h1489.department_id = (SELECT department_id FROM profiles AS profiles__h1493 WHERE id = __UID__)))))))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "student_interview_results_write",
+    "sql": "EXISTS(SELECT 1 FROM interview_items AS ii WHERE ii.id = __row.interview_item_id AND EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1480 WHERE ta__h1480.id = ii.teaching_assignment_id AND (ta__h1480.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1483 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1480.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1484 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1485 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1480.classroom_id IN (SELECT c__h1481.id FROM classrooms AS c__h1481 JOIN grade_levels AS gl__h1482 ON gl__h1482.id = c__h1481.grade_level_id WHERE gl__h1482.department_id = (SELECT department_id FROM profiles AS profiles__h1486 WHERE id = __UID__)))))))"
+   }
+  ]
+ },
+ "interview_items": {
+  "select": [
+   {
+    "policy": "interview_items_read",
+    "sql": "EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1472 WHERE ta__h1472.id = __row.teaching_assignment_id AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1478 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1472.classroom_id IN (SELECT c__h1473.id FROM classrooms AS c__h1473 JOIN grade_levels AS gl__h1474 ON gl__h1474.id = c__h1473.grade_level_id WHERE gl__h1474.department_id = (SELECT department_id FROM profiles AS profiles__h1479 WHERE id = __UID__)) OR ta__h1472.teacher_id = __UID__ OR EXISTS(SELECT 1 FROM student_classroom_enrollments AS sce__h1475 JOIN students AS s__h1476 ON s__h1476.id = sce__h1475.student_id WHERE sce__h1475.classroom_id = ta__h1472.classroom_id AND sce__h1475.academic_year = ta__h1472.academic_year AND (s__h1476.profile_id = __UID__ OR s__h1476.id IN (SELECT student_id FROM guardianships AS guardianships__h1477 WHERE parent_id = __UID__)))))"
+   },
+   {
+    "policy": "interview_items_write",
+    "sql": "EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1480 WHERE ta__h1480.id = __row.teaching_assignment_id AND (ta__h1480.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1483 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1480.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1484 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1485 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1480.classroom_id IN (SELECT c__h1481.id FROM classrooms AS c__h1481 JOIN grade_levels AS gl__h1482 ON gl__h1482.id = c__h1481.grade_level_id WHERE gl__h1482.department_id = (SELECT department_id FROM profiles AS profiles__h1486 WHERE id = __UID__))))))"
+   }
+  ],
+  "insert": [
+   {
+    "policy": "interview_items_write",
+    "sql": "EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1487 WHERE ta__h1487.id = __row.teaching_assignment_id AND (ta__h1487.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1490 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1487.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1491 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1492 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1487.classroom_id IN (SELECT c__h1488.id FROM classrooms AS c__h1488 JOIN grade_levels AS gl__h1489 ON gl__h1489.id = c__h1488.grade_level_id WHERE gl__h1489.department_id = (SELECT department_id FROM profiles AS profiles__h1493 WHERE id = __UID__))))))"
+   }
+  ],
+  "update_using": [
+   {
+    "policy": "interview_items_write",
+    "sql": "EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1480 WHERE ta__h1480.id = __row.teaching_assignment_id AND (ta__h1480.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1483 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1480.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1484 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1485 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1480.classroom_id IN (SELECT c__h1481.id FROM classrooms AS c__h1481 JOIN grade_levels AS gl__h1482 ON gl__h1482.id = c__h1481.grade_level_id WHERE gl__h1482.department_id = (SELECT department_id FROM profiles AS profiles__h1486 WHERE id = __UID__))))))"
+   }
+  ],
+  "update_check": [
+   {
+    "policy": "interview_items_write",
+    "sql": "EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1487 WHERE ta__h1487.id = __row.teaching_assignment_id AND (ta__h1487.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1490 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1487.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1491 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1492 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1487.classroom_id IN (SELECT c__h1488.id FROM classrooms AS c__h1488 JOIN grade_levels AS gl__h1489 ON gl__h1489.id = c__h1488.grade_level_id WHERE gl__h1489.department_id = (SELECT department_id FROM profiles AS profiles__h1493 WHERE id = __UID__))))))"
+   }
+  ],
+  "delete": [
+   {
+    "policy": "interview_items_write",
+    "sql": "EXISTS(SELECT 1 FROM teaching_assignments AS ta__h1480 WHERE ta__h1480.id = __row.teaching_assignment_id AND (ta__h1480.teacher_id = __UID__ OR (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1483 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff', 'dept_head', 'dept_director')) AND (ta__h1480.teacher_id IS NOT NULL OR EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1484 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'dept_head', 'dept_director'))) AND (EXISTS(SELECT 1 FROM profile_roles AS profile_roles__h1485 WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR ta__h1480.classroom_id IN (SELECT c__h1481.id FROM classrooms AS c__h1481 JOIN grade_levels AS gl__h1482 ON gl__h1482.id = c__h1481.grade_level_id WHERE gl__h1482.department_id = (SELECT department_id FROM profiles AS profiles__h1486 WHERE id = __UID__))))))"
+   }
+  ]
  }
 }
