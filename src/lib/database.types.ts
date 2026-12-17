@@ -2106,6 +2106,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      leave_policy: {
+        Args: { audience: string; action?: string; effective?: string; latest?: number; value?: unknown; preview?: number };
+        Returns: unknown;
+      };
       guidance_submit: {
         Args: { p_answers: number[]; p_test?: string };
         Returns: { id: string; code: string; scores: Record<string, number> };

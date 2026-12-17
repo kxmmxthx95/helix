@@ -1,3 +1,4 @@
+import { fetchAll } from "@/lib/fetchAll";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { StudentLeaveRequest } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
@@ -13,20 +14,19 @@ export function useStudentLeaveRequests(studentId: string | null) {
   return useQuery({
     queryKey: ["student_leave_requests", "by_student", studentId],
     enabled: !!studentId,
-    queryFn: async (): Promise<StudentLeaveRequest[]> => {
-      const { data, error } = await supabase
-        .from("student_leave_requests")
-        .select("*")
-        .eq("student_id", studentId!)
-        .order("start_date", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchAll<StudentLeaveRequest>((from, to) => supabase
+      .from("student_leave_requests")
+      .select("*")
+      .eq("student_id", studentId!)
+      .order("start_date", { ascending: false })
+      .order("id")
+      .range(from, to)),
   });
 }
 
 export type PendingStudentLeaveRequest = StudentLeaveRequest & {
   student: {
+    department_id: string;
     student_code: string;
     first_name: string;
     last_name: string;
@@ -43,7 +43,7 @@ export function usePendingStudentLeaveApprovals() {
     queryFn: async (): Promise<PendingStudentLeaveRequest[]> => {
       const { data, error } = await supabase
         .from("student_leave_requests")
-        .select("*, student:students(student_code, first_name, last_name, avatar_path, updated_at, profile:profiles!profile_id(avatar_path, updated_at))")
+        .select("*, student:students(department_id, student_code, first_name, last_name, avatar_path, updated_at, profile:profiles!profile_id(avatar_path, updated_at))")
         .eq("status", "pending")
         .order("start_date");
       if (error) throw error;
@@ -100,7 +100,7 @@ export function useRequestStudentLeave() {
           approved_at: new Date().toISOString(),
         }),
       });
-      if (error) throw error;
+      if (error) throw new Error(error.message);
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: ["student_leave_requests"] });

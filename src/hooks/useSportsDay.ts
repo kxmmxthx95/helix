@@ -1,3 +1,4 @@
+import { fetchAll } from "@/lib/fetchAll";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SportsAthlete, SportsColor, SportsColorMember, SportsDay, SportsEvent } from "@/lib/database.types";
 import { studentAvatarUrl } from "@/hooks/useAvatar";
@@ -7,20 +8,8 @@ import { supabase } from "@/lib/supabase";
 
 // กีฬาสี (worker migration 0004). The hard rules are DB triggers; these hooks only move rows.
 
-const PAGE = 1000;
 const CHUNK = 200;
 
-/** The API caps a response at 1000 rows; page until a short page comes back. `build` must order by a unique key. */
-async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ data: unknown; error: unknown }>): Promise<T[]> {
-  const out: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await build(from, from + PAGE - 1);
-    if (error) throw error;
-    const rows = data as T[];
-    out.push(...rows);
-    if (rows.length < PAGE) return out;
-  }
-}
 const chunks = <T,>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / CHUNK) }, (_, i) => xs.slice(i * CHUNK, (i + 1) * CHUNK));
 const fail = (error: unknown) => {
   const message = error instanceof Error ? error.message : ((error as { message?: string })?.message ?? "บันทึกไม่สำเร็จ");

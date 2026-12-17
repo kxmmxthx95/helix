@@ -1,3 +1,4 @@
+import { leave } from "./leave";
 import helpers from "../../d1/helpers.json";
 import type { Sql } from "../api/compile";
 import { authenticate } from "../api/identity";
@@ -35,7 +36,7 @@ export function helper(name: string, who: Caller, args: unknown[]): Sql {
   return { sql, params };
 }
 
-export const REGISTRY: Record<string, Rpc> = { ...exam, ...seating, ...approval, ...misc, ...practiceScore, ...practiceHome, ...myScores, ...pos, ...card, ...plan, ...timetable, ...timetableActivation, ...teachingDoc, ...guidance };
+export const REGISTRY: Record<string, Rpc> = { ...leave, ...exam, ...seating, ...approval, ...misc, ...practiceScore, ...practiceHome, ...myScores, ...pos, ...card, ...plan, ...timetable, ...timetableActivation, ...teachingDoc, ...guidance };
 
 export async function handleRpc(req: Request, env: ApiEnv, name: string): Promise<ApiResponse> {
   if (!env.DB) throw new ApiFailure(503, "PGRST000", "database not configured");

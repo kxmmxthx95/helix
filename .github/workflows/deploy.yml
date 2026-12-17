@@ -33,6 +33,13 @@ jobs:
       - name: Tests (worker)
         run: npx vitest run
         working-directory: worker
+      - name: Prepare leave rules in D1
+        working-directory: worker
+        run: |
+          ready=$(npx wrangler d1 execute helix --remote --json --command "SELECT count(*) AS ready FROM sqlite_master WHERE type='table' AND name='leave_rules'" | jq -er '.[0].results[0].ready')
+          if [ "$ready" = 0 ]; then
+            npx wrangler d1 execute helix --remote --yes --file d1/migrations/0030_leave_rules.sql
+          fi
       - name: Deploy the API worker (helix-files)
         run: npx wrangler deploy
         working-directory: worker

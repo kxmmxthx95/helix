@@ -1,70 +1,41 @@
+import { fetchAll } from "@/lib/fetchAll";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { LeaveRequest, LeaveStatus, LeaveType, Profile } from "@/lib/database.types";
+import type { LeaveRequest, LeaveStatus, Profile } from "@/lib/database.types";
 import { supabase } from "@/lib/supabase";
 import { storage } from "@/lib/storage";
+import { bangkok, rulesAt, type Audience, type Policy } from "../../shared/leave";
 
-// ------------------------------------------------------------------ leave_types
-// Lookup table, admin-managed (org-wide only) — see migration 0033.
-
-export function useLeaveTypes() {
+export function useLeavePolicy(audience: Audience, history = false) {
   return useQuery({
-    queryKey: ["leave_types"],
-    queryFn: async (): Promise<LeaveType[]> => {
-      const { data, error } = await supabase.from("leave_types").select("*").order("name");
-      if (error) throw error;
-      return data;
+    queryKey: ["leave_types", audience, history],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("leave_policy", { audience, action: history ? "history" : "read" });
+      if (error) throw new Error(error.message);
+      return data as Policy;
     },
   });
 }
 
-export type LeaveTypeDraft = Pick<
-  LeaveType,
-  "code" | "name" | "max_days_per_year" | "requires_attachment_after_days"
->;
-
-export function useSaveLeaveType() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ id, ...draft }: LeaveTypeDraft & { id?: string }) => {
-      const { error } = id
-        ? await supabase.from("leave_types").update(draft).eq("id", id)
-        : await supabase.from("leave_types").insert(draft);
-      if (error) throw error;
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["leave_types"] }),
-  });
-}
-
-export function useDeleteLeaveType() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("leave_types").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["leave_types"] }),
-  });
+export function useLeaveTypes(audience: Audience = "staff", date = "") {
+  const query = useLeavePolicy(audience);
+  const types = query.data ? [...rulesAt(query.data, date || bangkok().date).types.values()] : [];
+  return { ...query, policy: query.data, data: types.sort((a,b) => a.name.localeCompare(b.name,"th")) };
 }
 
 // --------------------------------------------------------------- leave_requests
-// Date-range requests, not one row per day — see migration 0033. Quota-used
-// is computed client-side from the same "all of mine" query that feeds the
-// history list (pending+approved, matching year) — volume per person is
-// small, no need for a separate aggregate query.
+// The Worker counts pending and approved days per quota period when a request is submitted.
 
 export function useMyLeaveRequests(profileId: string | null) {
   return useQuery({
     queryKey: ["leave_requests", "mine", profileId],
     enabled: !!profileId,
-    queryFn: async (): Promise<LeaveRequest[]> => {
-      const { data, error } = await supabase
-        .from("leave_requests")
-        .select("*")
-        .eq("profile_id", profileId!)
-        .order("start_date", { ascending: false });
-      if (error) throw error;
-      return data;
-    },
+    queryFn: () => fetchAll<LeaveRequest>((from, to) => supabase
+      .from("leave_requests")
+      .select("*")
+      .eq("profile_id", profileId!)
+      .order("start_date", { ascending: false })
+      .order("id")
+      .range(from, to)),
   });
 }
 
@@ -83,7 +54,7 @@ export function useLeaveApprovals(status: LeaveStatus | "") {
 }
 
 export type PendingStaffLeave = LeaveRequest & {
-  profile: Pick<Profile, "prefix" | "first_name" | "last_name" | "avatar_path" | "updated_at"> | null;
+  profile: Pick<Profile, "department_id" | "prefix" | "first_name" | "last_name" | "avatar_path" | "updated_at"> | null;
 };
 
 /** Teacher/staff leave waiting for a decision, within the caller's scope (RLS) minus their own requests (a requester never approves their own; DB: 0148). */
@@ -94,7 +65,7 @@ export function usePendingStaffLeave(approverId: string, enabled: boolean) {
     queryFn: async (): Promise<PendingStaffLeave[]> => {
       const { data, error } = await supabase
         .from("leave_requests")
-        .select("*, profile:profiles!profile_id(prefix, first_name, last_name, avatar_path, updated_at)")
+        .select("*, profile:profiles!profile_id(department_id, prefix, first_name, last_name, avatar_path, updated_at)")
         .eq("status", "pending")
         .neq("profile_id", approverId)
         .order("start_date");
@@ -135,7 +106,7 @@ export function useRequestLeave() {
         reason: params.reason,
         attachment_path: attachmentPath,
       });
-      if (error) throw error;
+      if (error) throw new Error(error.message);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["leave_requests"] }),
   });

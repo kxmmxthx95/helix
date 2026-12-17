@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { StudentLeaveSection } from "@/components/StudentLeaveSection";
+export { StudentLeaveSection };
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/auth/AuthProvider";
 import { Sheet } from "@/components/Sheet";
-import { Avatar, Button, Card, EmptyState, Field, FormSection, Input, Select, Skeleton, Spinner } from "@/components/ui";
+import { Avatar, Button, Card, EmptyState, Input, Select, Skeleton, Spinner } from "@/components/ui";
 import { useToast } from "@/components/Toast";
 import { assignmentStatus, useMyAssignments, useMyItemScores, useMySubmissions } from "@/hooks/useAssignments";
 import { useAttendanceRange, useMyChildren } from "@/hooks/useAttendance";
@@ -17,42 +19,20 @@ import {
   useHiddenOverviewSubjects,
   useSetHiddenOverviewSubjects,
 } from "@/hooks/useDeptClassroomOverview";
-import { useLeaveTypes } from "@/hooks/useLeave";
 import { useClockIn, useClockOut, useMyTimeClock } from "@/hooks/useTimeClock";
-import {
-  useCancelStudentLeaveRequest,
-  useRequestStudentLeave,
-  useStudentLeaveRequests,
-} from "@/hooks/useStudentLeave";
 import { useSchoolSettings } from "@/hooks/useSettings";
 import {
   profileFullName,
-  type StudentLeaveStatus,
   type Student,
 } from "@/lib/database.types";
 import { useDepartments, useRoleSubtitle } from "@/hooks/useProfiles";
 import { gradeShortLabel, levelTone } from "@/lib/gradeLevels";
 import { avatarUrl } from "@/hooks/useAvatar";
-import { bangkokTime, bangkokYearMonth, cn, leaveClosedForToday, todayIso } from "@/lib/utils";
+import { bangkokTime, bangkokYearMonth, cn, todayIso } from "@/lib/utils";
 import { LoadError } from "@/components/LoadError";
 import { AttendanceMonthView } from "@/routes/AttendanceMonthView";
-import { dayCount } from "@/routes/NewLeaveSheet";
 import { TeacherHome } from "@/routes/TeacherHome";
 import { closingEvent } from "@/lib/planSlots";
-
-const LEAVE_STATUS_LABEL: Record<StudentLeaveStatus, string> = {
-  pending: "รออนุมัติ",
-  approved: "อนุมัติแล้ว",
-  rejected: "ไม่อนุมัติ",
-  cancelled: "ยกเลิกแล้ว",
-};
-
-const LEAVE_STATUS_STYLE: Record<StudentLeaveStatus, string> = {
-  pending: "bg-warning/15 text-warning",
-  approved: "bg-success/15 text-success",
-  rejected: "bg-destructive/15 text-destructive",
-  cancelled: "bg-muted text-muted-foreground",
-};
 
 /** ISO yyyy-mm-dd → "14 ต.ค." (parsed and formatted in UTC so the day never shifts). */
 const leaveDate = (iso: string) =>
@@ -850,205 +830,6 @@ export function BehaviorScoreSection({ student, showName = true }: { student: St
             </ul>
           )}
         </div>
-      )}
-    </section>
-  );
-}
-
-/** role="student"/"parent" only — teacher/admin approve these at Attendance.tsx's "คำขอลา" view instead. */
-export function StudentLeaveSection({ student, submittedBy, showName = true, onBehalf = false }: { student: Student; submittedBy: string; showName?: boolean; onBehalf?: boolean }) {
-  const toast = useToast();
-  const { data, isLoading, isError, refetch } = useStudentLeaveRequests(student.id);
-  const requests = data ?? [];
-  const request = useRequestStudentLeave();
-  const cancel = useCancelStudentLeaveRequest();
-  const [tab, setTab] = useState<"form" | "history">("form");
-  const { data: types = [] } = useLeaveTypes();
-  const [leaveTypeId, setLeaveTypeId] = useState("");
-  const [startDate, setStartDate] = useState("");
-  const [endDate, setEndDate] = useState("");
-  const [reason, setReason] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [attempted, setAttempted] = useState(false);
-  const days = startDate && endDate ? dayCount(startDate, endDate) : 0;
-  const selectedType = types.find((t) => t.id === leaveTypeId);
-  const needsAttachment =
-    !!selectedType?.requires_attachment_after_days && days > selectedType.requires_attachment_after_days && !file;
-  const err = (bad: boolean, msg: string) => (attempted && bad ? msg : undefined);
-  // Mirrors check_student_leave_cutoff() (0177/0178); teachers filing on behalf are exempt.
-  const today = todayIso();
-  const cutoffBlocked = !onBehalf && leaveClosedForToday() && !!startDate && !!endDate && startDate <= today && endDate >= today;
-
-  function reset() {
-    setLeaveTypeId("");
-    setStartDate("");
-    setEndDate("");
-    setReason("");
-    setFile(null);
-    setAttempted(false);
-  }
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    const invalid = [!leaveTypeId, !startDate, !endDate || (!!startDate && endDate < startDate), !reason.trim(), needsAttachment, cutoffBlocked].filter(Boolean).length;
-    if (invalid) {
-      setAttempted(true);
-      toast(`กรอกข้อมูลให้ถูกต้อง (${invalid} ช่อง)`, "error");
-      return;
-    }
-    request.mutate(
-      { studentId: student.id, submittedBy, leaveTypeId, startDate, endDate, reason: reason.trim(), file, onBehalf },
-      {
-        onSuccess: () => {
-          toast(onBehalf ? "บันทึกการลาสำเร็จ" : "ส่งคำขอลาสำเร็จ");
-          reset();
-          setTab("history");
-        },
-        onError: (err) => toast(err instanceof Error ? err.message : "ส่งคำขอไม่สำเร็จ", "error"),
-      },
-    );
-  }
-
-  return (
-    <section className="space-y-3">
-      {showName && (
-        <h2 className={SECTION_TITLE}>
-          การลาของ {student.first_name} {student.last_name}
-        </h2>
-      )}
-
-      <div className="flex w-full gap-0 border-b border-border" role="tablist">
-        {(
-          [
-            ["form", "คำร้อง"],
-            ["history", "ประวัติการลา"],
-          ] as const
-        ).map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            aria-selected={tab === k}
-            onClick={() => setTab(k)}
-            className={cn(
-              "-mb-px inline-flex h-9 min-w-0 flex-1 items-center justify-center border-b-2 px-3 text-sm font-medium transition-colors",
-              tab === k ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "form" && (
-        <form className="space-y-4" onSubmit={submit} noValidate>
-          {!onBehalf && leaveClosedForToday() && (
-            <p className={cn("px-1 text-xs", attempted && cutoffBlocked ? "text-destructive" : "text-muted-foreground")}>
-              เลย 08:00 น. แล้ว ยื่นลาที่รวมวันนี้ไม่ได้ ติดต่อครูประจำชั้น หรือยื่นแยกเป็นช่วงก่อนวันนี้/ตั้งแต่พรุ่งนี้
-            </p>
-          )}
-          <FormSection>
-            <Field label="ประเภทการลา" required error={err(!leaveTypeId, "เลือกประเภทการลา")}>
-              <Select value={leaveTypeId} onChange={(e) => setLeaveTypeId(e.target.value)} placeholder="เลือกประเภท">
-                {types.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="วันเริ่ม" required error={err(!startDate, "เลือกวันเริ่ม")}>
-              <Input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-            </Field>
-            <Field label="วันสิ้นสุด" required error={err(!endDate, "เลือกวันสิ้นสุด") ?? err(!!startDate && !!endDate && endDate < startDate, "ต้องไม่ก่อนวันเริ่ม")}>
-              <Input type="date" value={endDate} min={startDate || undefined} onChange={(e) => setEndDate(e.target.value)} />
-            </Field>
-            <div className="flex min-h-[3.25rem] items-center justify-between gap-4 text-sm leading-5">
-              <span>รวม</span>
-              <span className="text-muted-foreground">{days > 0 ? `${days} วัน` : "—"}</span>
-            </div>
-          </FormSection>
-          <FormSection>
-            <Field label="เหตุผล" required error={err(!reason.trim(), "กรอกเหตุผล")}>
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="เช่น ลาป่วย มีไข้" />
-            </Field>
-            <div className="flex min-h-[3.25rem] items-center justify-between gap-4 text-sm leading-5">
-              <span>
-                ไฟล์แนบ
-                {selectedType?.requires_attachment_after_days ? <span className="text-destructive" aria-hidden> *</span> : null}
-              </span>
-              <input ref={fileRef} type="file" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-              <button type="button" onClick={() => fileRef.current?.click()} className="min-w-0 truncate text-muted-foreground hover:text-foreground">
-                {file ? file.name : "เลือกไฟล์"}
-              </button>
-            </div>
-          </FormSection>
-          {selectedType?.requires_attachment_after_days ? (
-            <p className={cn("px-1 text-xs", attempted && needsAttachment ? "text-destructive" : "text-muted-foreground")}>
-              ลาต่อเนื่องเกิน {selectedType.requires_attachment_after_days} วัน ต้องแนบเอกสารประกอบ
-            </p>
-          ) : null}
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" className="flex-1" onClick={reset}>
-              ยกเลิก
-            </Button>
-            <Button type="submit" className="flex-1" disabled={request.isPending}>
-              {request.isPending ? <Spinner className="h-3 w-3" /> : onBehalf ? "บันทึกการลา" : "ส่งคำขอ"}
-            </Button>
-          </div>
-        </form>
-      )}
-
-      {tab === "history" && (
-        <>
-          {isLoading && (
-            <ul className="divide-y divide-border" role="status" aria-label="กำลังโหลดการลา">
-              {[0, 1].map((i) => (
-                <li key={i} className="flex items-center justify-between gap-2 py-2">
-                  <Skeleton className="h-3 w-28" />
-                  <Skeleton className="h-4 w-14 rounded-full" />
-                </li>
-              ))}
-            </ul>
-          )}
-          {isError && !data && <LoadError onRetry={() => void refetch()} />}
-          {!isLoading && !isError && requests.length === 0 && (
-            <p className="text-sm text-muted-foreground">ยังไม่มีคำขอลา</p>
-          )}
-          {requests.length > 0 && (
-            <ul className="divide-y divide-border text-sm">
-              {requests.map((r) => (
-                <li key={r.id} className="space-y-1 py-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-muted-foreground">
-                      {types.find((t) => t.id === r.leave_type_id)?.name ?? "ลา"} · {leaveDate(r.start_date)} – {leaveDate(r.end_date)} ({r.days} วัน)
-                    </span>
-                    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs", LEAVE_STATUS_STYLE[r.status])}>
-                      {LEAVE_STATUS_LABEL[r.status]}
-                    </span>
-                  </div>
-                  {r.status === "pending" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        if (!confirm("ยกเลิกคำขอลานี้?")) return;
-                        cancel.mutate(r.id, {
-                          onSuccess: () => toast("ยกเลิกคำขอลาแล้ว"),
-                          onError: (err) => toast(err instanceof Error ? err.message : "ยกเลิกไม่สำเร็จ", "error"),
-                        });
-                      }}
-                      disabled={cancel.isPending}
-                    >
-                      ยกเลิกคำขอ
-                    </Button>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
       )}
     </section>
   );

@@ -1,3 +1,8 @@
+import { chargedDays } from "../../shared/leave";
+import { StudentLeaveSection } from "@/components/StudentLeaveSection";
+import { LoadError } from "@/components/LoadError";
+import { typeName } from "@/lib/leaveQuota";
+import { LeaveQuotaHistory } from "@/components/LeaveQuota";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -11,9 +16,9 @@ import { NewLeaveSheet } from "@/routes/NewLeaveSheet";
 import { Modal } from "@/components/Modal";
 import { Sheet, usePhone } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
-import { Avatar, Button, Spinner } from "@/components/ui";
+import { Avatar, Button, Select, Spinner } from "@/components/ui";
 import { useActiveAcademicYear, useActiveTerm, useAcademicEvents } from "@/hooks/useAcademicTerms";
-import { useHomeroomClassrooms } from "@/hooks/useAttendance";
+import { useClassroomRoster, useHomeroomClassrooms } from "@/hooks/useAttendance";
 import { useSubjects } from "@/hooks/useCurriculum";
 import { useGradeLevels } from "@/hooks/useCurriculumStructure";
 import { usePeriodAttendanceTakenSet } from "@/hooks/usePeriodAttendance";
@@ -147,7 +152,7 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
   const [lineOpen, setLineOpen] = useState(false);
   const phone = usePhone();
   const [leaveOpen, setLeaveOpen] = useState(false);
-  const [leaveTab, setLeaveTab] = useState<"list" | "history">("list");
+  const [leaveTab, setLeaveTab] = useState<"list" | "history" | "student">("list");
   useEffect(() => {
     if (leaveOpen) setLeaveTab("list");
   }, [leaveOpen]);
@@ -306,8 +311,10 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
   // ครูแทน (migration 0139): today's confirmed covers join the same drawers. Their classrooms/subjects can be
   // outside this teacher's department, so labels come from the RPC rather than the department-scoped lookups.
   // "มอบงาน" only makes sense with a live leave request (pending/approved, not yet over).
-  const { data: myLeaves = [] } = useMyLeaveRequests(me.id);
-  const { data: leaveTypes = [] } = useLeaveTypes();
+  const leaveHistory = useMyLeaveRequests(me.id);
+  const myLeaves = leaveHistory.data ?? [];
+  const { policy } = useLeaveTypes();
+  const { policy: studentPolicy } = useLeaveTypes("student");
   const canAssignCover = myLeaves.some((r) => (r.status === "pending" || r.status === "approved") && r.end_date >= today);
   const { data: covers = [] } = useMyCovers(today, addDays(today, 14));
   const todayCovers = covers.filter((c) => c.status === "confirmed" && c.date === today && c.leave_status === "approved");
@@ -350,6 +357,11 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
   const uncheckedLoading = loadingEntries || loadingPeriods || (isToday && dayEntries.length > 0 && !takenData);
   const unchecked = isToday && takenData ? timed.filter((t) => t.start <= nowMin && !takenData.has(t.entry.id)).length : 0;
   const { data: homerooms = [] } = useHomeroomClassrooms(me.id, academicYear);
+  const [room, setRoom] = useState("");
+  const [pupil, setPupil] = useState("");
+  const roomId = homerooms.find(h => h.id === room)?.id ?? homerooms[0]?.id;
+  const roster = useClassroomRoster(leaveOpen && leaveTab === "student" ? roomId ?? null : null, academicYear);
+  const selectedStudent = roster.data?.find(s => s.id === pupil);
   const homeroomIds = homerooms.map((h) => h.id);
   const assemblyDay = weekdayOf(today) >= 1 && weekdayOf(today) <= 5 && !isHoliday(today);
   const { data: assemblyDone } = useQuery({
@@ -728,7 +740,7 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
       <Modal open={lineOpen} onOpenChange={setLineOpen} title="เชื่อมต่อไลน์">
         <LineLinkCard />
       </Modal>
-      <NewLeaveSheet profileId={me.id} open={newLeaveOpen} onOpenChange={setNewLeaveOpen} />
+      <NewLeaveSheet profileId={me.id} departmentId={me.department_id} open={newLeaveOpen} onOpenChange={setNewLeaveOpen} />
       <CoverLeavePicker profileId={me.id} open={coverPickOpen} onOpenChange={setCoverPickOpen} onNewLeave={() => setNewLeaveOpen(true)} />
       <PremisesExitSheet profileId={me.id} date={today} open={exitOpen} onOpenChange={setExitOpen} />
       <StaffClockStatsSheet open={statsOpen} onOpenChange={setStatsOpen} me={me} />
@@ -836,10 +848,10 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-3">
                       <p className="min-w-0 truncate text-base font-semibold leading-6">{l.profile ? profileFullName(l.profile) : "—"}</p>
-                      <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">{l.days} วัน</span>
+                      <span className="shrink-0 rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">{chargedDays(policy, l.profile?.department_id ?? null, l) ?? "—"} วัน</span>
                     </div>
                     <p className="mt-1 text-sm leading-5 text-muted-foreground">
-                      {leaveTypes.find((t) => t.id === l.leave_type_id)?.name ?? "—"} · {leaveDate(l.start_date)}
+                      {typeName(policy, l) ?? "—"} · {leaveDate(l.start_date)}
                       {l.end_date !== l.start_date && ` – ${leaveDate(l.end_date)}`}
                     </p>
                     {l.reason && <p className="mt-3 text-sm leading-6">{l.reason}</p>}
@@ -891,7 +903,7 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
                   </div>
                   <p className="mt-1 text-sm leading-5 text-muted-foreground">
                     {leaveDate(l.start_date)}
-                    {l.end_date !== l.start_date && ` – ${leaveDate(l.end_date)}`} · {l.days} วัน
+                    {l.end_date !== l.start_date && ` – ${leaveDate(l.end_date)}`} · {chargedDays(studentPolicy, l.student?.department_id ?? null, l) ?? "—"} วัน
                   </p>
                   {l.reason && <p className="mt-3 text-sm leading-6">{l.reason}</p>}
                   {l.attachment_path && (
@@ -930,12 +942,12 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
               {myLeaves.map((r) => (
                 <li key={r.id} className="py-3">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 truncate text-[15px] font-semibold">{leaveTypes.find((t) => t.id === r.leave_type_id)?.name ?? "—"}</p>
+                    <p className="min-w-0 truncate text-[15px] font-semibold">{typeName(policy, r) ?? "—"}</p>
                     <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs", LEAVE_STATUS_STYLE[r.status])}>{LEAVE_STATUS_LABEL[r.status]}</span>
                   </div>
                   <p className="text-sm text-muted-foreground">
                     {leaveDate(r.start_date)}
-                    {r.end_date !== r.start_date && ` – ${leaveDate(r.end_date)}`} · {r.days} วัน
+                    {r.end_date !== r.start_date && ` – ${leaveDate(r.end_date)}`} · {chargedDays(policy, me.department_id, r) ?? "—"} วัน
                   </p>
                   {r.reason && <p className="mt-0.5 text-sm">{r.reason}</p>}
                 </li>
@@ -945,7 +957,7 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
         const leaveBody = (
           <>
             <div className="mb-2 flex border-b border-border" role="tablist">
-              {([["list", "รายการ"], ["history", "ประวัติ"]] as const).map(([id, label]) => (
+              {([["list", "รายการ"], ["history", "ประวัติ"], ["student","ยื่นแทน"]] as const).filter(([id]) => id !== "student" || homerooms.length > 0).map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -961,10 +973,29 @@ export function TeacherHome({ me }: { me: ProfileWithRoles }) {
                 </button>
               ))}
             </div>
-            {leaveTab === "list" ? listBody : historyBody}
+            {leaveTab === "student" ? (
+              <div className="space-y-3">
+                <Select aria-label="ห้องประจำชั้น" value={roomId} onChange={e => { setRoom(e.target.value); setPupil(""); }}>
+                  {homerooms.map(h => <option key={h.id} value={h.id}>{h.label}</option>)}
+                </Select>
+                {roster.isError && <LoadError onRetry={() => void roster.refetch()} />}
+                <Select aria-label="นักเรียน" placeholder="เลือกนักเรียน" value={pupil} onChange={e => setPupil(e.target.value)}>
+                  {roster.data?.map(s => <option key={s.id} value={s.id}>{s.student_code} · {s.first_name} {s.last_name}</option>)}
+                </Select>
+                {selectedStudent && <>
+                  <p className="text-sm text-muted-foreground">เมื่อบันทึก ระบบจะอนุมัติใบลานี้ทันที</p>
+                  <StudentLeaveSection key={selectedStudent.id} student={selectedStudent} submittedBy={me.id} showName={false} onBehalf />
+                </>}
+              </div>
+            ) : leaveTab === "list" ? listBody : (
+              <>
+                <LeaveQuotaHistory policy={policy} dept={me.department_id} history={leaveHistory} />
+                {leaveHistory.data && historyBody}
+              </>
+            )}
           </>
         );
-        const title = "ใบลารออนุมัติ";
+        const title = leaveTab === "student" ? "ยื่นลาแทนนักเรียน" : leaveTab === "history" ? "ประวัติการลา" : "ใบลารออนุมัติ";
         const description = leaveTab === "list" && pendingTotal > 0 ? `รออนุมัติ ${pendingTotal} ใบ` : undefined;
         return phone ? (
           <Sheet open={leaveOpen} onOpenChange={setLeaveOpen} title={title} description={description} footer={leaveFooter}>
