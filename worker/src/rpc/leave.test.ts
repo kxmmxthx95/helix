@@ -158,3 +158,25 @@ it("auto-approves a homeroom teacher within scope only, without waiving the quot
   await record(effective);
   expect(db.raw.prepare("SELECT status,recorded_by FROM attendance_records").get()).toMatchObject({status:"leave",recorded_by:"teacher"});
 });
+
+it("deletes a category only in the selected group from its effective date and preserves pending requests", async () => {
+  await insert("2098-02-02");
+  await rpc({ action:"save", effective:"2098-02-01", value:{ ...type, name:"Scheduled" } });
+  const remove = { action:"delete", value:"t", latest:1 };
+  await expect(rpc(remove, "kid")).rejects.toMatchObject({ status:403 });
+  await expect(rpc({ ...remove, latest:0 })).rejects.toThrow(/เปลี่ยนแปลง/);
+  await rpc(remove);
+  const p = await read();
+  expect(rulesAt(p,"2097-12-31").types.has("t")).toBe(true);
+  expect(rulesAt(p,effective).types.has("t")).toBe(false);
+  expect(rulesAt(p,"2098-02-02").types.has("t")).toBe(false);
+  expect(rulesAt(await read("staff"),effective).types.get("t")).toEqual(type);
+  await expect(insert("2098-02-03")).rejects.toThrow(/ไม่เปิด/);
+  expect(db.raw.prepare("SELECT status,leave_type_id FROM student_leave_requests").get()).toMatchObject({status:"pending",leave_type_id:"t"});
+  const audit = await rpc({ action:"history" }) as Policy;
+  expect(audit.versions.find(v => v.revision === 2)).toMatchObject({actor:"boss", previous:type, value:{id:"t", deleted:true}});
+  await rpc({action:"save",latest:2,value:{...type,id:""}});
+  const replacement = [...rulesAt(await read(),effective).types.values()][0]!;
+  expect(replacement.code).toBe(type.code);
+  expect(replacement.id).not.toBe("t");
+});

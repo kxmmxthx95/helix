@@ -5,7 +5,7 @@ export type Timing = { cutoff: string | null; back: number | null; min: number; 
 export type Defaults = Timing & { cycle: Cycle };
 export type Category = {
   id: string; code: string; name: string; max_days_per_year: number | null;
-  requires_attachment_after_days: number | null; enabled: boolean;
+  requires_attachment_after_days: number | null; enabled: boolean; deleted?: true;
   count: "all" | "weekdays" | "school"; overrides: Partial<Timing>;
 };
 export type Version = {
@@ -34,12 +34,19 @@ export const dayCount = (start: string, end: string) => Math.max(0, (Date.parse(
 export function rulesAt(p: Policy, date: string) {
   let defaults = initial(p.audience);
   const types = new Map<string, Category>();
+  const deleted = new Map<string, Category>();
   for (const v of p.versions) {
     if (v.effective > date) continue;
-    if ("id" in v.value) types.set(v.value.id, v.value);
-    else defaults = v.value;
+    const rule = v.value;
+    if (!("id" in rule)) defaults = rule;
+    // A scheduled edit must not bring back a deleted category. Keep its last
+    // definition for existing requests, including those dated after removal.
+    else if (rule.deleted) {
+      types.delete(rule.id);
+      deleted.set(rule.id, rule);
+    } else if (!deleted.has(rule.id)) types.set(rule.id, rule);
   }
-  return { defaults, types };
+  return { defaults, types, deleted };
 }
 export function ordered(versions: Version[]) {
   return versions.sort((a, b) => a.effective.localeCompare(b.effective) || a.revision - b.revision);
@@ -159,7 +166,8 @@ export function chargedDays(p: Policy | undefined, dept: string | null, row: Req
   if (!p || !row.leave_type_id) return dayCount(row.start_date, row.end_date);
   let days = 0;
   for (const s of segments(p, row.leave_type_id, row.start_date, row.end_date)) {
-    const n = countDays(p, dept, s.types.get(row.leave_type_id)?.count ?? "all", s.a, s.b);
+    const type = s.types.get(row.leave_type_id) ?? s.deleted.get(row.leave_type_id);
+    const n = countDays(p, dept, type?.count ?? "all", s.a, s.b);
     if (n === null) return null;
     days += n;
   }

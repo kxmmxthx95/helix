@@ -113,13 +113,20 @@ async function manage(c: Ctx) {
     throw new ApiFailure(403, "42501", "ไม่มีสิทธิ์ตั้งค่าการลา");
   const p = policyFrom(audience, await c.read(policyQueries(audience, admin)));
   if (!admin || action === "history") return p;
-  if (action !== "preview" && action !== "save") return fail("คำสั่งไม่ถูกต้อง");
+  if (action !== "preview" && action !== "save" && action !== "delete") return fail("คำสั่งไม่ถูกต้อง");
   const effective = c.args.effective;
   if (!isoDate(effective) || effective < bangkok().date) return fail("วันเริ่มใช้ต้องไม่ย้อนหลัง");
   const latest = Math.max(0, ...p.versions.map(v => v.revision));
   if (latest !== c.args.latest) return fail("กฎมีการเปลี่ยนแปลง กรุณาปิดแล้วเปิดแบบฟอร์มใหม่");
-  const value = validate(c.args.value);
   const current = rulesAt(p, effective);
+  let value: Category | Defaults;
+  if (action === "delete") {
+    const type = typeof c.args.value === "string" && current.types.get(c.args.value);
+    if (!type) return fail("ไม่พบประเภทการลาในกลุ่มและวันที่นี้");
+    value = { ...type, enabled: false, deleted: true };
+  } else {
+    value = validate(c.args.value);
+  }
   const create = "id" in value && !value.id;
   const previous = "id" in value ? current.types.get(value.id) : current.defaults;
   if (!create && !previous) return fail("ไม่พบประเภทการลาในกลุ่มและวันที่นี้");

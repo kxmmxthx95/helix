@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, Field, Input, Select, Spinner } from "@/components/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Sheet } from "@/components/Sheet";
 import { useToast } from "@/components/Toast";
 import { LoadError } from "@/components/LoadError";
@@ -18,6 +19,7 @@ type Rule = Defaults | Category;
 type Impact = { revision: number; affected: number; changed: number; over: number; pending: number; incomplete: number };
 
 function describe(rule: Rule, detailsOnly = false) {
+  if ("id" in rule && rule.deleted) return `ลบ ${rule.name} (${rule.code})`;
   const fields = "id" in rule ? rule.overrides : rule;
   const parts = "id" in rule ? [
     rule.name + " (" + rule.code + ")", rule.enabled ? "เปิด" : "ปิด", modes[rule.count],
@@ -30,6 +32,7 @@ function describe(rule: Rule, detailsOnly = false) {
 
 function Editor({ policy, effective, original, close }: { policy: Policy; effective: string; original: Rule; close: () => void }) {
   const [rule, set] = useState(original);
+  const deleting = "id" in original && original.deleted;
   const [latest] = useState(() => Math.max(0, ...policy.versions.map(v => v.revision)));
   const [impact, setImpact] = useState<Impact>();
   const qc = useQueryClient();
@@ -40,8 +43,8 @@ function Editor({ policy, effective, original, close }: { policy: Policy; effect
   const save = useMutation({
     mutationFn: async () => {
       const { data, error } = await supabase.rpc("leave_policy", {
-        audience: policy.audience, effective, value: rule, latest,
-        action: preview ? "preview" : "save", preview: impact?.revision,
+        audience: policy.audience, effective, value: deleting ? original.id : rule, latest,
+        action: deleting ? "delete" : preview ? "preview" : "save", preview: impact?.revision,
       });
       if (error) throw new Error(error.message);
       return preview ? data as Impact : null;
@@ -49,14 +52,24 @@ function Editor({ policy, effective, original, close }: { policy: Policy; effect
     onSuccess: result => {
       if (result) return setImpact(result);
       void qc.invalidateQueries({ queryKey: ["leave_types", policy.audience] });
-      toast("บันทึกกฎการลาแล้ว");
+      toast(deleting ? "ลบประเภทการลาแล้ว" : "บันทึกกฎการลาแล้ว");
       close();
     },
-    onError: () => {
+    onError: error => {
+      if (deleting) {
+        toast(error.message, "error");
+        close();
+      }
       setImpact(undefined);
       void qc.invalidateQueries({ queryKey: ["leave_types", policy.audience] });
     },
   });
+  if (deleting) return (
+    <ConfirmDialog open title={`ลบประเภท “${original.name}” ของ${groups[policy.audience]}?`}
+      description={`มีผลตั้งแต่ ${effective} รวมถึงกฎที่ตั้งไว้หลังจากนั้น ใบลาที่ส่งแล้วและประวัติจะยังอยู่`}
+      pending={save.isPending} onConfirm={() => save.mutate()} onCancel={() => !save.isPending && close()} />
+  );
+
   function changeTiming(key: keyof Timing, value: string | number | null | undefined) {
     const next = { ...timing, [key]: value };
     if (value === undefined) delete next[key];
@@ -176,7 +189,11 @@ export function LeaveTypesCard() {
                   <h3 className="text-sm font-semibold">{t.name} · {t.code}{!t.enabled && " · ปิดใช้งาน"}</h3>
                   <p className="mt-1 text-xs text-muted-foreground">{describe(t, true)}</p>
                 </div>
-                <Button variant="outline" size="sm" disabled={effective < today} aria-label={`แก้ไข ${t.name}`} onClick={() => edit(t)}>แก้ไข</Button>
+                <div className="flex shrink-0 gap-2">
+                  <Button variant="outline" size="sm" disabled={effective < today} aria-label={`แก้ไข ${t.name}`} onClick={() => edit(t)}>แก้ไข</Button>
+                  <Button variant="outline" size="sm" className="text-destructive" disabled={effective < today}
+                    aria-label={`ลบ ${t.name}`} onClick={() => edit({ ...t, deleted: true })}>ลบ</Button>
+                </div>
               </div>
             ))}
           </div>

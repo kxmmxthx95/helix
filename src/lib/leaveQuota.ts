@@ -26,5 +26,7 @@ export function historyPeriods(policy: Policy, dept: string | null, rows: Reques
 }
 
 export function typeName(policy: Policy | undefined, r: RequestDays) {
-  return policy && r.leave_type_id ? rulesAt(policy, r.start_date).types.get(r.leave_type_id)?.name : undefined;
+  if (!policy || !r.leave_type_id) return;
+  const { types, deleted } = rulesAt(policy, r.start_date);
+  return (types.get(r.leave_type_id) ?? deleted.get(r.leave_type_id))?.name;
 }
