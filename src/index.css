@@ -959,8 +959,11 @@
   @keyframes uno-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-0.3rem) rotate(-2deg); } 75% { transform: translateX(0.3rem) rotate(2deg); } }
   @keyframes uno-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
   .uno-shake { animation: uno-shake 0.4s; }
+  /* result code tiles stamp in one after another (--d = delay) */
+  @keyframes uno-stamp { 0% { transform: scale(0.2) rotate(-14deg); opacity: 0; } 70% { transform: scale(1.15) rotate(3deg); opacity: 1; } 100% { transform: scale(1) rotate(0); } }
+  .uno-stamp { animation: uno-stamp 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: var(--d, 0s); }
   .uno-pulse { animation: uno-pulse 0.9s ease-in-out infinite; }
-  @media (prefers-reduced-motion: reduce) { .uno-shake, .uno-pulse { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .uno-shake, .uno-pulse, .uno-stamp { animation: none; } }
 }
 
 /* Thai checkers board (src/routes/Hos.tsx), on top of the .uno table look. */

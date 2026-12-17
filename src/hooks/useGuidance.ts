@@ -18,10 +18,11 @@ export function useGuidanceResults(studentId: string | null) {
 export function useSubmitGuidance() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (answers: number[]) => {
-      const { error } = await supabase.rpc("guidance_submit", { p_answers: answers });
+    mutationFn: async ({ test, answers }: { test: string; answers: number[] }) => {
+      const { error } = await supabase.rpc("guidance_submit", { p_answers: answers, p_test: test });
       if (error) throw error;
     },
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ["guidance_results"] }),
+    // awaited: the caller shows the new result right after, so the list must already hold it
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["guidance_results"] }),
   });
 }

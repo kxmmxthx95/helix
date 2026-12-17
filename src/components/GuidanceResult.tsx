@@ -5,11 +5,11 @@ import type { GuidanceResult } from "@/lib/database.types";
 import { GROUPS, GROUP_INFO, MAX_SCORE, careersFor, type Scores } from "@/lib/guidance";
 import { cn } from "@/lib/utils";
 
-const scoresOf = (r: GuidanceResult): Scores => ({ r: r.score_r, i: r.score_i, a: r.score_a, s: r.score_s, e: r.score_e, c: r.score_c });
-const when = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
+export const scoresOf = (r: GuidanceResult): Scores => ({ r: r.score_r, i: r.score_i, a: r.score_a, s: r.score_s, e: r.score_e, c: r.score_c });
+export const when = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
 
 /** Six-axis chart; each axis runs 8 (all "ไม่ชอบเลย") to 40 (all "ชอบมาก"). */
-function Radar({ scores }: { scores: Scores }) {
+export function Radar({ scores, game }: { scores: Scores; game?: boolean }) {
   const R = 78;
   const pt = (i: number, f: number) => {
     const a = (Math.PI * 2 * i) / 6 - Math.PI / 2;
@@ -18,10 +18,10 @@ function Radar({ scores }: { scores: Scores }) {
   const poly = (f: (i: number) => number) => GROUPS.map((_, i) => pt(i, f(i)).join(",")).join(" ");
   return (
     <svg viewBox="0 0 200 200" role="img" aria-label={GROUPS.map((g) => `${g.toUpperCase()} ${scores[g]}`).join(", ")} className="mx-auto w-full max-w-[16rem]">
-      {[0.25, 0.5, 0.75, 1].map((f) => <polygon key={f} points={poly(() => f)} fill="none" className="stroke-border" strokeWidth="1" />)}
-      {GROUPS.map((_, i) => <line key={i} x1="100" y1="100" x2={pt(i, 1)[0]} y2={pt(i, 1)[1]} className="stroke-border" strokeWidth="1" />)}
-      <polygon points={poly((i) => scores[GROUPS[i]!] / MAX_SCORE)} className="fill-primary/25 stroke-primary" strokeWidth="2" strokeLinejoin="round" />
-      {GROUPS.map((g, i) => <text key={g} x={pt(i, 1.2)[0]} y={pt(i, 1.2)[1]} textAnchor="middle" dominantBaseline="central" className="fill-foreground text-[11px] font-bold">{g.toUpperCase()}</text>)}
+      {[0.25, 0.5, 0.75, 1].map((f) => <polygon key={f} points={poly(() => f)} fill="none" className={game ? "stroke-white/30" : "stroke-border"} strokeWidth="1" />)}
+      {GROUPS.map((_, i) => <line key={i} x1="100" y1="100" x2={pt(i, 1)[0]} y2={pt(i, 1)[1]} className={game ? "stroke-white/30" : "stroke-border"} strokeWidth="1" />)}
+      <polygon points={poly((i) => scores[GROUPS[i]!] / MAX_SCORE)} className={game ? "fill-[#ffd23f]/40 stroke-[#ffd23f]" : "fill-primary/25 stroke-primary"} strokeWidth="2" strokeLinejoin="round" />
+      {GROUPS.map((g, i) => <text key={g} x={pt(i, 1.2)[0]} y={pt(i, 1.2)[1]} textAnchor="middle" dominantBaseline="central" className={cn(game ? "fill-white" : "fill-foreground", "text-[11px] font-bold")}>{g.toUpperCase()}</text>)}
     </svg>
   );
 }
@@ -58,7 +58,8 @@ export function ResultCard({ result }: { result: GuidanceResult }) {
 
 /** Latest result in full, earlier attempts as a short list to open. Used on the student's page, a parent's page and the roster's นักเรียน sheet. */
 export function GuidanceResults({ studentId, emptyHint }: { studentId: string; emptyHint?: string }) {
-  const { data, isLoading, isError } = useGuidanceResults(studentId);
+  const { data: all, isLoading, isError } = useGuidanceResults(studentId);
+  const data = all?.filter((r) => r.test === "riasec"); // ResultCard is the RIASEC view; each new test brings its own
   const [picked, setPicked] = useState<string | null>(null);
   if (isLoading) return <Skeleton className="h-64 w-full rounded-2xl" />;
   if (isError || !data) return <EmptyState title="โหลดผลไม่สำเร็จ" description="ลองเปิดหน้านี้อีกครั้ง" />;

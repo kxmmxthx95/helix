@@ -9,9 +9,9 @@ let env: ApiEnv;
 const run = (sql: string, ...p: unknown[]) => raw.prepare(sql).run(...(p as never[]));
 const rows = (sql: string, ...p: unknown[]) => raw.prepare(sql).all(...(p as never[])) as Record<string, any>[];
 const token = (sub: string) => `h.${btoa(JSON.stringify({ sub, session_id: "s" }))}.s`;
-async function submit(as: string, answers: unknown) {
+async function submit(as: string, answers: unknown, p_test?: unknown) {
   try {
-    const res = await handleRpc(new Request("https://w.test/rpc/guidance_submit", { method: "POST", headers: { authorization: `Bearer ${token(as)}` }, body: JSON.stringify({ p_answers: answers }) }), env, "guidance_submit");
+    const res = await handleRpc(new Request("https://w.test/rpc/guidance_submit", { method: "POST", headers: { authorization: `Bearer ${token(as)}` }, body: JSON.stringify({ p_answers: answers, ...(p_test === undefined ? {} : { p_test }) }) }), env, "guidance_submit");
     return { ok: true as const, data: res.data as any };
   } catch (e: any) {
     return { ok: false as const, message: e.message as string };
@@ -46,6 +46,14 @@ describe("guidance_submit", () => {
     await submit("stu", only(0));
     await submit("stu", only(1));
     expect(rows("SELECT code FROM guidance_results ORDER BY created_at, code").length).toBe(2);
+  });
+  it("stores which test it was (riasec by default) and refuses an unknown one", async () => {
+    await submit("stu", only(0));
+    await submit("stu", only(1), "riasec");
+    expect(rows("SELECT test FROM guidance_results").map((r) => r.test)).toEqual(["riasec", "riasec"]);
+    expect((await submit("stu", only(0), "mbti")).ok).toBe(false);
+    expect((await submit("stu", only(0), 5)).ok).toBe(false);
+    expect(rows("SELECT 1 FROM guidance_results").length).toBe(2);
   });
   it("rejects bad answers and non-students", async () => {
     expect((await submit("stu", only(0).slice(1))).ok).toBe(false); // 47

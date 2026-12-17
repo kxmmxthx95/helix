@@ -119,6 +119,7 @@ Set by `GameShell` as `.theme-game` on `<html>`; follows light/dark. Files: `src
 - **Home:** greeting large title + Lv/EXP bar → Today-style featured card (pink gradient, next due work, swipe between subjects, "ส่งงาน") → app-icon menu (56px squircles, iOS colours, red badge) → inset-grouped "งานที่ต้องส่ง" list → subject cards scroller → "สรุปของฉัน" Settings-style list (30px coloured icon squares, value + chevron).
 - **Sheets:** on phones every `Sheet` in the portal is an iPhone bottom card sheet with a grabber (`SheetStyleContext` = `"ios"` provided by `GameShell`); desktop keeps the side drawer.
 - Don't: game art, thick outlines, press shadows, or the old island/BATTLE UI.
+- **Exception — the games and the career-guidance tests** (UNO, หมากฮอส, หมากรุก, `GuidanceGame.tsx`): full-screen `Table` with the `.uno-*` kit in `index.css` (purple ground, Kanit 900, ink outlines, hard press shadows). Only the student's own screens; teachers and parents see guidance results in their normal shell (`GuidanceResult.tsx`).
 
 ## POS (tablet)
 

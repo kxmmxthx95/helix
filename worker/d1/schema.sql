@@ -865,6 +865,7 @@ CREATE TABLE guidance_results (
   score_e INTEGER NOT NULL,
   score_c INTEGER NOT NULL,
   code TEXT NOT NULL,
+  test TEXT NOT NULL DEFAULT 'riasec',
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
   PRIMARY KEY (id),
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
