@@ -84,7 +84,7 @@ function Quiz({ studentId, onDone }: { studentId: string; onDone: () => void }) 
   );
 
   return (
-    <div className="flex flex-1 flex-col space-y-3">
+    <div className="flex flex-1 flex-col gap-3">
       <div className="space-y-1.5">
         <div className="flex justify-between text-xs text-muted-foreground"><span>ข้อ {idx + 1}/{QUESTION_COUNT}</span><span>ตอบแล้ว {answered}/{QUESTION_COUNT}</span></div>
         <div className="flex gap-0.5" role="group" aria-label="ความคืบหน้า">
