@@ -5,7 +5,7 @@ import { fail, type Rpc } from "./common";
  * Everything the student "ดูคะแนน" page needs to total each subject out of 100 the way the teacher's gradebook does, in ONE D1 call: the room's
  * subjects with their collect/exam ratio (the class's own, else the department's) and practice budget, the PUBLISHED score columns
  * (publish_at <= now, so a scheduled column never leaves the server early), the caller's scores on them, the practice columns with their
- * topics and what the room hides (the gradebook's practice budget needs both), and the teacher's manual ร/มส and pass/fail results.
+ * topics and what the room hides (the gradebook's practice budget needs both), and the teacher's manual ร/มส, pass/fail results and the PUBLISHED interview (สอบสัมภาษณ์) items with the student's result on each.
  * The caller must be the student or a guardian of the student, else nothing is returned. Totals and the grade are computed by the page with
  * the gradebook's own functions (weightedCollectScores, weightedItemScores, scoreToGrade), so the two screens cannot drift apart.
  */
@@ -18,7 +18,7 @@ export const myScores: Record<string, Rpc> = {
       cur AS (SELECT e.classroom_id, e.academic_year, gl.department_id FROM student_classroom_enrollments e JOIN classrooms cl ON cl.id = e.classroom_id JOIN grade_levels gl ON gl.id = cl.grade_level_id WHERE e.student_id = (SELECT id FROM t) ORDER BY e.created_at DESC LIMIT 1),
       ta AS (SELECT a.* FROM cur JOIN teaching_assignments a ON a.classroom_id = cur.classroom_id AND a.academic_year = cur.academic_year)`;
     const q = (sql: string, ...extra: unknown[]): Sql => ({ sql: `${WITH} ${sql}`, params: [c.who.uid, asked, ...extra] });
-    const [who, assignments, items, scores, practice, hiddenTopics, statuses, passFail] = await c.read([
+    const [who, assignments, items, scores, practice, hiddenTopics, statuses, passFail, interviewItems, interviewResults] = await c.read([
       q(`SELECT id FROM t`),
       q(`SELECT ta.id, ta.subject_id, ta.term, s.code, s.name_th, s.grading_method, ta.score_collect_pct, ta.score_exam_pct, ta.practice_budget,
                 ds.score_collect_pct AS dept_collect_pct, ds.score_exam_pct AS dept_exam_pct
@@ -31,6 +31,9 @@ export const myScores: Record<string, Rpc> = {
       q(`SELECT h.topic_id FROM practice_topic_hidden h WHERE h.classroom_id = (SELECT classroom_id FROM cur)`),
       q(`SELECT g.teaching_assignment_id, g.status FROM student_grade_status g WHERE g.student_id = (SELECT id FROM t) AND g.teaching_assignment_id IN (SELECT id FROM ta)`),
       q(`SELECT p.teaching_assignment_id, p.passed, p.feedback FROM student_pass_fail_scores p WHERE p.student_id = (SELECT id FROM t) AND p.teaching_assignment_id IN (SELECT id FROM ta)`),
+      q(`SELECT ii.id, ii.teaching_assignment_id, ii.label FROM interview_items ii WHERE ii.teaching_assignment_id IN (SELECT id FROM ta) AND ii.publish_at <= ?3 ORDER BY ii.created_at`, now),
+      q(`SELECT r.interview_item_id, r.passed FROM student_interview_results r JOIN interview_items ii ON ii.id = r.interview_item_id
+          WHERE r.student_id = (SELECT id FROM t) AND ii.teaching_assignment_id IN (SELECT id FROM ta) AND ii.publish_at <= ?3`, now),
     ]);
     if (!who!.length) return fail("ไม่มีสิทธิ์ดูคะแนนของนักเรียนคนนี้");
     return {
@@ -41,6 +44,8 @@ export const myScores: Record<string, Rpc> = {
       hiddenTopics: hiddenTopics!.map((r) => r.topic_id),
       statuses,
       passFail,
+      interviewItems,
+      interviewResults,
     };
   },
 };

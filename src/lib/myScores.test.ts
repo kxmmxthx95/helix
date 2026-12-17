@@ -12,6 +12,8 @@ const raw = (over: Partial<MyScoresRaw> = {}): MyScoresRaw => ({
   hiddenTopics: [],
   statuses: [],
   passFail: [],
+  interviewItems: [],
+  interviewResults: [],
   ...over,
 });
 
@@ -46,6 +48,14 @@ describe("summarizeScores", () => {
   it("pass/fail subjects carry the teacher's result and no score", () => {
     const [s] = summarizeScores(raw({ assignments: [{ ...raw().assignments[0]!, grading_method: "pass_fail" }], passFail: [{ teaching_assignment_id: "a", passed: 1, feedback: null }] }), "stu");
     expect(s!.passFail?.passed).toBe(true);
+  });
+  it("an interview item not yet passed (failed or not taken) makes the grade ร; passing every item clears it", () => {
+    const id = raw().assignments[0]!.id;
+    const items = [{ id: "i1", teaching_assignment_id: id, label: "ท่องศัพท์" }, { id: "i2", teaching_assignment_id: id, label: "ตารางธาตุ" }];
+    const one = summarizeScores(raw({ interviewItems: items, interviewResults: [{ interview_item_id: "i1", passed: 1 }] }), "stu")[0]!;
+    expect([one.grade, one.interviews.map((i) => i.passed)]).toEqual(["ร", [true, null]]);
+    const all = summarizeScores(raw({ interviewItems: items, interviewResults: [{ interview_item_id: "i1", passed: 1 }, { interview_item_id: "i2", passed: 1 }] }), "stu")[0]!;
+    expect(all.grade === "ร").toBe(false);
   });
 });
 

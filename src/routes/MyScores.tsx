@@ -254,6 +254,11 @@ function Total({ s, detail = false }: { s: SubjectScore; detail?: boolean }) {
           </p>
         )
       )}
+      {s.interviews.map((i) => (
+        <p key={i.id} className={cn("text-xs font-medium", i.passed === null ? "text-muted-foreground" : i.passed ? "text-success" : "text-destructive")}>
+          {i.label} {i.passed === null ? "ยังไม่สอบ" : i.passed ? "ผ่าน" : "ไม่ผ่าน"}
+        </p>
+      ))}
     </div>
   );
 }
