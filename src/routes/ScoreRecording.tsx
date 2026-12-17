@@ -1675,7 +1675,7 @@ function AssignmentPostSheet({
   async function submit() {
     if (!kind) return;
     const n = Number(maxScore);
-    if (!label.trim() || !n) return;
+    if (!label.trim() || maxScore === "" || !(n >= 0)) return;
     if (scheduled && !publishAt) {
       toast("เลือกวันเวลาที่จะโพสต์", "error");
       return;
@@ -1717,7 +1717,7 @@ function AssignmentPostSheet({
           </div>
           <div className="w-16 shrink-0">
             <Field label="เต็ม">
-              <Input type="number" min="1" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} />
+              <Input type="number" min="0" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} />
             </Field>
           </div>
         </div>

@@ -1451,7 +1451,7 @@ CREATE TABLE score_items (
   notified_at TEXT,
   mirror_key TEXT,
   PRIMARY KEY (id),
-  CHECK ((max_score > (0))),
+  CHECK ((max_score >= 0)),
   FOREIGN KEY (teaching_assignment_id) REFERENCES teaching_assignments(id) ON DELETE CASCADE
 );
 CREATE TABLE staff_attendance_overrides (
