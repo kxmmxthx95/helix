@@ -254,6 +254,7 @@ function TeachingLoadBoard({
   const { data: learningAreas = [] } = useLearningAreas();
   const [search, setSearch] = useState("");
   const [listOpen, setListOpen] = useState(true);
+  const [showLeavers, setShowLeavers] = useState(false);
   const [sortKey, setSortKey] = useState<TeacherSortKey>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
@@ -375,9 +376,10 @@ function TeachingLoadBoard({
           .includes(q),
       )
     : sortedTeachers;
-  const leaversShown = q
-    ? leavers.filter((t) => profileFullName(t).toLowerCase().includes(q))
-    : leavers;
+  // Leavers are hidden unless asked for (or selected), so a teacher whose load is not handed over stays out of sight.
+  const leaversShown = (showLeavers || leavers.some((t) => t.id === selectedTeacherId) ? leavers : []).filter(
+    (t) => !q || profileFullName(t).toLowerCase().includes(q),
+  );
 
   const totalPeriods = rows.reduce((sum, a) => sum + a.periods_per_week, 0);
   const classroomCount = new Set(rows.map((a) => a.classroom_id)).size;
@@ -456,6 +458,12 @@ function TeachingLoadBoard({
               <option value="load:asc">ภาระงานน้อย-มาก</option>
             </Select>
           </div>
+          {leavers.length > 0 && (
+            <label className="flex items-center gap-2 text-xs text-muted-foreground">
+              <input type="checkbox" checked={showLeavers} onChange={(e) => setShowLeavers(e.target.checked)} />
+              แสดงครูที่ย้ายออก ({leavers.length})
+            </label>
+          )}
         </div>
 
         <ul className="table-panel-scroll scrollbar-hidden space-y-1 p-2">
