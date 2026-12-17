@@ -536,63 +536,94 @@ export function GiftDraw() {
         </div>
 
         <div
-          role="status"
-          className="relative grid min-h-52 place-items-center overflow-hidden rounded-3xl gift-hero px-5 py-6 text-center sm:min-h-64"
+          className="relative mx-auto aspect-[4/3] w-full max-w-sm overflow-hidden"
+          style={{ perspective: 1200 }}
         >
-          <AnimatePresence mode="wait" initial={false}>
-            {shown === null ? (
-              <motion.div
-                key="idle"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                className="flex flex-col items-center gap-3 text-white"
-              >
-                <img
-                  src="/gift-box.webp"
-                  alt=""
-                  className="w-28 -rotate-6 drop-shadow-xl"
-                />
-                <p className="text-[15px] font-medium">
-                  {saved.chain
-                    ? "กดปุ่มด้านล่างเพื่อสุ่มของขวัญ"
-                    : "กดชื่อด้านล่างเพื่อเปิดผล"}
-                </p>
-              </motion.div>
-            ) : spin ? (
-              <motion.p
-                key="spin"
-                initial={false}
-                className="font-heading text-4xl font-bold text-white/50 blur-[1px] sm:text-5xl"
-                aria-hidden="true"
-              >
-                {spin}
-              </motion.p>
-            ) : (
-              <motion.div
-                key={`r${shown}`}
-                initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0 }}
-                transition={reduce ? { duration: 0.15 } : POP}
-                className="flex flex-col items-center gap-2"
-              >
-                <p className="text-[17px] text-white/75">
-                  {saved.names[shown]}{" "}
-                  {saved.chain ? "ให้ของขวัญแก่" : "ได้ของขวัญจาก"}
-                </p>
-                <p className="font-heading text-[40px] font-bold leading-tight tracking-tight text-[#f6c453] sm:text-6xl">
-                  {
-                    saved.names[
-                      saved.chain
-                        ? receiverOf(saved.giver, shown)
-                        : (saved.giver[shown] ?? 0)
-                    ]
+          <div
+            role="status"
+            className="gift-hero absolute inset-0 grid place-items-center overflow-hidden rounded-3xl px-5 py-6 text-center"
+          >
+            <AnimatePresence mode="wait" initial={false}>
+              {shown === null ? null : spin ? (
+                <motion.p
+                  key="spin"
+                  initial={false}
+                  className="font-heading text-4xl font-bold text-white/50 blur-[1px] sm:text-5xl"
+                  aria-hidden="true"
+                >
+                  {spin}
+                </motion.p>
+              ) : (
+                <motion.div
+                  key={`r${shown}`}
+                  initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={reduce ? { duration: 0.15 } : POP}
+                  className="flex flex-col items-center gap-2"
+                >
+                  <p className="text-[17px] text-white/75">
+                    {saved.names[shown]}{" "}
+                    {saved.chain ? "ให้ของขวัญแก่" : "ได้ของขวัญจาก"}
+                  </p>
+                  <p className="font-heading text-[40px] font-bold leading-tight tracking-tight text-[#f6c453] sm:text-6xl">
+                    {
+                      saved.names[
+                        saved.chain
+                          ? receiverOf(saved.giver, shown)
+                          : (saved.giver[shown] ?? 0)
+                      ]
+                    }
+                  </p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+          {/* ปกการ์ด: พับเปิดจากขอบซ้ายเมื่อเริ่มเปิดผล */}
+          <motion.div
+            aria-hidden="true"
+            className="absolute inset-0 origin-left"
+            style={{ transformStyle: "preserve-3d", pointerEvents: "none" }}
+            initial={false}
+            animate={
+              reduce
+                ? { opacity: shown === null ? 1 : 0 }
+                : {
+                    rotateY: shown === null ? 0 : -165,
+                    opacity: shown === null ? 1 : 0,
                   }
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
+            }
+            transition={
+              reduce
+                ? { duration: 0.15 }
+                : {
+                    rotateY: { type: "spring", bounce: 0.1, duration: 0.9 },
+                    opacity: { delay: shown === null ? 0 : 0.7, duration: 0.2 },
+                  }
+            }
+          >
+            <div
+              className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-3xl bg-[#8f1d2c] p-4 text-white shadow-xl ring-1 ring-white/20"
+              style={{ backfaceVisibility: "hidden" }}
+            >
+              <div className="absolute inset-y-0 left-1/2 w-5 -translate-x-1/2 bg-[#f6c453]/90" />
+              <img
+                src="/gift-box.webp"
+                alt=""
+                className="relative w-28 -rotate-6 drop-shadow-xl"
+              />
+              <p className="relative rounded-full bg-[#8f1d2c] px-4 py-1 text-[15px] font-medium">
+                {saved.chain ? "กดปุ่มด้านล่างเพื่อสุ่มของขวัญ" : "กดชื่อด้านล่างเพื่อเปิดผล"}
+              </p>
+            </div>
+            <div
+              className="absolute inset-0 rounded-3xl bg-[#fff2d0]"
+              style={{
+                backfaceVisibility: "hidden",
+                transform: "rotateY(180deg)",
+              }}
+            />
+          </motion.div>
         </div>
 
         {left === 0 && (
