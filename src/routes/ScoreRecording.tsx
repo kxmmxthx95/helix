@@ -1882,7 +1882,7 @@ function SubmissionsSheet({
     <Sheet open={item !== null} onOpenChange={(o) => !o && onClose()} title="งานที่ส่ง" description={item?.label}>
       {item && (
         <>
-          <ul className="divide-y divide-border rounded-lg border border-border text-xs">
+          <ul className="divide-y divide-border text-xs">
             {roster.map((s) => {
               const submission = byStudent.get(s.id) ?? null;
               return (
