@@ -532,15 +532,12 @@ export function useDeleteInterviewItem() {
   });
 }
 
-export function useInterviewResults(interviewItemId: string | null) {
+export function useInterviewResults(interviewItemIds: string[]) {
   return useQuery({
-    queryKey: ["student_interview_results", interviewItemId],
-    enabled: !!interviewItemId,
+    queryKey: ["student_interview_results", interviewItemIds.join(",")],
+    enabled: interviewItemIds.length > 0,
     queryFn: async (): Promise<StudentInterviewResult[]> => {
-      const { data, error } = await supabase
-        .from("student_interview_results")
-        .select("*")
-        .eq("interview_item_id", interviewItemId!);
+      const { data, error } = await supabase.from("student_interview_results").select("*").in("interview_item_id", interviewItemIds);
       if (error) throw error;
       return data;
     },

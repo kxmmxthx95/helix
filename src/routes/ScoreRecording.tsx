@@ -675,47 +675,73 @@ function InterviewPanel({
   onCreatingChange: (v: boolean) => void;
 }) {
   const { data: items = [] } = useInterviewItems(assignmentId);
+  const { data: results = [] } = useInterviewResults(items.map((i) => i.id));
   const del = useDeleteInterviewItem();
   const setResult = useSetInterviewResult();
-  const [pickedId, setPickedId] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<InterviewItem | null>(null);
-  const item = items.find((i) => i.id === pickedId) ?? items[0] ?? null;
-  const { data: results = [] } = useInterviewResults(item?.id ?? null);
+  const open = items.find((i) => i.id === openId) ?? null;
+  const remove = (i: InterviewItem) =>
+    window.confirm(`ลบ "${i.label}"? ผลของนักเรียนในรายการนี้จะถูกลบด้วย`) && del.mutate(i.id, { onSuccess: () => setOpenId(null) });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {item ? (
+      {open ? (
         <>
           <div className="flex shrink-0 items-center gap-2 px-1">
-            <Select className="h-8 min-w-0 flex-1 text-[13px]" value={item.id} onChange={(e) => setPickedId(e.target.value)} aria-label="รายการสอบสัมภาษณ์">
-              {items.map((i) => (
-                <option key={i.id} value={i.id}>{i.label}</option>
-              ))}
-            </Select>
-            <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(item)}>แก้ไข</Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="shrink-0 text-muted-foreground"
-              onClick={() => window.confirm(`ลบ "${item.label}"? ผลของนักเรียนในรายการนี้จะถูกลบด้วย`) && del.mutate(item.id)}
-            >
-              ลบ
+            <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 px-2.5" onClick={() => setOpenId(null)} aria-label="กลับไปรายการ">
+              <ChevronBack className={ICON} />
             </Button>
+            <p className="min-w-0 flex-1 truncate font-medium">{open.label}</p>
+            <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(open)}>แก้ไข</Button>
+            <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" onClick={() => remove(open)}>ลบ</Button>
           </div>
-          {Date.parse(item.publish_at) > serverNow() && (
-            <p className="shrink-0 px-1 text-xs text-muted-foreground">
-              เริ่มนับ ร วันที่ {new Date(item.publish_at).toLocaleString("th-TH", { dateStyle: "medium", timeStyle: "short" })} น.
-            </p>
-          )}
           <PassFailTable
             roster={roster}
-            results={new Map(results.map((r) => [r.student_id, r.passed]))}
-            onSet={(student_id, passed) => setResult.mutate({ interview_item_id: item.id, student_id, passed })}
+            results={new Map(results.filter((r) => r.interview_item_id === open.id).map((r) => [r.student_id, r.passed]))}
+            onSet={(student_id, passed) => setResult.mutate({ interview_item_id: open.id, student_id, passed })}
           />
         </>
-      ) : (
+      ) : items.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="ยังไม่มีรายการสอบสัมภาษณ์" description='กด "+" เพื่อสร้างรายการ เช่น ท่องตารางธาตุ' />
+        </div>
+      ) : (
+        <div className="table-panel flex-1 rounded-none border-t border-border shadow-none">
+          <div className="table-panel-scroll scrollbar-hidden">
+            <table className="w-full min-w-[24rem] text-[13px]">
+              <thead className="sticky top-0 z-10 text-left text-xs">
+                <tr>
+                  <th className="px-4 py-3">รายการ</th>
+                  <th className="px-4 py-3">เริ่มนับ ร</th>
+                  <th className="px-4 py-3">ผ่านแล้ว</th>
+                  <th className="w-28 px-4 py-3" />
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => {
+                  const passed = results.filter((r) => r.interview_item_id === i.id && r.passed).length;
+                  return (
+                    <tr key={i.id} onClick={() => setOpenId(i.id)} className="h-14 cursor-pointer border-t border-border first:border-t-0">
+                      <td className="px-4 py-0 font-medium">{i.label}</td>
+                      <td className="whitespace-nowrap px-4 py-0 text-muted-foreground">
+                        {Date.parse(i.publish_at) > serverNow() ? fmtDate(i.publish_at) : "นับแล้ว"}
+                      </td>
+                      <td className="px-4 py-0">
+                        <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums", passed === roster.length && roster.length > 0 ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
+                          {passed}/{roster.length}
+                        </span>
+                      </td>
+                      <td className="px-4 py-0 text-right">
+                        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={(e) => { e.stopPropagation(); setEditing(i); }}>แก้ไข</Button>
+                        <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={(e) => { e.stopPropagation(); remove(i); }}>ลบ</Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
       <InterviewItemSheet
@@ -727,7 +753,7 @@ function InterviewPanel({
           setEditing(null);
           onCreatingChange(false);
         }}
-        onSaved={(id) => id && setPickedId(id)}
+        onSaved={(id) => setOpenId(id)}
       />
     </div>
   );
