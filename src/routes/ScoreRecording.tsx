@@ -681,6 +681,8 @@ function InterviewPanel({
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<InterviewItem | null>(null);
   const open = items.find((i) => i.id === openId) ?? null;
+  const marked = new Set(results.filter((r) => r.interview_item_id === openId).map((r) => r.student_id));
+  const unmarked = roster.filter((s) => !marked.has(s.id));
   const remove = (i: InterviewItem) =>
     window.confirm(`ลบ "${i.label}"? ผลของนักเรียนในรายการนี้จะถูกลบด้วย`) && del.mutate(i.id, { onSuccess: () => setOpenId(null) });
 
@@ -693,6 +695,16 @@ function InterviewPanel({
               <ChevronBack className={ICON} />
             </Button>
             <p className="min-w-0 flex-1 truncate font-medium">{open.label}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              disabled={!unmarked.length || setResult.isPending}
+              onClick={() => setResult.mutate(unmarked.map((s) => ({ interview_item_id: open.id, student_id: s.id, passed: true })))}
+              title="ติ๊กผ่านให้นักเรียนที่ยังไม่มีผล (ไม่แก้ผลที่บันทึกไว้แล้ว)"
+            >
+              ผ่านทั้งหมด
+            </Button>
             <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(open)}>แก้ไข</Button>
             <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" onClick={() => remove(open)}>ลบ</Button>
           </div>

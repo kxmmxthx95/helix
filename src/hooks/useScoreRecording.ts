@@ -544,10 +544,12 @@ export function useInterviewResults(interviewItemIds: string[]) {
   });
 }
 
+type InterviewResultDraft = { interview_item_id: string; student_id: string; passed: boolean };
+
 export function useSetInterviewResult() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (draft: { interview_item_id: string; student_id: string; passed: boolean }) => {
+    mutationFn: async (draft: InterviewResultDraft | InterviewResultDraft[]) => {
       const { error } = await supabase
         .from("student_interview_results")
         .upsert(draft, { onConflict: "interview_item_id,student_id" });
