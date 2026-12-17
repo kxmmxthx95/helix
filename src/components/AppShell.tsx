@@ -388,6 +388,18 @@ const TABS = [
     studentOrParentOnly: true,
   },
   {
+    to: "/guidance",
+    label: "แนะแนว",
+    icon: BriefcaseIcon,
+    section: "สอบและแบบฝึกหัด",
+    managerOnly: false,
+    orgWideOnly: false,
+    deptManagerOnly: false,
+    academicManagerOnly: false,
+    teacherOrManagerOnly: false,
+    studentOrParentOnly: true,
+  },
+  {
     to: "/games/amath",
     label: "เอแมท",
     icon: AppsIcon,

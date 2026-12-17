@@ -2660,5 +2660,16 @@
   "refCols": [
    "id"
   ]
+ },
+ {
+  "name": "guidance_results_student_id_fkey",
+  "table": "guidance_results",
+  "cols": [
+   "student_id"
+  ],
+  "ref": "students",
+  "refCols": [
+   "id"
+  ]
  }
 ]

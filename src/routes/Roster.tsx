@@ -1,4 +1,5 @@
-import { AlertTriangle, BarChartIcon, BarcodeIcon, CallIcon, CheckmarkCircleIcon, HomeIcon, KeyIcon, ProfileIcon, ShieldIcon, Users as UsersIcon, Plus, Search, SlidersHorizontal, Upload, X } from "@/components/icons";
+import { GuidanceResults } from "@/components/GuidanceResult";
+import { AlertTriangle, BarChartIcon, BarcodeIcon, BriefcaseIcon, CallIcon, CheckmarkCircleIcon, HomeIcon, KeyIcon, ProfileIcon, ShieldIcon, Users as UsersIcon, Plus, Search, SlidersHorizontal, Upload, X } from "@/components/icons";
 import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { MapPicker } from "@/components/MapPicker";
@@ -998,6 +999,7 @@ export function EditStudentSheet({
   const mayBarcode = !isNew && !forceReadOnly && !!me && canIssueBarcode(me.roles);
   const tabs: TabDef[] = [
     ...STUDENT_TABS,
+    ...(!isNew ? [{ key: "guidance", label: "แนะแนว", icon: BriefcaseIcon }] : []),
     ...(mayBarcode ? [{ key: "barcode", label: "บาร์โค้ด", icon: BarcodeIcon }] : []),
     ...(extra?.tabs ?? []),
   ];
@@ -1278,6 +1280,7 @@ export function EditStudentSheet({
               {t.panel}
             </div>
           ))}
+          {tab === "guidance" && !isNew && <GuidanceResults studentId={(target as Student).id} />}
           {tab === "barcode" && mayBarcode && (
             <StudentQrCard admin studentId={(target as Student).id} studentName={`${current.first_name} ${current.last_name}`} />
           )}

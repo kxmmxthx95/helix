@@ -3923,5 +3923,17 @@
   "update_using": [],
   "update_check": [],
   "delete": []
+ },
+ "guidance_results": {
+  "select": [
+   {
+    "policy": "guidance_results_read",
+    "sql": "(student_id = (SELECT id FROM students AS s__g WHERE profile_id = __UID__) OR student_id IN (SELECT gs__g.student_id FROM guardianships AS gs__g WHERE gs__g.parent_id = __UID__) OR EXISTS(SELECT 1 FROM profile_roles AS po__g WHERE profile_id = __UID__ AND role IN ('super_admin', 'director', 'staff')) OR (EXISTS(SELECT 1 FROM profile_roles AS pd__g WHERE profile_id = __UID__ AND role IN ('dept_head', 'dept_director')) AND student_id IN (SELECT sd__g.id FROM students AS sd__g WHERE sd__g.department_id = (SELECT department_id FROM profiles AS pp__g WHERE id = __UID__))) OR student_id IN (SELECT e__g.student_id FROM student_classroom_enrollments AS e__g WHERE EXISTS(SELECT 1 FROM teaching_assignments AS ta__g WHERE ta__g.classroom_id = e__g.classroom_id AND ta__g.academic_year = e__g.academic_year AND (ta__g.teacher_id = __UID__ OR EXISTS(SELECT 1 FROM teaching_assignment_teachers AS tt__g WHERE tt__g.assignment_id = ta__g.id AND tt__g.teacher_id = __UID__))) OR EXISTS(SELECT 1 FROM classroom_homeroom_teachers AS h__g WHERE h__g.classroom_id = e__g.classroom_id AND h__g.academic_year = e__g.academic_year AND h__g.teacher_id = __UID__)))"
+   }
+  ],
+  "insert": [],
+  "update_using": [],
+  "update_check": [],
+  "delete": []
  }
 }
