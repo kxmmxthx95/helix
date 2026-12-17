@@ -1327,7 +1327,7 @@ function AssignmentKindPanel({
   const del = useDeleteScoreItem();
   const [gradingItem, setGradingItem] = useState<ScoreItem | null>(null);
   const title = kind === "exam" ? "การสอบ" : "ใบงาน";
-  const posted = items.filter((i) => i.kind === kind && i.description);
+  const posted = items.filter((i) => i.kind === kind && i.description !== null); // description (even "") marks a posted item
   const { data: exams } = useAssignmentExams(kind === "exam" ? assignmentId : null);
   const [viewingExam, setViewingExam] = useState<ExamSession | null>(null);
   // One list, newest first: teacher-posted items + online exam sessions of this room.
@@ -1687,7 +1687,7 @@ function AssignmentPostSheet({
         kind,
         label: label.trim(),
         max_score: n,
-        description: description.trim() || null,
+        description: description.trim(), // never null: a non-null description is what makes it a posted ใบงาน
         due_date: dueDate || null,
         publish_at: scheduled && publishAt ? new Date(publishAt).toISOString() : undefined,
         requires_submission: requiresSubmission,
@@ -1726,7 +1726,7 @@ function AssignmentPostSheet({
         <Field label="คะแนนเต็ม">
           <Input type="number" min="0" inputMode="decimal" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} />
         </Field>
-        <Field label="คำอธิบายงาน">
+        <Field label="คำอธิบายงาน (ไม่บังคับ)">
           <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="รายละเอียดงาน" />
         </Field>
         <Field label="กำหนดส่ง (ถ้ามี)">
@@ -1773,14 +1773,14 @@ function AssignmentPostSheet({
 }
 
 function ItemRow({ item, practice: practiceInfo, onDelete, onGrade }: { item: ScoreItem; practice?: { lesson: string | null; topic: string | null }; onDelete: () => void; onGrade: () => void }) {
-  const { data: attachments = [] } = useAssignmentAttachments(item.description ? item.id : null);
+  const { data: attachments = [] } = useAssignmentAttachments(item.description !== null ? item.id : null);
   const deleteAttachment = useDeleteAssignmentAttachment();
   // an exam's column is titled "สอบกลางภาค ครั้งที่ 1 <subjects> <room>": the sheet only needs the type and the round
   const m = item.kind === "exam" ? /^(.*?)\s*ครั้งที่\s*(\d+)/.exec(item.label) : null;
   const exam = m?.[1]?.trim() ? { type: m[1].trim(), round: m[2] } : null;
   // a collect item is either a แบบฝึกหัด (its label carries the prefix) or a posted ใบงาน (has a description); the badge shows which
   const practice = item.kind === "collect" && item.label.startsWith("แบบฝึกหัด: ");
-  const kindBadge = practice ? "แบบฝึกหัด" : item.kind === "collect" && item.description ? "ใบงาน" : null;
+  const kindBadge = practice ? "แบบฝึกหัด" : item.kind === "collect" && item.description !== null ? "ใบงาน" : null;
   const name = practice ? item.label.slice("แบบฝึกหัด: ".length) : item.label;
 
   async function openAttachment(path: string) {
