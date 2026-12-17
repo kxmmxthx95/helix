@@ -1707,39 +1707,43 @@ function AssignmentPostSheet({
       open={kind !== null}
       onOpenChange={(o) => !o && close()}
       title={kind === "exam" ? "สร้างการสอบ" : "สร้างใบงาน"}
-    >
-      <div className="space-y-2">
+      footer={
         <div className="flex gap-2">
-          <div className="min-w-0 flex-1">
-            <Field label="ชื่อรายการ">
-              <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="เช่น ใบงานที่ 1" />
-            </Field>
-          </div>
-          <div className="w-16 shrink-0">
-            <Field label="เต็ม">
-              <Input type="number" min="0" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} />
-            </Field>
-          </div>
+          <Button type="button" variant="outline" className="flex-1" onClick={close}>
+            ยกเลิก
+          </Button>
+          <Button className="flex-1" onClick={submit} disabled={!label.trim() || !maxScore || saving}>
+            {saving ? <Spinner className="h-3 w-3" /> : kind === "exam" ? "สร้างการสอบ" : "สร้างใบงาน"}
+          </Button>
         </div>
+      }
+    >
+      <div className="space-y-4">
+        <FormSection>
+        <Field label="ชื่อรายการ">
+          <Input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="เช่น ใบงานที่ 1" />
+        </Field>
+        <Field label="คะแนนเต็ม">
+          <Input type="number" min="0" inputMode="decimal" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} />
+        </Field>
         <Field label="คำอธิบายงาน">
           <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="รายละเอียดงาน" />
         </Field>
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="กำหนดส่ง (ถ้ามี)">
-            <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-          </Field>
-          <Field label="เวลาโพสต์">
-            <Select value={scheduled ? "scheduled" : "now"} onChange={(e) => setScheduled(e.target.value === "scheduled")}>
-              <option value="now">ทันที</option>
-              <option value="scheduled">ตั้งเวลา</option>
-            </Select>
-          </Field>
-        </div>
+        <Field label="กำหนดส่ง (ถ้ามี)">
+          <Input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+        </Field>
+        <Field label="เวลาโพสต์">
+          <Select value={scheduled ? "scheduled" : "now"} onChange={(e) => setScheduled(e.target.value === "scheduled")}>
+            <option value="now">ทันที</option>
+            <option value="scheduled">ตั้งเวลา</option>
+          </Select>
+        </Field>
         {scheduled && (
           <Field label="วันเวลาที่จะโพสต์">
             <Input type="datetime-local" value={publishAt} onChange={(e) => setPublishAt(e.target.value)} />
           </Field>
         )}
+        </FormSection>
         <Switch checked={requiresSubmission} onChange={setRequiresSubmission} label="ต้องให้นักเรียนส่งออนไลน์" />
         <div>
           <input
@@ -1760,9 +1764,6 @@ function AssignmentPostSheet({
             {files.length ? `เลือกแล้ว ${files.length} ไฟล์` : "แนบไฟล์ (สูงสุด 5 ไฟล์)"}
           </Button>
         </div>
-        <Button className="w-full" onClick={submit} disabled={!label.trim() || !maxScore || saving}>
-          {saving ? <Spinner className="h-3 w-3" /> : kind === "exam" ? "สร้างการสอบ" : "สร้างใบงาน"}
-        </Button>
       </div>
     </Sheet>
   );
