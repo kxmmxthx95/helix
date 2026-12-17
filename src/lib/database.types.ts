@@ -245,6 +245,8 @@ export type GuidanceResult = {
   score_e: number;
   score_c: number;
   code: string;
+  /** which inventory (see src/lib/guidance.ts TESTS) */
+  test: string;
   created_at: string;
 };
 
@@ -2086,7 +2088,7 @@ export type Database = {
     Views: Record<string, never>;
     Functions: {
       guidance_submit: {
-        Args: { p_answers: number[] };
+        Args: { p_answers: number[]; p_test?: string };
         Returns: { id: string; code: string; scores: Record<string, number> };
       };
       create_timetable_draft: {

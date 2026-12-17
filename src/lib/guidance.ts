@@ -103,6 +103,15 @@ const ITEMS: Record<Group, string[]> = {
   ],
 };
 
+/** The tests a student can pick. The Worker's TESTS (worker/src/rpc/guidance.ts) scores each id; add both together. */
+export const TESTS = [
+  { id: "riasec", title: "แบบทดสอบความสนใจอาชีพ", subtitle: "Holland RIASEC", count: 48, minutes: 10, blurb: "ค้นหาว่าคุณสนใจงานกลุ่มไหน จาก 6 สายอาชีพ" },
+] as const;
+export type TestId = (typeof TESTS)[number]["id"];
+
+/** Colour of each RIASEC group in the game-style screens (the .uno kit palette). */
+export const GROUP_COLOR: Record<Group, string> = { r: "#ff4b4b", i: "#3fa7ff", a: "#c084fc", s: "#2fd47a", e: "#ffd23f", c: "#ff9f43" };
+
 export const QUESTION_COUNT = 48;
 /** Item k: group k % 6 (see the header); k is also its index in the answers array sent to guidance_submit. */
 export const QUESTIONS: { group: Group; text: string }[] = Array.from({ length: QUESTION_COUNT }, (_, k) => ({
