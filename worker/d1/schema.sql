@@ -854,6 +854,22 @@ CREATE TABLE guardianships (
   FOREIGN KEY (parent_id) REFERENCES profiles(id) ON DELETE CASCADE,
   FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
 );
+CREATE TABLE guidance_results (
+  id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
+  student_id TEXT NOT NULL,
+  answers TEXT NOT NULL,
+  score_r INTEGER NOT NULL,
+  score_i INTEGER NOT NULL,
+  score_a INTEGER NOT NULL,
+  score_s INTEGER NOT NULL,
+  score_e INTEGER NOT NULL,
+  score_c INTEGER NOT NULL,
+  code TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+  PRIMARY KEY (id),
+  FOREIGN KEY (student_id) REFERENCES students(id) ON DELETE CASCADE
+);
+CREATE INDEX guidance_results_student_idx ON guidance_results (student_id, created_at);
 CREATE TABLE kg_assessment_topics (
   id TEXT NOT NULL DEFAULT (lower(hex(randomblob(4))||'-'||hex(randomblob(2))||'-4'||substr(hex(randomblob(2)),2)||'-'||substr('89ab',1+(abs(random())%4),1)||substr(hex(randomblob(2)),2)||'-'||hex(randomblob(6)))),
   grade_level_id TEXT NOT NULL,

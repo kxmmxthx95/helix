@@ -233,6 +233,21 @@ export type ProfileWithRoles = Profile & { roles: Role[] };
 
 export type BloodType = "A+" | "A-" | "B+" | "B-" | "AB+" | "AB-" | "O+" | "O-" | "unknown";
 
+/** One finished Holland RIASEC inventory (migration 0027). Written only by the guidance_submit RPC. */
+export type GuidanceResult = {
+  id: string;
+  student_id: string;
+  answers: string;
+  score_r: number;
+  score_i: number;
+  score_a: number;
+  score_s: number;
+  score_e: number;
+  score_c: number;
+  code: string;
+  created_at: string;
+};
+
 export type Student = {
   id: string;
   student_code: string;
@@ -1794,6 +1809,7 @@ export type Database = {
         >
       >;
       guardianships: Table<{ parent_id: string; student_id: string }>;
+      guidance_results: Table<GuidanceResult, InsertOf<GuidanceResult, never>>;
       school_settings: Table<SchoolSettings>;
       department_settings: Table<DepartmentSettings>;
       learning_areas: Table<LearningArea, InsertOf<LearningArea, "parent_id">>;
@@ -2069,6 +2085,10 @@ export type Database = {
     };
     Views: Record<string, never>;
     Functions: {
+      guidance_submit: {
+        Args: { p_answers: number[] };
+        Returns: { id: string; code: string; scores: Record<string, number> };
+      };
       create_timetable_draft: {
         Args: { p_department_id: string; p_name?: string; p_blank?: boolean };
         Returns: string;
