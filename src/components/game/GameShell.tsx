@@ -27,6 +27,7 @@ import {
   ProfileIcon,
   Sun,
   TimetableIcon,
+  BriefcaseIcon,
 } from "@/components/icons";
 import { MobileHeaderProvider } from "@/components/MobileHeaderSlot";
 import { GlyphTile, SECTION_TONE } from "@/components/IconTile";
@@ -44,6 +45,7 @@ import { cn } from "@/lib/utils";
 const TITLES: Record<string, string> = {
   "/assignments": "งาน",
   "/my-scores": "ดูคะแนน",
+  "/guidance": "แบบทดสอบความสนใจอาชีพ",
   "/exams": "สอบ",
   "/timetable": "ตารางเรียน",
   "/my-curriculum": "ผังการเรียน",
@@ -70,6 +72,7 @@ const SIDE: readonly NavItem[] = [
   { to: "/academic-events", label: "ปฏิทินกิจกรรม", icon: CalendarIcon, section: "งานวิชาการ" },
   { to: "/assignments", label: "งาน", icon: CheckboxOutlineIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/my-scores", label: "ดูคะแนน", icon: StarIcon, section: "สอบและแบบฝึกหัด" },
+  { to: "/guidance", label: "แนะแนว", icon: BriefcaseIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/exams", label: "สอบ", icon: DocumentTextIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/practice", label: "แบบฝึกหัด", icon: BookIcon, section: "สอบและแบบฝึกหัด" },
   { to: "/games/amath", label: "เอแมท", icon: AppsIcon, section: "สอบและแบบฝึกหัด" },
