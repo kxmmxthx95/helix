@@ -1402,15 +1402,15 @@ function AssignmentKindPanel({
             </div>
           </div>
         ) : (
-        <div className="table-panel flex-1">
-          <div className="table-panel-scroll">
-            <table className="w-full min-w-[26rem] text-xs">
-              <thead className="sticky top-0 z-10 bg-muted text-left text-xs text-muted-foreground">
+        <div className="table-panel flex-1 rounded-none shadow-none">
+          <div className="table-panel-scroll scrollbar-hidden">
+            <table className="w-full min-w-[36rem] text-[13px]">
+              <thead className="sticky top-0 z-10 text-left text-xs !shadow-none">
                 <tr>
-                  <th className="px-2 py-1.5 font-medium">ชื่อ / รายละเอียด</th>
-                  <th className="px-2 py-1.5 font-medium">กำหนดส่ง</th>
-                  <th className="px-2 py-1.5 font-medium">ส่งออนไลน์</th>
-                  <th className="w-24 px-2 py-1.5" />
+                  <th className="!bg-muted !text-foreground font-semibold px-4 py-3">ชื่อ / รายละเอียด</th>
+                  <th className="!bg-muted !text-foreground font-semibold px-4 py-3">กำหนดส่ง</th>
+                  <th className="!bg-muted !text-foreground font-semibold px-4 py-3">ส่งออนไลน์</th>
+                  <th className="!bg-muted w-24 px-4 py-3" />
                 </tr>
               </thead>
               <tbody>
@@ -1586,8 +1586,8 @@ function AssignmentTableRow({ item, onDelete, onGrade }: { item: ScoreItem; onDe
   }
 
   return (
-    <tr onClick={onGrade} className="cursor-pointer border-t border-border align-top hover:bg-muted active:bg-muted">
-      <td className="px-2 py-2">
+    <tr onClick={onGrade} className="h-14 cursor-pointer even:bg-muted/50 hover:bg-muted active:bg-muted">
+      <td className="px-4 py-2">
         <p className="font-medium">
           {item.label} <span className="font-normal text-muted-foreground">(เต็ม {item.max_score})</span>
         </p>
@@ -1611,9 +1611,9 @@ function AssignmentTableRow({ item, onDelete, onGrade }: { item: ScoreItem; onDe
           </ul>
         )}
       </td>
-      <td className="px-2 py-2 whitespace-nowrap">{item.due_date ?? "—"}</td>
-      <td className="px-2 py-2">{item.requires_submission ? "ใช่" : "ไม่ใช่"}</td>
-      <td className="px-2 py-2 text-right">
+      <td className="px-4 py-2 whitespace-nowrap">{item.due_date ?? "—"}</td>
+      <td className="px-4 py-2">{item.requires_submission ? "ใช่" : "ไม่ใช่"}</td>
+      <td className="px-4 py-2 text-right">
         <Button
           variant="ghost"
           size="sm"
