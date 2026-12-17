@@ -1744,7 +1744,10 @@ function AssignmentPostSheet({
           </Field>
         )}
         </FormSection>
-        <Switch checked={requiresSubmission} onChange={setRequiresSubmission} label="ต้องให้นักเรียนส่งออนไลน์" />
+        <div className="flex items-center justify-between gap-3 px-0.5 text-sm">
+          <span>ต้องให้นักเรียนส่งออนไลน์</span>
+          <Switch size="sm" checked={requiresSubmission} onChange={setRequiresSubmission} label="ต้องให้นักเรียนส่งออนไลน์" />
+        </div>
         <div>
           <input
             ref={fileRef}
