@@ -14,10 +14,10 @@ function ins(table: string, v: Record<string, unknown>) {
   run(`INSERT INTO ${table} (${Object.keys(row).join(",")}) VALUES (${Object.keys(row).map(() => "?").join(",")})`, ...Object.values(row));
 }
 async function ids(as: string) {
-  const res = await worker.fetch(new Request("https://w.test/q", { method: "POST", headers: { authorization: `Bearer ${as}` }, body: JSON.stringify({ table: "guidance_results", columns: ["id"], filters: [], ors: [], order: [{ col: "id", asc: true }], limit: 100, offset: 0 }) }), env);
+  const res = await worker.fetch(new Request("https://w.test/q", { method: "POST", headers: { authorization: `Bearer ${as}` }, body: JSON.stringify({ table: "guidance_results", columns: "*", filters: [], ors: [], order: [{ col: "created_at", asc: false }], limit: 100, offset: 0 }) }), env);
   const body = (await res.json()) as ApiResponse<{ id: string }[]>;
   if (body.error) throw new Error(body.error.message);
-  return body.data.map((r) => r.id);
+  return body.data.map((r) => r.id).sort();
 }
 
 beforeEach(() => {

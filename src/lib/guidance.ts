@@ -104,7 +104,6 @@ const ITEMS: Record<Group, string[]> = {
 };
 
 export const QUESTION_COUNT = 48;
-export const PAGE_SIZE = 8;
 /** Item k: group k % 6 (see the header); k is also its index in the answers array sent to guidance_submit. */
 export const QUESTIONS: { group: Group; text: string }[] = Array.from({ length: QUESTION_COUNT }, (_, k) => ({
   group: GROUPS[k % 6]!,

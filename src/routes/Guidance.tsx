@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/auth/AuthProvider";
 import { GuidanceResults } from "@/components/GuidanceResult";
 import { useToast } from "@/components/Toast";
-import { Button, EmptyState } from "@/components/ui";
+import { ChevronBack, ChevronForward } from "@/components/icons";
+import { Button, Card, EmptyState } from "@/components/ui";
 import { useMyChildren } from "@/hooks/useAttendance";
 import { useSubmitGuidance } from "@/hooks/useGuidance";
-import { PAGE_SIZE, QUESTIONS, QUESTION_COUNT, SCALE } from "@/lib/guidance";
+import { QUESTIONS, QUESTION_COUNT, SCALE } from "@/lib/guidance";
 import { cn } from "@/lib/utils";
 
 const DRAFT_KEY = (studentId: string) => `helix-guidance-draft:${studentId}`;
@@ -31,10 +32,9 @@ function Quiz({ studentId, onDone }: { studentId: string; onDone: () => void }) 
   const submit = useSubmitGuidance();
   const { answers, setAnswers, clear } = useDraft(studentId);
   const answered = answers.filter((a) => a !== null).length;
-  const [page, setPage] = useState(() => Math.min(Math.floor(Math.max(0, answers.findIndex((a) => a === null)) / PAGE_SIZE), QUESTION_COUNT / PAGE_SIZE - 1));
-  const last = page === QUESTION_COUNT / PAGE_SIZE - 1;
-  const start = page * PAGE_SIZE;
-  const pageDone = answers.slice(start, start + PAGE_SIZE).every((a) => a !== null);
+  const [idx, setIdx] = useState(() => Math.max(0, answers.findIndex((a) => a === null)));
+  const last = idx === QUESTION_COUNT - 1;
+  const q = QUESTIONS[idx]!;
 
   async function send() {
     try {
@@ -47,43 +47,51 @@ function Quiz({ studentId, onDone }: { studentId: string; onDone: () => void }) 
   }
 
   return (
-    <div className="space-y-4 pb-[max(2rem,env(safe-area-inset-bottom))]">
-      <div>
-        <div className="flex justify-between text-xs text-muted-foreground"><span>หน้า {page + 1}/{QUESTION_COUNT / PAGE_SIZE}</span><span>ตอบแล้ว {answered}/{QUESTION_COUNT}</span></div>
-        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full bg-primary transition-[width]" style={{ width: `${(answered / QUESTION_COUNT) * 100}%` }} /></div>
+    <div className="space-y-3 pb-[max(2rem,env(safe-area-inset-bottom))]">
+      <div className="flex justify-between text-xs text-muted-foreground"><span>ข้อ {idx + 1}/{QUESTION_COUNT}</span><span>ตอบแล้ว {answered}/{QUESTION_COUNT}</span></div>
+      {/* Overview: jump to any question; filled = answered. */}
+      <div className="flex flex-wrap gap-1.5">
+        {QUESTIONS.map((_, k) => (
+          <button
+            key={k}
+            type="button"
+            aria-label={`ข้อ ${k + 1}${answers[k] !== null ? " ตอบแล้ว" : ""}`}
+            aria-current={k === idx}
+            onClick={() => setIdx(k)}
+            className={cn("tappable flex size-8 items-center justify-center rounded-lg border text-xs tabular-nums", k === idx ? "border-foreground font-bold" : "border-border", answers[k] !== null ? "bg-primary/15" : "text-muted-foreground")}
+          >
+            {k + 1}
+          </button>
+        ))}
       </div>
-      <p className="text-sm text-muted-foreground">เลือกว่าแต่ละข้อตรงกับตัวคุณแค่ไหน ไม่มีถูกผิด ตอบตามความรู้สึกแรก</p>
-      <ol className="space-y-3">
-        {QUESTIONS.slice(start, start + PAGE_SIZE).map((q, j) => {
-          const k = start + j;
-          return (
-            <li key={k} className="rounded-2xl bg-card p-3 shadow-card">
-              <p className="text-sm font-medium">{k + 1}. {q.text}</p>
-              <div role="radiogroup" aria-label={`ข้อ ${k + 1}`} className="mt-2 grid grid-cols-5 gap-1.5">
-                {SCALE.map((s) => (
-                  <button
-                    key={s.v}
-                    type="button"
-                    role="radio"
-                    aria-checked={answers[k] === s.v}
-                    onClick={() => setAnswers((a) => a.map((x, i) => (i === k ? s.v : x)))}
-                    className={cn("tappable flex min-h-12 flex-col items-center justify-center rounded-xl border px-0.5 text-center text-[11px] leading-tight", answers[k] === s.v ? "border-primary bg-primary/15 font-semibold" : "border-border text-muted-foreground")}
-                  >
-                    <span className="text-base font-bold">{s.v}</span>
-                    <span>{s.label}</span>
-                  </button>
-                ))}
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      <Card className="space-y-5 p-5">
+        <div className="flex items-start gap-3">
+          <span aria-hidden className="font-heading text-4xl font-semibold leading-[1.1] tabular-nums text-accent/25">{String(idx + 1).padStart(2, "0")}</span>
+          <p className="min-w-0 flex-1 pt-0.5 text-[17px] font-semibold leading-snug">{q.text}</p>
+        </div>
+        <div role="radiogroup" aria-label={`ข้อ ${idx + 1}`} className="space-y-2.5">
+          {SCALE.map((s) => {
+            const selected = answers[idx] === s.v;
+            return (
+              <label key={s.v} className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border border-border bg-card p-3 text-[15px] transition-colors active:scale-[0.99] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent", selected && "border-accent bg-accent/5")}>
+                <input type="radio" className="sr-only" name={`g${idx}`} checked={selected} onChange={() => setAnswers((a) => a.map((x, i) => (i === idx ? s.v : x)))} />
+                <span aria-hidden className={cn("flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted text-[13px] font-semibold text-muted-foreground", selected && "border-accent bg-accent text-accent-foreground")}>{s.v}</span>
+                <span className="min-w-0 flex-1">{s.label}</span>
+              </label>
+            );
+          })}
+        </div>
+      </Card>
       <div className="flex gap-2">
-        <Button variant="outline" className="flex-1" disabled={page === 0} onClick={() => setPage(page - 1)}>ย้อนกลับ</Button>
+        <Button type="button" variant="outline" className="flex-1 border-border" disabled={idx === 0} onClick={() => setIdx(idx - 1)}>
+          <ChevronBack className="h-4 w-4" /> ข้อก่อนหน้า
+        </Button>
         {last ? (
-          <Button className="flex-1" disabled={answered < QUESTION_COUNT || submit.isPending} onClick={send}>ดูผล</Button>
+          <Button type="button" className="flex-[2]" disabled={answered < QUESTION_COUNT || submit.isPending} onClick={send}>ส่งคำตอบ</Button>
         ) : (
-          <Button className="flex-1" disabled={!pageDone} onClick={() => { setPage(page + 1); window.scrollTo({ top: 0 }); }}>ถัดไป</Button>
+          <Button type="button" className="flex-[2]" disabled={answers[idx] === null} onClick={() => setIdx(idx + 1)}>
+            ข้อถัดไป <ChevronForward className="h-4 w-4" />
+          </Button>
         )}
       </div>
     </div>
