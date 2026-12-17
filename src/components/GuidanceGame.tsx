@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
-import { ChevronBack, ChevronForward, LockIcon } from "@/components/icons";
+import { ChevronBack, ChevronForward, LockIcon, RefreshIcon } from "@/components/icons";
 import { Radar, scoresOf, when } from "@/components/GuidanceResult";
 import { useToast } from "@/components/Toast";
 import { useGuidanceResults, useSubmitGuidance } from "@/hooks/useGuidance";
@@ -212,6 +212,105 @@ function Celebration() {
   </div>;
 }
 
+const careerExamples: Record<Group, { name: string; work: string }> = {
+  r: { name: "สองพี่น้องตระกูลไรต์", work: "สร้างและทดลองบินเครื่องบินที่ขับเคลื่อนด้วยเครื่องยนต์" },
+  i: { name: "มารี กูรี", work: "ร่วมค้นพบธาตุเรเดียมและพอโลเนียม" },
+  a: { name: "วินเซนต์ แวนโก๊ะ", work: "ใช้สีและฝีแปรงถ่ายทอดท้องฟ้าในภาพ Starry Night" },
+  s: { name: "ฟลอเรนซ์ ไนติงเกล", work: "ดูแลทหารบาดเจ็บและก่อตั้งโรงเรียนพยาบาล" },
+  e: { name: "วอลต์ ดิสนีย์", work: "ร่วมก่อตั้งสตูดิโอและนำทีมสร้างภาพยนตร์แอนิเมชัน" },
+  c: { name: "เมลวิล ดิวอี้", work: "คิดระบบจัดหมวดหมู่หนังสือด้วยเลขทศนิยมที่ห้องสมุดใช้กัน" },
+};
+
+function CareerDeck({ result }: { result: GuidanceResult }) {
+  const cards = careersFor(result.code);
+  const scores = scoresOf(result);
+  const [index, setIndex] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const pointerStart = useRef<number | null>(null);
+  const swiped = useRef(false);
+
+  function show(next: number) {
+    setIndex((next + cards.length) % cards.length);
+    setFlipped(false);
+  }
+
+  return (
+    <section className="q-careers" aria-label="อาชีพที่น่าลองสำรวจ" aria-roledescription="ชุดการ์ด"
+      onKeyDown={event => {
+        if (event.key === "ArrowLeft") show(index - 1);
+        if (event.key === "ArrowRight") show(index + 1);
+      }}>
+      <h2>อาชีพที่น่าลองสำรวจ</h2>
+      <div className="q-deck"
+        onPointerDown={event => {
+          if (!event.isPrimary || event.button !== 0) return;
+          swiped.current = false;
+          pointerStart.current = event.clientX;
+          (event.target as HTMLElement).closest("button")?.setPointerCapture(event.pointerId);
+        }}
+        onPointerCancel={() => { pointerStart.current = null; }}
+        onPointerUp={event => {
+          if (!event.isPrimary || pointerStart.current === null) return;
+          const distance = event.clientX - pointerStart.current;
+          pointerStart.current = null;
+          if (Math.abs(distance) < 36) return;
+          swiped.current = true;
+          show(index + (distance < 0 ? 1 : -1));
+        }}
+        onClickCapture={event => {
+          if (swiped.current && event.detail) event.stopPropagation();
+        }}>
+        {cards.map(({ group, careers }, i) => {
+          const active = i === index;
+          const back = active && flipped;
+          const example = careerExamples[group];
+          const info = GROUP_INFO[group];
+          return (
+            <article key={group} aria-hidden={!active}
+              data-position={active ? "center" : i === (index + 1) % cards.length ? "right" : "left"}
+              style={{ "--suit": GROUP_COLOR[group] } as React.CSSProperties}>
+              <div className="q-card" data-flipped={back}>
+                <div className="q-face q-front" aria-hidden={back}>
+                  <div className="q-portrait">
+                    <img src={art(group)} alt="" draggable={false} />
+                    <strong>{group.toUpperCase()}</strong>
+                    <span>{scores[group]} / {MAX_SCORE} คะแนน</span>
+                  </div>
+                  <h3>{info.name}</h3>
+                  <span className="q-turn"><RefreshIcon className="size-4" /> พลิกดูรายละเอียด</span>
+                </div>
+                <div className="q-face q-back" aria-hidden={!back}>
+                  <h3>{group.toUpperCase()} · {info.name}</h3>
+                  <p>{info.blurb}</p>
+                  <ul className="q-jobs">
+                    {careers.map(career => <li key={career}>{career}</li>)}
+                  </ul>
+                  <p className="q-example"><strong>{example.name}</strong> {example.work}</p>
+                  <span className="q-turn"><RefreshIcon className="size-4" /> พลิกกลับ</span>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+        <button type="button" className="q-flip" aria-pressed={flipped}
+          aria-label={flipped ? "พลิกกลับด้านหน้า" : "พลิกดูรายละเอียด"}
+          onClick={() => setFlipped(!flipped)} />
+        <button type="button" className="q-prev" aria-label="การ์ดก่อนหน้า" onClick={() => show(index - 1)}><ChevronBack size={23} /></button>
+        <button type="button" className="q-next" aria-label="การ์ดถัดไป" onClick={() => show(index + 1)}><ChevronForward size={23} /></button>
+      </div>
+      <div className="q-pages">
+        <span className="sr-only" role="status">{index + 1} จาก {cards.length} · {GROUP_INFO[cards[index]!.group].name} · {flipped ? "ด้านหลัง" : "ด้านหน้า"}</span>
+        {cards.map(({ group }, i) => (
+          <button key={group} type="button" aria-current={i === index} aria-label={GROUP_INFO[group].name} onClick={() => show(i)}>
+            {group.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      <small>ผลนี้บอกแนวความสนใจเท่านั้น ควรปรึกษาครูแนะแนวประกอบการตัดสินใจ</small>
+    </section>
+  );
+}
+
 function Results({ history, onStart, draft }: { history: GuidanceResult[]; onStart: () => void; draft: boolean }) {
   const [picked, setPicked] = useState("");
   const result = history.find(r => r.id === picked) ?? history[0]!;
@@ -240,15 +339,7 @@ function Results({ history, onStart, draft }: { history: GuidanceResult[]; onSta
         <b>{scores[g]}</b>
       </div>)}
     </div>
-    <section className="q-paper q-careers">
-      <h2>อาชีพที่น่าลองสำรวจ</h2>
-      {careersFor(result.code).map(({group,careers}) => <div key={group}>
-        <h3>{group.toUpperCase()} · {GROUP_INFO[group].name}</h3>
-        <p>{GROUP_INFO[group].blurb}</p>
-        <b>{careers.join(" · ")}</b>
-      </div>)}
-      <small>ผลนี้บอกแนวความสนใจเท่านั้น ควรปรึกษาครูแนะแนวประกอบการตัดสินใจ</small>
-    </section>
+    <CareerDeck result={result} key={`careers-${result.id}`} />
     <button className="q-btn primary" onClick={onStart}>{draft ? "กลับไปเล่นต่อ" : "ทำอีกครั้ง"}</button>
   </>;
 }
