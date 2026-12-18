@@ -203,8 +203,10 @@ function updateStatements(r: WriteRequest, p: NonNullable<ReturnType<typeof writ
   const overlay = tableDefs(r.table).map((d) => (patch.has(d.col) ? { sql: `? AS ${q(d.col)}`, params: [patch.get(d.col)] } : { sql: q(d.col), params: [] as unknown[] }));
   const out: Stmt[] = [
     {
-      sql: `SELECT CASE WHEN EXISTS (SELECT 1 FROM (SELECT rowid AS "__rid", ${overlay.map((o) => o.sql).join(", ")} FROM ${q(r.table)}) AS "__row" WHERE "__rid" IN (${oldRows.sql}) AND NOT (${check.sql})) THEN json('p') END`,
-      params: [...overlay.flatMap((o) => o.params), ...oldRows.params, ...check.params],
+      // oldRows sits in a CTE, not inline in the IN: D1 caps SQLite expression depth at 100 and nested subselect heights add up,
+      // so a big policy (exam_questions) plus the check policy overflowed it ("Expression tree is too large").
+      sql: `WITH "__old"("__rid") AS (${oldRows.sql}) SELECT CASE WHEN EXISTS (SELECT 1 FROM (SELECT rowid AS "__rid", ${overlay.map((o) => o.sql).join(", ")} FROM ${q(r.table)}) AS "__row" WHERE "__rid" IN (SELECT "__rid" FROM "__old") AND NOT (${check.sql})) THEN json('p') END`,
+      params: [...oldRows.params, ...overlay.flatMap((o) => o.params), ...check.params],
     },
     { sql: `UPDATE ${q(r.table)} SET ${[...patch.keys()].map((c) => `${q(c)} = ?`).join(", ")}${TOUCH.has(r.table) && !patch.has("updated_at") ? `, "updated_at" = ${NOW}` : ""} WHERE rowid IN (${oldRows.sql})${returning(r.table, r)}`, params: [...patch.values(), ...oldRows.params], ret: !!r.returning },
   ];
