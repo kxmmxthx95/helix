@@ -19,3 +19,11 @@ export function totalColorClass(cfg: TotalColorCfg | undefined, total: number, m
   const band = pct >= cfg.tc_hi ? cfg.tc_hi_color : pct >= cfg.tc_lo ? cfg.tc_mid_color : cfg.tc_lo_color;
   return TOTAL_COLORS[band].text;
 }
+
+/** Text colour for a grade cell: only the cases that need attention (มส, ร, 0) are coloured. */
+export function gradeColorClass(grade: string | number | null | undefined): string {
+  const g = String(grade ?? "");
+  if (g === "มส" || g === "0") return TOTAL_COLORS.red.text;
+  if (g === "ร") return TOTAL_COLORS.orange.text;
+  return "";
+}

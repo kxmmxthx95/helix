@@ -51,7 +51,7 @@ import {
   useStudentItemScores,
 } from "@/hooks/useScoreRecording";
 import { useDepartmentSettings, useSchoolSettings } from "@/hooks/useSettings";
-import { totalColorClass } from "@/lib/totalColor";
+import { gradeColorClass, totalColorClass } from "@/lib/totalColor";
 import { useClassroomsByDepartment } from "@/hooks/useStatusManagement";
 import type { StudentListItem } from "@/hooks/useStudents";
 import { useProfilesByIds } from "@/hooks/usePractice";
@@ -276,9 +276,9 @@ export function ScoreRecording() {
         />
       ) : isLoading ? (
         <>
-        <div className="grid flex-1 content-start gap-2 border-t border-border pt-3 md:hidden" role="status" aria-label="กำลังโหลด">
+        <div className="-mx-1 -mt-1 grid flex-1 content-start gap-2 px-1 pt-1 md:hidden" role="status" aria-label="กำลังโหลด">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="space-y-2 rounded-2xl border border-border bg-card p-3">
+            <div key={i} className="space-y-2 rounded-xl border border-border bg-card p-3">
               <Skeleton className="h-4 w-16" />
               <Skeleton className="h-4 w-40" />
               <Skeleton className="h-4 w-10" />
@@ -333,7 +333,7 @@ export function ScoreRecording() {
         </div>
       ) : (
         <>
-        <ul className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto border-t border-border pt-3 md:hidden">
+        <ul className="-mx-1 -mt-1 grid min-h-0 flex-1 content-start gap-2 overflow-y-auto px-1 pt-1 md:hidden">
           {linkedRows.map((group) => {
             const a = group[0]!;
             const subjects = [...new Map(group.map((m) => [m.subject_id, subjectById.get(m.subject_id)])).values()];
@@ -344,7 +344,7 @@ export function ScoreRecording() {
                 <button
                   type="button"
                   onClick={() => setSelectedId(a.id)}
-                  className="block w-full rounded-2xl border border-border bg-card p-3 text-left transition-colors active:bg-muted/60"
+                  className="block w-full rounded-xl border border-border bg-card p-3 text-left transition-colors active:bg-muted/60"
                 >
                   <span className="flex items-start justify-between gap-2">
                     <span className="flex flex-wrap gap-1">
@@ -556,7 +556,7 @@ function AssignmentPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" onClick={onBack} aria-label="กลับ">
+        <Button variant="outline" size="sm" className="ui-control-compact h-8 w-8 shrink-0 p-0 transition-transform duration-150 ease-out active:scale-[0.97]" onClick={onBack} aria-label="กลับ">
           <ChevronBack className={ICON} />
         </Button>
         <div className="min-w-0 flex-1">
@@ -591,38 +591,9 @@ function AssignmentPanel({
           )}
         </div>
         {graded && (
-          <>
-            {tab === "score" && (
-              <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 gap-1 px-2.5" disabled={!canPrint} onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
-                <PrintIcon className={ICON} />
-              </Button>
-            )}
-            {tab === "score" ? (
-              <Button
-                variant={itemsOpen ? "default" : "outline"}
-                size="sm"
-                className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
-                disabled={!ready}
-                onClick={() => setItemsOpen(true)}
-                aria-label="ตั้งค่าสัดส่วนคะแนน"
-                title="ตั้งค่าสัดส่วนคะแนน"
-              >
-                <SettingsIcon className={ICON} />
-              </Button>
-            ) : tab === "practice" ? null : (
-              <Button
-                size="sm"
-                className="ui-control-compact h-8 shrink-0 gap-1 px-2.5"
-                disabled={!ready}
-                onClick={() => setCreating(true)}
-                aria-label={`สร้าง${tab === "exam" ? "การสอบ" : tab === "interview" ? "สอบสัมภาษณ์" : "ใบงาน"}ใหม่`}
-                title={`สร้าง${tab === "exam" ? "การสอบ" : tab === "interview" ? "สอบสัมภาษณ์" : "ใบงาน"}ใหม่`}
-              >
-                <Plus className={ICON} />
-              </Button>
-            )}
+          <div className="flex basis-full items-center gap-2 sm:basis-auto">
             <Select
-              className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 w-auto min-w-[8rem]"
+              className="ui-control-compact h-8 min-w-0 flex-1 px-2.5 pr-7 text-[13px] sm:w-auto sm:flex-none sm:min-w-[8rem]"
               value={tab}
               onChange={(e) => {
                 setTab(e.target.value as "score" | "collect" | "exam" | "practice" | "interview");
@@ -636,7 +607,38 @@ function AssignmentPanel({
               <option value="practice">แบบฝึกหัด</option>
               <option value="interview">สอบสัมภาษณ์</option>
             </Select>
-          </>
+          <div className="ml-auto flex shrink-0 gap-2">
+            {tab === "score" && (
+              <Button variant="outline" size="sm" className="ui-control-compact h-8 w-8 shrink-0 p-0 transition-transform duration-150 ease-out active:scale-[0.97]" disabled={!canPrint} onClick={() => setPrinting(true)} aria-label="พิมพ์ใบคะแนน" title="พิมพ์ใบคะแนน">
+                <PrintIcon className={ICON} />
+              </Button>
+            )}
+            {tab === "score" ? (
+              <Button
+                variant={itemsOpen ? "default" : "outline"}
+                size="sm"
+                className="ui-control-compact h-8 w-8 shrink-0 p-0 transition-transform duration-150 ease-out active:scale-[0.97]"
+                disabled={!ready}
+                onClick={() => setItemsOpen(true)}
+                aria-label="ตั้งค่าสัดส่วนคะแนน"
+                title="ตั้งค่าสัดส่วนคะแนน"
+              >
+                <SettingsIcon className={ICON} />
+              </Button>
+            ) : tab === "practice" ? null : (
+              <Button
+                size="sm"
+                className="ui-control-compact h-8 w-8 shrink-0 p-0 transition-transform duration-150 ease-out active:scale-[0.97]"
+                disabled={!ready}
+                onClick={() => setCreating(true)}
+                aria-label={`สร้าง${tab === "exam" ? "การสอบ" : tab === "interview" ? "สอบสัมภาษณ์" : "ใบงาน"}ใหม่`}
+                title={`สร้าง${tab === "exam" ? "การสอบ" : tab === "interview" ? "สอบสัมภาษณ์" : "ใบงาน"}ใหม่`}
+              >
+                <Plus className={ICON} />
+              </Button>
+            )}
+          </div>
+        </div>
         )}
       </div>
 
@@ -1051,10 +1053,10 @@ function GradedPanel({
       )}
       {tab === "score" ? (
         <div className="flex min-h-0 flex-1 flex-col gap-2">
-          <ul className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 lg:hidden">
+          <ul className="-mt-2 min-h-0 flex-1 space-y-2 overflow-y-auto px-0.5 pt-1 lg:hidden">
             {rows.map(({ student: s, collect, exam, total, grade }) => {
               return (
-                <li key={s.id} className="rounded-xl bg-card p-3.5 shadow-card">
+                <li key={s.id} className="rounded-xl border border-border bg-card p-3.5">
                   <div className="flex items-center gap-3">
                     <button type="button" onClick={() => setAvatarStudent(s)} className="tappable shrink-0" aria-label={`${s.first_name} ${s.last_name}`}>
                       <Avatar name={`${s.first_name} ${s.last_name}`} src={s.profile ? avatarUrl(s.profile) : null} className="h-11 w-11 text-sm" />
@@ -1066,7 +1068,7 @@ function GradedPanel({
                     <button
                       type="button"
                       onClick={() => setStatusStudent(s)}
-                      className={cn("tappable rounded-lg bg-muted px-3 py-1 text-base font-semibold", manualByStudent.has(s.id) && "underline decoration-dotted underline-offset-2")}
+                      className={cn("tappable rounded-lg bg-muted px-3 py-1 text-base font-semibold", gradeColorClass(grade), manualByStudent.has(s.id) && "underline decoration-dotted underline-offset-2")}
                     >
                       {grade}
                     </button>
@@ -1130,6 +1132,7 @@ function GradedPanel({
                             onClick={() => setStatusStudent(s)}
                             className={cn(
                               "tappable rounded px-2 py-0.5 font-semibold hover:bg-muted",
+                              gradeColorClass(grade),
                               manualByStudent.has(s.id) && "underline decoration-dotted underline-offset-2",
                             )}
                           >
@@ -1427,7 +1430,42 @@ function AssignmentKindPanel({
         </div>
       ) : (
         kind === "exam" ? (
-          <div className="table-panel flex-1 rounded-none border-t border-border shadow-none">
+          <>
+          <ul className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto pt-1 md:hidden">
+            {entries.map(({ item, exam }) =>
+              item ? (
+                <li key={item.id}>
+                  <div onClick={() => setGradingItem(item)} className="cursor-pointer rounded-xl border border-border bg-card p-3.5 text-xs hover:bg-muted active:bg-muted">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium">{item.label}</div>
+                        <div className="tabular-nums text-muted-foreground">{item.due_date ? fmtDate(item.due_date) : "—"}</div>
+                      </div>
+                      <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={(e) => { e.stopPropagation(); del.mutate(item.id); }}>
+                        ลบ
+                      </Button>
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{item.requires_submission ? "ส่งออนไลน์" : "บันทึกเอง"}</span>
+                      <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">นับ</span>
+                      <span className="ml-auto tabular-nums text-muted-foreground">เต็ม {item.max_score}</span>
+                    </div>
+                  </div>
+                </li>
+              ) : (
+                <li key={exam!.id}>
+                  <OnlineExamCard
+                    session={exam!}
+                    max={exams?.maxBySession.get(exam!.id) ?? 0}
+                    submitted={new Set((exams?.attempts ?? []).filter((a) => a.session_id === exam!.id && (a.is_manual || a.status === "submitted")).map((a) => a.student_id)).size}
+                    total={roster.length}
+                    onOpen={() => setViewingExam(exam!)}
+                  />
+                </li>
+              ),
+            )}
+          </ul>
+          <div className="table-panel hidden flex-1 rounded-none border-t border-border shadow-none md:flex">
             <div className="table-panel-scroll scrollbar-hidden">
               <table className="w-full min-w-[36rem] text-[13px]">
                 <thead className="sticky top-0 z-10 text-left text-xs">
@@ -1484,6 +1522,7 @@ function AssignmentKindPanel({
               </table>
             </div>
           </div>
+          </>
         ) : (
         <div className="table-panel flex-1 rounded-none shadow-none">
           <div className="table-panel-scroll scrollbar-hidden">
@@ -1523,6 +1562,43 @@ function AssignmentKindPanel({
 const fmtTime = (iso: string) => new Date(iso).toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" });
 const fmtDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" }) : "—";
+
+function OnlineExamCard({ session, max, submitted, total, onOpen }: { session: ExamSession; max: number; submitted: number; total: number; onOpen: () => void }) {
+  return (
+    <button type="button" onClick={onOpen} className="block w-full rounded-xl border border-border bg-card p-3.5 text-left text-xs hover:bg-muted active:bg-muted">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          {session.opens_at ? (
+            <>
+              <div className="text-sm font-medium">{new Date(session.opens_at).toLocaleDateString("th-TH", { dateStyle: "medium" })}</div>
+              <div className="tabular-nums text-muted-foreground">{fmtTime(session.opens_at)}–{fmtTime(session.closes_at!)} น.</div>
+            </>
+          ) : (
+            <span className="text-muted-foreground">ยังไม่กำหนด</span>
+          )}
+        </div>
+        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums", submitted > 0 ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive")}>
+          {submitted}/{total}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {session.exam_type ? (
+          <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium", kindTone(session.exam_type))}>{session.exam_type}</span>
+        ) : (
+          <span className="text-muted-foreground">{session.title}</span>
+        )}
+        {session.round && <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums", roundTone(session.round))}>{session.round}</span>}
+        <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">ออนไลน์</span>
+        {session.sync_to_gradebook ? (
+          <span className="rounded-full bg-success/15 px-2 py-0.5 text-[11px] font-medium text-success">นับ</span>
+        ) : (
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">ไม่นับ</span>
+        )}
+        <span className="ml-auto tabular-nums text-muted-foreground">เต็ม {max}</span>
+      </div>
+    </button>
+  );
+}
 
 function OnlineExamRow({ session, max, submitted, total, onOpen }: { session: ExamSession; max: number; submitted: number; total: number; onOpen: () => void }) {
   return (
