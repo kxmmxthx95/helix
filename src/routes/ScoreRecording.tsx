@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { serverNow } from "@/lib/serverClock";
 import { useAuth } from "@/auth/AuthProvider";
 import { ICON } from "@/lib/iconButton";
+import { ChipFilter, FilterButton, FilterSheet } from "@/components/FilterSheet";
 import { ChevronBack, LinkIcon, PeopleIcon, PersonIcon, Plus, PrintIcon, Search, SettingsIcon } from "@/components/icons";
 import { PracticeScoreTab } from "@/components/PracticeScoreTab";
 import { ScoreSheetPrint } from "@/components/ScoreSheetPrint";
@@ -93,6 +94,7 @@ export function ScoreRecording() {
   const [fRoom, setFRoom] = useState("");
   const [fArea, setFArea] = useState("");
   const [fSearch, setFSearch] = useState("");
+  const [filterOpen, setFilterOpen] = useState(false);
 
   const departmentId = orgWide ? pickedDept : (me?.department_id ?? "");
   const department = departments.find((d) => d.id === departmentId);
@@ -157,6 +159,8 @@ export function ScoreRecording() {
   // linked classes (same plan_group_id) share one row; the first one stands for the row
   const linkedRows = [...Map.groupBy(assignments, (a) => a.plan_group_id ?? a.id).values()];
   const filtering = !!(fGrade || fRoom || fArea || q);
+  const filterCount = [fGrade, fRoom, fArea].filter(Boolean).length;
+  const clearFilters = () => { setFGrade(""); setFRoom(""); setFArea(""); };
 
   return (
     <div className="page-fill gap-3">
@@ -206,30 +210,47 @@ export function ScoreRecording() {
       )}
 
       {departmentId && !selected && scoped.length > 0 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 pt-1">
-            <div className="relative min-w-[12rem] flex-[2]">
+        <>
+          <div className="flex shrink-0 items-center gap-2 pt-1">
+            <div className="relative min-w-0 flex-1 lg:flex-[2]">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-muted-foreground" />
-              <Input value={fSearch} onChange={(e) => setFSearch(e.target.value)} placeholder="ค้นหารหัสวิชา หรือชื่อวิชา" className="ui-control-compact h-8 pl-9 text-[13px]" type="search" aria-label="ค้นหาวิชา" />
+              <Input value={fSearch} onChange={(e) => setFSearch(e.target.value)} placeholder="ค้นหารหัสวิชา หรือชื่อวิชา" className="ui-control-compact h-8 pl-8 text-[13px]" type="search" aria-label="ค้นหาวิชา" />
             </div>
-            <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fGrade} onChange={(e) => { setFGrade(e.target.value); setFRoom(""); }} aria-label="ชั้น" placeholder="ทุกชั้น">
-              {gradeOpts.map((g) => (
-                <option key={g.id} value={g.id}>{gradeShortLabel(g.code)}</option>
-              ))}
-            </Select>
-            <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fRoom} onChange={(e) => setFRoom(e.target.value)} aria-label="ห้อง" placeholder="ทุกห้อง">
-              {roomOpts.map((id) => (
-                <option key={id} value={id}>{roomLabel(id)}</option>
-              ))}
-            </Select>
-            <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fArea} onChange={(e) => setFArea(e.target.value)} aria-label="สาระวิชา" placeholder="ทุกสาระ">
-              {areaOpts.map((l) => (
-                <option key={l.id} value={l.id}>{l.name}</option>
-              ))}
-            </Select>
-            {filtering && (
-              <Button variant="ghost" size="sm" className="ui-control-compact h-8 shrink-0 px-2.5" onClick={() => { setFGrade(""); setFRoom(""); setFArea(""); setFSearch(""); }}>ล้างตัวกรอง</Button>
-            )}
-        </div>
+            <div className="hidden lg:contents">
+              <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fGrade} onChange={(e) => { setFGrade(e.target.value); setFRoom(""); }} aria-label="ชั้น" placeholder="ทุกชั้น">
+                {gradeOpts.map((g) => (
+                  <option key={g.id} value={g.id}>{gradeShortLabel(g.code)}</option>
+                ))}
+              </Select>
+              <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fRoom} onChange={(e) => setFRoom(e.target.value)} aria-label="ห้อง" placeholder="ทุกห้อง">
+                {roomOpts.map((id) => (
+                  <option key={id} value={id}>{roomLabel(id)}</option>
+                ))}
+              </Select>
+              <Select className="ui-control-compact h-8 px-2.5 pr-7 text-[13px] sm:pr-8 min-w-0 flex-1" value={fArea} onChange={(e) => setFArea(e.target.value)} aria-label="สาระวิชา" placeholder="ทุกสาระ">
+                {areaOpts.map((l) => (
+                  <option key={l.id} value={l.id}>{l.name}</option>
+                ))}
+              </Select>
+              {filtering && (
+                <Button variant="ghost" size="sm" className="ui-control-compact h-8 shrink-0 px-2.5" onClick={clearFilters}>ล้างตัวกรอง</Button>
+              )}
+            </div>
+            <FilterButton count={filterCount} label="กรองรายวิชา" onClick={() => setFilterOpen(true)} />
+          </div>
+          <FilterSheet
+            open={filterOpen}
+            onOpenChange={setFilterOpen}
+            title="กรองรายวิชา"
+            activeCount={filterCount}
+            resultText={`ดู ${assignments.length} รายการ`}
+            onClear={clearFilters}
+          >
+            <ChipFilter label="ชั้น" value={fGrade} onChange={(v) => { setFGrade(v); setFRoom(""); }} options={gradeOpts.map((g) => [g.id, gradeShortLabel(g.code)])} />
+            <ChipFilter label="ห้อง" value={fRoom} onChange={setFRoom} options={roomOpts.map((id) => [id, roomLabel(id)])} />
+            <ChipFilter label="สาระวิชา" value={fArea} onChange={setFArea} options={areaOpts.map((l) => [l.id, l.name])} />
+          </FilterSheet>
+        </>
       )}
 
       {!departmentId ? (
@@ -254,7 +275,17 @@ export function ScoreRecording() {
           onBack={() => setSelectedId(null)}
         />
       ) : isLoading ? (
-        <div className="table-panel flex-1 rounded-none border-t border-border shadow-none" role="status" aria-label="กำลังโหลด">
+        <>
+        <div className="grid flex-1 content-start gap-2 border-t border-border pt-3 md:hidden" role="status" aria-label="กำลังโหลด">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="space-y-2 rounded-2xl border border-border bg-card p-3">
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-4 w-10" />
+            </div>
+          ))}
+        </div>
+        <div className="table-panel hidden flex-1 rounded-none border-t border-border shadow-none md:flex" role="status" aria-label="กำลังโหลด">
           <div className="table-panel-scroll scrollbar-hidden">
             <table className="w-full min-w-[32rem] text-[13px]">
               <thead className="sticky top-0 z-10 text-left text-xs">
@@ -288,6 +319,7 @@ export function ScoreRecording() {
             </table>
           </div>
         </div>
+        </>
       ) : overview && !filtering && scoped.length > 0 ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="เลือกตัวกรอง" description="เลือกชั้น ห้อง หรือสาระวิชา เพื่อแสดงรายวิชา" />
@@ -300,7 +332,48 @@ export function ScoreRecording() {
           />
         </div>
       ) : (
-        <div className="table-panel flex-1 rounded-none border-t border-border shadow-none">
+        <>
+        <ul className="grid min-h-0 flex-1 content-start gap-2 overflow-y-auto border-t border-border pt-3 md:hidden">
+          {linkedRows.map((group) => {
+            const a = group[0]!;
+            const subjects = [...new Map(group.map((m) => [m.subject_id, subjectById.get(m.subject_id)])).values()];
+            const rooms = [...new Map(group.map((m) => [m.classroom_id, m])).values()];
+            const t = a.teacher_id === null ? null : teacherById.get(a.teacher_id);
+            return (
+              <li key={a.id}>
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(a.id)}
+                  className="block w-full rounded-2xl border border-border bg-card p-3 text-left transition-colors active:bg-muted/60"
+                >
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="flex flex-wrap gap-1">
+                      {subjects.map((subject, n) => (
+                        <span key={n} className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium tabular-nums", colors.shade(subject?.learning_area_id))}>{subject?.code ?? "—"}</span>
+                      ))}
+                    </span>
+                    {a.plan_group_id && <LinkIcon className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-label="ผูกแผนกับห้องอื่น ใช้รายการคะแนนร่วมกัน" />}
+                  </span>
+                  <span className="mt-1.5 block text-sm font-semibold leading-snug">
+                    {subjects.map((subject) => subject?.name_th ?? "—").join(" / ")}
+                  </span>
+                  <span className="mt-2 flex flex-wrap items-center gap-1">
+                    {rooms.map((m) => {
+                      const room = roomLabel(m.classroom_id);
+                      return <span key={m.id} className={cn("inline-flex rounded-md px-2 py-0.5 text-xs font-medium", levelTone(room))}>{room}</span>;
+                    })}
+                    {overview && (
+                      <span className="ml-auto truncate text-xs text-muted-foreground">
+                        {a.teacher_id === null ? "ไม่มีครู" : t ? `${t.first_name} ${t.last_name}${a.teacher_id === me.id ? " (ฉัน)" : ""}` : "—"}
+                      </span>
+                    )}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="table-panel hidden flex-1 rounded-none border-t border-border shadow-none md:flex">
           <div className="table-panel-scroll scrollbar-hidden">
             <table className="w-full min-w-[32rem] text-[13px]">
               <thead className="sticky top-0 z-10 text-left text-xs">
@@ -386,6 +459,7 @@ export function ScoreRecording() {
             </table>
           </div>
         </div>
+        </>
       )}
     </div>
   );
