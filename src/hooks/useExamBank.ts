@@ -163,18 +163,27 @@ export function useUpdateExamQuestion() {
         if (error) throw error;
       }
       if (choices) {
-        const { error: delError } = await supabase.from("exam_question_choices").delete().eq("question_id", id);
-        if (delError) throw delError;
-        const { error: insError } = await supabase.from("exam_question_choices").insert(
-          choices.map((c, i) => ({
-            question_id: id,
-            label: c.label,
-            label_json: c.label_json,
-            is_correct: c.is_correct,
-            position: i,
-          })),
-        );
-        if (insError) throw insError;
+        // Update rows in place (by position) instead of delete+insert: deleting a choice nulls choice_id on every student answer (FK ON DELETE SET NULL).
+        const { data: old, error: readError } = await supabase.from("exam_question_choices").select("id, position").eq("question_id", id);
+        if (readError) throw readError;
+        const ids = (old ?? []).sort((x, y) => x.position - y.position).map((c) => c.id);
+        const row = (c: ChoiceDraft, i: number) => ({ label: c.label, label_json: c.label_json, is_correct: c.is_correct, position: i });
+        const upd = async (i: number) => {
+          const { error } = await supabase.from("exam_question_choices").update(row(choices[i]!, i)).eq("id", ids[i]!);
+          if (error) throw error;
+        };
+        const kept = Math.min(ids.length, choices.length);
+        // one-correct unique index: clear the old correct row before any row becomes correct, and only then add new rows
+        for (let i = 0; i < kept; i++) if (!choices[i]!.is_correct) await upd(i);
+        if (ids.length > kept) {
+          const { error } = await supabase.from("exam_question_choices").delete().in("id", ids.slice(kept));
+          if (error) throw error;
+        }
+        for (let i = 0; i < kept; i++) if (choices[i]!.is_correct) await upd(i);
+        if (choices.length > kept) {
+          const { error } = await supabase.from("exam_question_choices").insert(choices.slice(kept).map((c, j) => ({ question_id: id, ...row(c, kept + j) })));
+          if (error) throw error;
+        }
       }
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: ["exam_questions"] }),

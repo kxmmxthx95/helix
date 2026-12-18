@@ -447,7 +447,10 @@ export function useQuestionForm({
             }
             onSaved(questionId);
           },
-          onError: () => toast("บันทึกไม่สำเร็จ", "error"),
+          onError: (e) => {
+            console.error("update exam question", e);
+            toast(e instanceof Error && e.message ? `บันทึกไม่สำเร็จ: ${e.message}` : "บันทึกไม่สำเร็จ", "error");
+          },
         },
       );
     } else {
@@ -472,7 +475,10 @@ export function useQuestionForm({
             onSaved(inserted.id);
             toast("เพิ่มข้อสอบแล้ว", "success");
           },
-          onError: () => toast("สร้างไม่สำเร็จ", "error"),
+          onError: (e) => {
+            console.error("create exam question", e);
+            toast(e instanceof Error && e.message ? `สร้างไม่สำเร็จ: ${e.message}` : "สร้างไม่สำเร็จ", "error");
+          },
         },
       );
     }
