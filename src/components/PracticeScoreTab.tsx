@@ -159,12 +159,13 @@ export function PracticeScoreTab({
   const toggle = (id: string) => setOpen((s) => { const n = new Set(s); if (!n.delete(id)) n.add(id); return n; });
 
   /** The "show this lesson's card to students" switch, shared by both views. */
-  const lessonSwitch = (lesson: { id: string; name: string; topics: PlanPracticeTopic[] }, hidden: boolean) => (
-    <span className="flex shrink-0 items-center gap-3">
-      <Button size="sm" variant="outline" className="h-7 px-2.5 text-[12px]" onClick={() => setLessonBulk({ name: lesson.name, topics: lesson.topics })}>
-        ตั้งเก็บคะแนน
-      </Button>
-      <span title="เปิดให้นักเรียนเห็นการ์ดบทเรียนนี้" className="flex items-center">
+  const lessonBulkButton = (lesson: { name: string; topics: PlanPracticeTopic[] }) => (
+    <Button size="sm" variant="outline" className="h-7 px-2.5 text-[12px] transition-transform active:scale-[0.97]" onClick={() => setLessonBulk({ name: lesson.name, topics: lesson.topics })}>
+      ตั้งเก็บคะแนน
+    </Button>
+  );
+  const lessonToggle = (lesson: { id: string; name: string }, hidden: boolean) => (
+    <span title="เปิดให้นักเรียนเห็นการ์ดบทเรียนนี้" className="flex items-center">
       <Switch
         checked={!hidden}
         disabled={setHidden.isPending}
@@ -172,14 +173,19 @@ export function PracticeScoreTab({
         size="xs"
         onChange={(on) => setHidden.mutate({ lessonId: lesson.id, hidden: !on }, { onError: () => toast("บันทึกไม่สำเร็จ", "error") })}
       />
-      </span>
     </span>
   );
-  /** The "show this topic's card to students" switch, shared by both views. */
-  const topicSwitch = (t: PlanPracticeTopic) => (
+  const lessonSwitch = (lesson: { id: string; name: string; topics: PlanPracticeTopic[] }, hidden: boolean) => (
+    <span className="flex shrink-0 items-center gap-3">
+      {lessonBulkButton(lesson)}
+      {lessonToggle(lesson, hidden)}
+    </span>
+  );
+  /** The "show this topic's card to students" switch, shared by both views. A hidden lesson hides every topic: shown off and locked, each topic's own choice is kept for when the lesson is shown again. */
+  const topicSwitch = (t: PlanPracticeTopic, lessonHidden: boolean) => (
     <Switch
-      checked={!hiddenTopics?.has(t.id)}
-      disabled={setTopicHidden.isPending}
+      checked={!lessonHidden && !hiddenTopics?.has(t.id)}
+      disabled={lessonHidden || setTopicHidden.isPending}
       label={`แสดงหัวข้อ ${t.name} ให้นักเรียน`}
       size="xs"
       onChange={(on) => setTopicHidden.mutate({ topicId: t.id, hidden: !on }, { onError: () => toast("บันทึกไม่สำเร็จ", "error") })}
@@ -191,9 +197,9 @@ export function PracticeScoreTab({
       <>
         {chip && <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span>}
         <div className="flex shrink-0 items-center">
-          <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditing({ topic: t, row })} aria-label="แก้ไข" title="แก้ไข"><PencilIcon className="h-3.5 w-3.5" /></Button>
-          {siblings.length > 0 && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setCopying(row)} aria-label="คัดลอกไปห้องอื่น" title="คัดลอกไปห้องอื่น"><CopyIcon className="h-3.5 w-3.5" /></Button>}
-          <Button size="icon" variant="ghost" className="h-7 w-7 hover:text-destructive" onClick={() => setDeleting(row)} aria-label="ลบ" title="ลบ"><TrashIcon className="h-3.5 w-3.5" /></Button>
+          <Button size="icon" variant="ghost" className="h-7 w-7 transition-transform active:scale-[0.97]" onClick={() => setEditing({ topic: t, row })} aria-label="แก้ไข" title="แก้ไข"><PencilIcon className="h-3.5 w-3.5" /></Button>
+          {siblings.length > 0 && <Button size="icon" variant="ghost" className="h-7 w-7 transition-transform active:scale-[0.97]" onClick={() => setCopying(row)} aria-label="คัดลอกไปห้องอื่น" title="คัดลอกไปห้องอื่น"><CopyIcon className="h-3.5 w-3.5" /></Button>}
+          <Button size="icon" variant="ghost" className="h-7 w-7 transition-transform hover:text-destructive active:scale-[0.97]" onClick={() => setDeleting(row)} aria-label="ลบ" title="ลบ"><TrashIcon className="h-3.5 w-3.5" /></Button>
         </div>
       </>
     ) : (
@@ -290,7 +296,7 @@ export function PracticeScoreTab({
                           <div className="flex min-w-0 flex-1 basis-40 items-center">{label}</div>
                         );
                       })()}
-                      <div className="flex w-10 shrink-0 justify-center">{topicSwitch(t)}</div>
+                      <div className="flex w-10 shrink-0 justify-center">{topicSwitch(t, hidden)}</div>
                       <div className="flex w-[4.5rem] shrink-0 justify-end">
                         {w && <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span>}
                       </div>
@@ -323,24 +329,25 @@ export function PracticeScoreTab({
             {all.map((lesson, idx) => {
               const hidden = hiddenLessons?.has(lesson.id) ?? false;
               return (
-                <tbody key={lesson.id} className={cn("transition-opacity duration-200", hidden && "opacity-60")}>
+                <tbody key={lesson.id}>
                   <tr className="bg-muted/50">
-                    <th colSpan={11} className="px-4 py-2 text-left font-semibold">
-                      <span className="flex items-center justify-between gap-3">
-                        <span className="min-w-0 truncate">{idx + 1}. {lesson.name}</span>
-                        {lessonSwitch(lesson, hidden)}
-                      </span>
+                    <th colSpan={9} className={cn("px-4 py-2 text-left font-semibold transition-opacity duration-200", hidden && "opacity-60")}>
+                      <span className="block min-w-0 truncate">{idx + 1}. {lesson.name}</span>
                     </th>
+                    <th className="px-4 py-2"><div className="flex justify-center">{lessonToggle(lesson, hidden)}</div></th>
+                    <th className="px-4 py-2"><div className="flex justify-end">{lessonBulkButton(lesson)}</div></th>
                   </tr>
                   {lesson.topics.map((t, n) => {
                     const row = cfgOf(t);
                     const w = row ? WINDOW_BADGE[scoreWindow(row)] : null;
+                    // dim the data of a topic students cannot see, never its switch or its action
+                    const dim = (hidden || hiddenTopics?.has(t.id)) && "opacity-60";
                     return (
-                      <tr key={t.id} className={cn("h-11 hover:bg-muted/40", hiddenTopics?.has(t.id) && "opacity-60")}>
-                        <td className="px-4 py-0 tabular-nums text-muted-foreground">{idx + 1}.{n + 1}</td>
-                        <td className="px-4 py-0">
+                      <tr key={t.id} onClick={row ? () => setViewing({ topic: t, row }) : undefined} className={cn("h-11 transition-colors duration-150 [@media(hover:hover)]:hover:bg-muted/40", row && "cursor-pointer")}>
+                        <td className={cn("px-4 py-0 tabular-nums text-muted-foreground", dim)}>{idx + 1}.{n + 1}</td>
+                        <td className={cn("px-4 py-0", dim)}>
                           {row ? (
-                            <button type="button" onClick={() => setViewing({ topic: t, row })} aria-label={`ดูรายชื่อนักเรียน ${t.name}`} className="flex items-center gap-1 text-left font-medium">
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setViewing({ topic: t, row }); }} aria-label={`ดูรายชื่อนักเรียน ${t.name}`} className="flex w-full items-center justify-between gap-2 text-left font-medium">
                               {t.name}
                               <ChevronForward className="h-3 w-3 shrink-0 text-muted-foreground" />
                             </button>
@@ -348,17 +355,17 @@ export function PracticeScoreTab({
                             <span className="font-medium">{t.name}</span>
                           )}
                         </td>
-                        <td className="px-4 py-0 text-right tabular-nums">{t.pool}</td>
-                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.question_count : "—"}</td>
-                        <td className={cn("px-4 py-0 text-right tabular-nums", assignment.practice_budget != null && "text-muted-foreground")} title={assignment.practice_budget != null ? "ไม่มีผลต่อน้ำหนัก เมื่อตั้งคะแนนเต็มรวมแบบฝึกหัด" : undefined}>{row ? row.max_score : "—"}</td>
-                        <td className="px-4 py-0">
-                          {w ? <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="text-muted-foreground" aria-label="ยังไม่ตั้งค่า">x</span>}
+                        <td className={cn("px-4 py-0 text-right tabular-nums", dim)}>{t.pool}</td>
+                        <td className={cn("px-4 py-0 text-right tabular-nums", dim)}>{row ? row.question_count : "—"}</td>
+                        <td className={cn("px-4 py-0 text-right tabular-nums", assignment.practice_budget != null && "text-muted-foreground", dim)} title={assignment.practice_budget != null ? "ไม่มีผลต่อน้ำหนัก เมื่อตั้งคะแนนเต็มรวมแบบฝึกหัด" : undefined}>{row ? row.max_score : "—"}</td>
+                        <td className={cn("px-4 py-0", dim)}>
+                          {w ? <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium", w.badge)}>{w.label}</span> : <span className="whitespace-nowrap rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">ยังไม่ตั้ง</span>}
                         </td>
-                        <td className="px-4 py-0 text-[12px] tabular-nums whitespace-nowrap">{row ? timeLeft(row) : "—"}</td>
-                        <td className="px-4 py-0 text-right tabular-nums">{row ? row.done : "—"}</td>
-                        <td className="px-4 py-0 text-right tabular-nums">{row ? (row.done > 0 ? `${Math.round((100 * row.passed) / row.done)}%` : "—") : "—"}</td>
-                        <td className="px-4 py-0"><div className="flex justify-center">{topicSwitch(t)}</div></td>
-                        <td className="px-4 py-0"><div className="flex justify-end">{actions(t, row, w, false)}</div></td>
+                        <td className={cn("px-4 py-0 text-[12px] tabular-nums whitespace-nowrap", dim)}>{row ? timeLeft(row) : "—"}</td>
+                        <td className={cn("px-4 py-0 text-right tabular-nums", dim)}>{row ? row.done : "—"}</td>
+                        <td className={cn("px-4 py-0 text-right tabular-nums", dim)}>{row ? (row.done > 0 ? `${Math.round((100 * row.passed) / row.done)}%` : "—") : "—"}</td>
+                        <td className="px-4 py-0" onClick={(e) => e.stopPropagation()}><div className="flex justify-center">{topicSwitch(t, hidden)}</div></td>
+                        <td className="px-4 py-0" onClick={(e) => e.stopPropagation()}><div className="flex justify-end">{actions(t, row, w, false)}</div></td>
                       </tr>
                     );
                   })}
