@@ -688,33 +688,7 @@ function InterviewPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {open ? (
-        <>
-          <div className="flex shrink-0 items-center gap-2 px-1">
-            <Button variant="outline" size="sm" className="ui-control-compact h-8 shrink-0 px-2.5" onClick={() => setOpenId(null)} aria-label="กลับไปรายการ">
-              <ChevronBack className={ICON} />
-            </Button>
-            <p className="min-w-0 flex-1 truncate font-medium">{open.label}</p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0"
-              disabled={!unmarked.length || setResult.isPending}
-              onClick={() => setResult.mutate(unmarked.map((s) => ({ interview_item_id: open.id, student_id: s.id, passed: true })))}
-              title="ติ๊กผ่านให้นักเรียนที่ยังไม่มีผล (ไม่แก้ผลที่บันทึกไว้แล้ว)"
-            >
-              ผ่านทั้งหมด
-            </Button>
-            <Button variant="outline" size="sm" className="shrink-0" onClick={() => setEditing(open)}>แก้ไข</Button>
-            <Button variant="ghost" size="sm" className="shrink-0 text-muted-foreground" onClick={() => remove(open)}>ลบ</Button>
-          </div>
-          <PassFailTable
-            roster={roster}
-            results={new Map(results.filter((r) => r.interview_item_id === open.id).map((r) => [r.student_id, r.passed]))}
-            onSet={(student_id, passed) => setResult.mutate({ interview_item_id: open.id, student_id, passed })}
-          />
-        </>
-      ) : items.length === 0 ? (
+      {items.length === 0 ? (
         <div className="flex flex-1 items-center justify-center">
           <EmptyState title="ยังไม่มีรายการสอบสัมภาษณ์" description='กด "+" เพื่อสร้างรายการ เช่น ท่องตารางธาตุ' />
         </div>
@@ -756,6 +730,41 @@ function InterviewPanel({
           </div>
         </div>
       )}
+      <Sheet
+        open={!!open}
+        onOpenChange={(o) => !o && setOpenId(null)}
+        title={open?.label ?? ""}
+        wide
+        bodyClassName="px-0 pt-0"
+        headerClassName="[&>div]:min-h-10"
+        footerClassName="pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        footer={
+          open && (
+            <div className="flex items-center justify-end gap-3">
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-10 shrink-0"
+                disabled={!unmarked.length || setResult.isPending}
+                onClick={() => setResult.mutate(unmarked.map((s) => ({ interview_item_id: open.id, student_id: s.id, passed: true })))}
+                title="ติ๊กผ่านให้นักเรียนที่ยังไม่มีผล (ไม่แก้ผลที่บันทึกไว้แล้ว)"
+              >
+                ผ่านทั้งหมด
+              </Button>
+              <Button variant="outline" size="sm" className="h-10 shrink-0" onClick={() => setEditing(open)}>แก้ไข</Button>
+              <Button variant="ghost" size="sm" className="h-10 shrink-0 text-muted-foreground" onClick={() => remove(open)}>ลบ</Button>
+            </div>
+          )
+        }
+      >
+        {open && (
+          <PassFailTable
+            roster={roster}
+            results={new Map(results.filter((r) => r.interview_item_id === open.id).map((r) => [r.student_id, r.passed]))}
+            onSet={(student_id, passed) => setResult.mutate({ interview_item_id: open.id, student_id, passed })}
+          />
+        )}
+      </Sheet>
       <InterviewItemSheet
         key={editing?.id ?? (creating ? "new" : "closed")}
         open={creating || !!editing}
